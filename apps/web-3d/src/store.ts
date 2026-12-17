@@ -5,7 +5,7 @@ export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "cit
 export type DayNightMode = "auto" | "day" | "sunset" | "night";
 export type CameraMode = "orbit" | "first_person" | "follow";
 export type CameraPresetId = "overview" | "downtown" | "beach" | "countryside" | "harbor";
-export type ActiveModal = null | "family" | "sociology" | "city_hall" | "workshop";
+export type ActiveModal = null | "family" | "sociology" | "city_hall" | "workshop" | "avatar";
 export type SimSpeed = 0 | 1 | 2;
 export type ToastTone = "info" | "success" | "warn" | "error";
 export type GamePhase = "booting" | "title" | "entering" | "playing";
@@ -58,6 +58,7 @@ interface EdenUIStore {
   pendingEntryMode: WorldEntryMode;
   snapshot: WorldSnapshot | null;
   wsConnected: boolean;
+  myAvatarId: string | null;
   selectedAgentId: string | null;
   leftDrawerOpen: boolean;
   cameraMode: CameraMode;
@@ -85,6 +86,7 @@ interface EdenUIStore {
   returnToTitle: () => void;
   setSnapshot: (snapshot: WorldSnapshot) => void;
   setWsConnected: (connected: boolean) => void;
+  setMyAvatarId: (avatarId: string | null) => void;
   selectAgent: (agentId: string | null, follow?: boolean) => void;
   setLeftDrawerOpen: (open: boolean) => void;
   setCameraMode: (mode: CameraMode) => void;
@@ -113,6 +115,7 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
   pendingEntryMode: { kind: "overview" },
   snapshot: null,
   wsConnected: false,
+  myAvatarId: typeof window !== "undefined" ? window.localStorage.getItem("eden_my_avatar_id") : null,
   selectedAgentId: null,
   leftDrawerOpen: false,
   cameraMode: "orbit",
@@ -200,6 +203,13 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
     }),
   setSnapshot: (snapshot) => set({ snapshot }),
   setWsConnected: (wsConnected) => set({ wsConnected }),
+  setMyAvatarId: (myAvatarId) => {
+    if (typeof window !== "undefined") {
+      if (myAvatarId) window.localStorage.setItem("eden_my_avatar_id", myAvatarId);
+      else window.localStorage.removeItem("eden_my_avatar_id");
+    }
+    set({ myAvatarId });
+  },
   selectAgent: (selectedAgentId, follow = false) =>
     set((state) => {
       const isNarrow = typeof window !== "undefined" && window.innerWidth <= 820;

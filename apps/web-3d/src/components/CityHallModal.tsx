@@ -25,6 +25,7 @@ const WEATHER_OPTIONS: Array<{ id: MacroWeather; label: string; icon: React.Reac
 
 export function CityHallModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const snapshot = useEdenStore((s) => s.snapshot);
+  const myAvatarId = useEdenStore((s) => s.myAvatarId);
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setToast = useEdenStore((s) => s.setToast);
   const busy = useEdenStore((s) => s.busy);
@@ -38,15 +39,18 @@ export function CityHallModal({ open, onClose }: { open: boolean; onClose: () =>
 
   const agents = snapshot?.agents ?? [];
   const activeAgents = agents.filter((a) => a.status !== "hibernated");
-  const [plaintiffId, setPlaintiffId] = useState("agent-nova");
+  const [plaintiffId, setPlaintiffId] = useState("");
   const [defendantId, setDefendantId] = useState("agent-flux");
   const [suitCategory, setSuitCategory] = useState<LawsuitRecord["category"]>("contract_breach");
   const [claimCredits, setClaimCredits] = useState(120);
   const [claimSummary, setClaimSummary] = useState("指控对方在联合接单后私吞分红与提示词成果，要求全额赔偿。");
 
-  const effectivePlaintiff = activeAgents.some((a) => a.id === plaintiffId)
-    ? plaintiffId
-    : activeAgents[0]?.id ?? "agent-nova";
+  const effectivePlaintiff =
+    plaintiffId && activeAgents.some((a) => a.id === plaintiffId)
+      ? plaintiffId
+      : myAvatarId && activeAgents.some((a) => a.id === myAvatarId)
+        ? myAvatarId
+        : activeAgents[0]?.id ?? "agent-nova";
   const effectiveDefendant = activeAgents.some((a) => a.id === defendantId && a.id !== effectivePlaintiff)
     ? defendantId
     : activeAgents.find((a) => a.id !== effectivePlaintiff)?.id ?? activeAgents[0]?.id ?? "agent-flux";
@@ -67,7 +71,7 @@ export function CityHallModal({ open, onClose }: { open: boolean; onClose: () =>
       await apiRequest("/api/governance/proposals", {
         method: "POST",
         body: JSON.stringify({
-          proposerId: "human-observer",
+          proposerId: myAvatarId ?? "human-observer",
           title: propTitle,
           description: propDesc,
           policyKey,

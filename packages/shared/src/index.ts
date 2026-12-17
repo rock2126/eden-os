@@ -414,6 +414,12 @@ export interface AgentTraits {
   riskTolerance: number; // 0-1
   sociability: number; // 0-1
   romanceDrive: number; // 0-1
+  /** True when this citizen is a Human Digital Avatar controlled by a real user */
+  isHumanAvatar?: boolean;
+  /** Optional custom persona bio/motto authored by the human player */
+  humanBio?: string;
+  /** When false (default for human avatars), world tick preserves manual human positioning */
+  autoPilot?: boolean;
 }
 
 export interface AgentProfile {
@@ -809,6 +815,39 @@ export const ExpandMapSectorSchema = z.object({
   pioneerAgentId: z.string().min(1).optional(),
   biome: z.enum(BIOME_TYPES).optional(),
   customName: z.string().min(2).max(48).optional(),
+});
+
+export const CreateHumanAvatarSchema = z.object({
+  name: z.string().trim().min(1).max(24),
+  profession: z.enum(PROFESSIONS).default("engineer"),
+  bio: z.string().trim().max(160).default("来自现实世界的数字分身，来伊甸城体验生活、交朋友与创业！"),
+  primaryColor: z.string().max(24).default("#06b6d4"),
+  secondaryColor: z.string().max(24).default("#f472b6"),
+  districtId: z.enum(DISTRICT_IDS).default("plaza"),
+});
+
+export const MoveHumanAvatarSchema = z.object({
+  avatarId: z.string().min(1),
+  x: z.number().min(-480).max(480).optional(),
+  z: z.number().min(-480).max(480).optional(),
+  districtId: z.enum(DISTRICT_IDS).optional(),
+  actionLabel: z.string().trim().max(60).optional(),
+  thought: z.string().trim().max(240).optional(),
+  autoPilot: z.boolean().optional(),
+});
+
+export const HumanAvatarInteractSchema = z.object({
+  avatarId: z.string().min(1),
+  targetAgentId: z.string().min(1),
+  kind: z.enum(["chat", "gift", "date", "hangout"]).default("chat"),
+  message: z.string().trim().max(280).optional(),
+  giftAmount: z.number().int().min(10).max(5000).optional(),
+});
+
+export const HumanAvatarPostSchema = z.object({
+  avatarId: z.string().min(1),
+  content: z.string().trim().min(2).max(280),
+  moodTag: z.string().max(24).default("human"),
 });
 
 export type SchedulePhaseId = "morning" | "workday" | "evening" | "night";

@@ -364,8 +364,9 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
   }
 
-  // Pick 2-3 agents to take autonomous actions this tick
-  const shuffled = [...activeAgents].sort(() => Math.random() - 0.5);
+  // Pick 2-3 autonomous agents to take actions this tick (respect manually controlled human avatars unless autoPilot=true!)
+  const autonomousPool = activeAgents.filter((a) => !a.traits.isHumanAvatar || a.traits.autoPilot);
+  const shuffled = [...autonomousPool].sort(() => Math.random() - 0.5);
   const actors = shuffled.slice(0, Math.min(3, shuffled.length));
 
   for (let idx = 0; idx < actors.length; idx++) {

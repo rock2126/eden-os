@@ -44,6 +44,7 @@ type InspectorTab = "actions" | "plan" | "relations" | "memory" | "soul";
 
 export function AgentInspector() {
   const snapshot = useEdenStore((s) => s.snapshot);
+  const myAvatarId = useEdenStore((s) => s.myAvatarId);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const selectAgent = useEdenStore((s) => s.selectAgent);
@@ -64,6 +65,8 @@ export function AgentInspector() {
 
   const [subTab, setSubTab] = useState<InspectorTab>("actions");
   const [whisperText, setWhisperText] = useState("");
+  const [avatarChatText, setAvatarChatText] = useState("");
+  const [lastAvatarReply, setLastAvatarReply] = useState<string | null>(null);
   const [bountyTitle, setBountyTitle] = useState("分析 Cloudflare AI 生态并输出可视化报告");
   const [bountySpec, setBountySpec] = useState("请编写脚本或调研网页，总结核心架构优势并附渲染预览截图。");
   const [bountyReward, setBountyReward] = useState(320);
@@ -76,6 +79,7 @@ export function AgentInspector() {
   const [reflections, setReflections] = useState<ReflectionEntry[]>([]);
 
   const agents = snapshot?.agents ?? [];
+  const myAvatar = myAvatarId ? agents.find((a) => a.id === myAvatarId) ?? null : null;
   const agentIndex = agents.findIndex((a) => a.id === selectedAgentId);
   const agent = agentIndex >= 0 ? agents[agentIndex] : null;
   const otherActiveAgents = agents.filter((a) => a.id !== selectedAgentId && a.status !== "hibernated");
@@ -111,6 +115,7 @@ export function AgentInspector() {
   useEffect(() => {
     if (!selectedAgentId) return;
     const ctrl = new AbortController();
+    setLastAvatarReply(null);
     loadAgentDeepData(selectedAgentId, ctrl.signal);
     return () => ctrl.abort();
   }, [selectedAgentId, loadAgentDeepData]);
@@ -140,6 +145,36 @@ export function AgentInspector() {
   const refreshAll = async () => {
     const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
     setSnapshot(snap);
+  };
+
+  const handleAvatarQuickInteract = async (kind: "chat" | "gift" | "date") => {
+    if (!myAvatar || myAvatar.id === agent.id) return;
+    setBusy(true, `以「${myAvatar.name}」身份与 ${agent.name} 互动中...`);
+    try {
+      const res = await apiRequest<{
+        reply: string;
+        relationship: { affinity: number; stage: string };
+        snapshot: WorldSnapshot;
+      }>("/api/human-avatar/interact", {
+        method: "POST",
+        body: JSON.stringify({
+          avatarId: myAvatar.id,
+          targetAgentId: agent.id,
+          kind,
+          message: avatarChatText.trim() || undefined,
+          giftAmount: kind === "gift" ? 80 : undefined,
+        }),
+      });
+      setSnapshot(res.snapshot);
+      setAvatarChatText("");
+      setLastAvatarReply(res.reply);
+      setToast(`💬 ${agent.name} 回复了你的分身（好感 ${res.relationship.affinity}）`, "success");
+      if (voiceEnabled) speakCyberVoice(`${agent.name}说：${res.reply}`);
+    } catch (e) {
+      setToast(`分身互动失败: ${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleInvest = async (amount: number) => {
@@ -569,6 +604,97 @@ export function AgentInspector() {
               </button>
             ) : (
               <>
+                {/* Human Digital Avatar Face-to-Face Interaction Bar */}
+                {myAvatar && myAvatar.id !== agent.id ? (
+                  <div
+                    className="hud-card"
+                    style={{
+                      borderColor: "rgba(250, 204, 21, 0.45)",
+                      background: "rgba(250, 204, 21, 0.06)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 7,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11 }}>
+                      <strong style={{ color: "#fde68a" }}>👤 以我的分身「{myAvatar.name}」面对面互动</strong>
+                      <button
+                        onClick={() => setActiveModal("avatar")}
+                        style={{ background: "transparent", color: "#38bdf8", fontSize: 10, fontWeight: 700 }}
+                      >
+                        分身中枢 →
+                      </button>
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <input
+                        value={avatarChatText}
+                        onChange={(e) => setAvatarChatText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !busy) handleAvatarQuickInteract("chat");
+                        }}
+                        placeholder={`对 ${agent.name} 说话（TA 会实时回复）...`}
+                        style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "6px 9px" }}
+                      />
+                      <button
+                        disabled={busy}
+                        onClick={() => handleAvatarQuickInteract("chat")}
+                        className="btn-primary"
+                        style={{ padding: "0 10px", fontSize: 11, flexShrink: 0 }}
+                      >
+                        <Send size={11} /> 聊天
+                      </button>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                      <button
+                        disabled={busy}
+                        onClick={() => handleAvatarQuickInteract("gift")}
+                        className="btn-soft"
+                        style={{ borderColor: "rgba(250, 204, 21, 0.35)", color: "#fde68a", padding: "6px 8px" }}
+                      >
+                        🎁 送红包 80¢
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => handleAvatarQuickInteract("date")}
+                        className="btn-soft"
+                        style={{ borderColor: "rgba(244, 114, 182, 0.38)", color: "#fbcfe8", padding: "6px 8px" }}
+                      >
+                        💘 邀约星光约会
+                      </button>
+                    </div>
+                    {lastAvatarReply && (
+                      <div
+                        style={{
+                          padding: "7px 9px",
+                          borderRadius: 8,
+                          background: "rgba(9, 14, 27, 0.82)",
+                          border: "1px solid rgba(56, 189, 248, 0.25)",
+                          fontSize: 11,
+                          color: "#f8fafc",
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <strong style={{ color: "#38bdf8" }}>{agent.name} 回复：</strong>
+                        {lastAvatarReply}
+                      </div>
+                    )}
+                  </div>
+                ) : !myAvatar ? (
+                  <button
+                    onClick={() => setActiveModal("avatar")}
+                    style={btnStyle("rgba(250, 204, 21, 0.14)", "#fde68a", "rgba(250, 204, 21, 0.4)")}
+                  >
+                    👤 创建你的人类数字分身 · 与 {agent.name} 面对面聊天约会
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => setActiveModal("avatar")}
+                    style={btnStyle("rgba(250, 204, 21, 0.2)", "#fde68a", "rgba(250, 204, 21, 0.55)")}
+                  >
+                    ★ 这是你的数字分身 · 打开我的分身控制台
+                  </button>
+                )}
+
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 7 }}>
                   <button
                     disabled={busy}

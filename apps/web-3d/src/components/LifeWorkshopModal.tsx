@@ -23,6 +23,7 @@ const PROFESSION_KEYS = Object.keys(PROFESSION_META) as ProfessionId[];
 
 export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const snapshot = useEdenStore((s) => s.snapshot);
+  const myAvatarId = useEdenStore((s) => s.myAvatarId);
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setToast = useEdenStore((s) => s.setToast);
   const flyToPoint = useEdenStore((s) => s.flyToPoint);
@@ -32,7 +33,7 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
   const [tab, setTab] = useState<LifeTab>("farm");
   const agents = snapshot?.agents ?? [];
   const activeAgents = agents.filter((a) => a.status !== "hibernated");
-  const [selectedWorkerId, setSelectedWorkerId] = useState("agent-sage");
+  const [selectedWorkerId, setSelectedWorkerId] = useState("");
   const [selectedCrop, setSelectedCrop] = useState<Exclude<CropType, "empty">>("strawberry");
   const [selectedCraft, setSelectedCraft] = useState<CraftItemType>("ceramic_vase");
   const [craftCustomName, setCraftCustomName] = useState("");
@@ -45,9 +46,12 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
   const craftedItems = snapshot?.craftedItems ?? [];
   const builtStructures = snapshot?.builtStructures ?? [];
   const careers = snapshot?.careers ?? [];
-  const workerId = activeAgents.some((a) => a.id === selectedWorkerId)
-    ? selectedWorkerId
-    : activeAgents[0]?.id ?? "agent-nova";
+  const workerId =
+    selectedWorkerId && activeAgents.some((a) => a.id === selectedWorkerId)
+      ? selectedWorkerId
+      : myAvatarId && activeAgents.some((a) => a.id === myAvatarId)
+        ? myAvatarId
+        : activeAgents[0]?.id ?? "agent-nova";
 
   const refresh = async () => {
     const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");

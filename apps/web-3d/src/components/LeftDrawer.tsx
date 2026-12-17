@@ -32,6 +32,7 @@ export function LeftDrawer() {
   const setLeftDrawerOpen = useEdenStore((s) => s.setLeftDrawerOpen);
   const leftTab = useEdenStore((s) => s.leftTab);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
+  const myAvatarId = useEdenStore((s) => s.myAvatarId);
   const setLeftTab = useEdenStore((s) => s.setLeftTab);
   const selectAgent = useEdenStore((s) => s.selectAgent);
   const flyToPoint = useEdenStore((s) => s.flyToPoint);
@@ -62,16 +63,20 @@ export function LeftDrawer() {
   const effectiveSvcOwner =
     svcOwnerId && activeAgents.some((a) => a.id === svcOwnerId)
       ? svcOwnerId
-      : selectedAgentId && activeAgents.some((a) => a.id === selectedAgentId)
-        ? selectedAgentId
-        : activeAgents[0]?.id ?? "agent-nova";
+      : myAvatarId && activeAgents.some((a) => a.id === myAvatarId)
+        ? myAvatarId
+        : selectedAgentId && activeAgents.some((a) => a.id === selectedAgentId)
+          ? selectedAgentId
+          : activeAgents[0]?.id ?? "agent-nova";
 
   const effectivePropBuyer =
     propBuyerId && activeAgents.some((a) => a.id === propBuyerId)
       ? propBuyerId
-      : selectedAgentId && activeAgents.some((a) => a.id === selectedAgentId)
-        ? selectedAgentId
-        : activeAgents[0]?.id ?? "agent-orion";
+      : myAvatarId && activeAgents.some((a) => a.id === myAvatarId)
+        ? myAvatarId
+        : selectedAgentId && activeAgents.some((a) => a.id === selectedAgentId)
+          ? selectedAgentId
+          : activeAgents[0]?.id ?? "agent-orion";
 
   const filteredEvents = useMemo(() => {
     const all = snapshot?.recentEvents ?? [];

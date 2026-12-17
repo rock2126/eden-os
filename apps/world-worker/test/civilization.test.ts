@@ -6,7 +6,11 @@ import {
   BuildStructureSchema,
   CRAFT_RECIPES,
   CROP_META,
+  CreateHumanAvatarSchema,
   FarmActionSchema,
+  HumanAvatarInteractSchema,
+  HumanAvatarPostSchema,
+  MoveHumanAvatarSchema,
   PROFESSION_META,
   PROFESSIONS,
   buildAgentDailyPlan,
@@ -118,5 +122,41 @@ describe("Human Society Civilization Voting Heuristics", () => {
       // Every frontier sector sits strictly outside the core city grid [-1..1, -1..1]
       expect(Math.max(Math.abs(c.gridX), Math.abs(c.gridZ))).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it("validates Human Digital Avatar join, move, social interaction & Moments schemas", () => {
+    expect(
+      CreateHumanAvatarSchema.safeParse({
+        name: "星野旅人",
+        profession: "architect",
+        bio: "来伊甸城建海景房和交朋友！",
+        primaryColor: "#06b6d4",
+        secondaryColor: "#f472b6",
+        districtId: "plaza",
+      }).success
+    ).toBe(true);
+    expect(
+      MoveHumanAvatarSchema.safeParse({
+        avatarId: "human-12345678",
+        x: 12.5,
+        z: 24.0,
+        autoPilot: false,
+      }).success
+    ).toBe(true);
+    expect(
+      HumanAvatarInteractSchema.safeParse({
+        avatarId: "human-12345678",
+        targetAgentId: "agent-nova",
+        kind: "gift",
+        giftAmount: 80,
+        message: "一起去喝咖啡！",
+      }).success
+    ).toBe(true);
+    expect(
+      HumanAvatarPostSchema.safeParse({
+        avatarId: "human-12345678",
+        content: "刚降临伊甸城，星湾落日太美了！",
+      }).success
+    ).toBe(true);
   });
 });

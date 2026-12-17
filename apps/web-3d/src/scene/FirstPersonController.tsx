@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { useEdenStore } from "../store";
+import { apiRequest, useEdenStore } from "../store";
 import {
   GRAVITY,
   JUMP_VELOCITY,
@@ -31,6 +31,8 @@ export function FirstPersonController() {
 
   const keys = useRef<Record<string, boolean>>({});
   const poseSyncTimer = useRef(0);
+  const avatarServerSyncTimer = useRef(0);
+  const lastSyncedAvatarPos = useRef<{ x: number; z: number } | null>(null);
   const bobPhase = useRef(0);
   const verticalVel = useRef(0);
   const grounded = useRef(true);
@@ -64,14 +66,19 @@ export function FirstPersonController() {
     }
 
     const state = useEdenStore.getState();
-    const pose = state.playerPose;
+    const myAvatar = state.myAvatarId
+      ? state.snapshot?.agents.find((a) => a.id === state.myAvatarId) ?? null
+      : null;
+    const startX = myAvatar ? myAvatar.position.x : state.playerPose.x;
+    const startZ = myAvatar ? myAvatar.position.z : state.playerPose.z;
     const safe = resolveHorizontalCollision(
-      pose.x,
-      pose.z,
+      startX,
+      startZ,
       PLAYER_RADIUS,
       state.snapshot?.builtStructures,
       state.snapshot?.mapSectors
     );
+    lastSyncedAvatarPos.current = { x: safe.x, z: safe.z };
     const ground = getGroundHeight(safe.x, safe.z, state.snapshot?.farmPlots, state.snapshot?.mapSectors);
     footY.current = ground;
     verticalVel.current = 0;
@@ -80,8 +87,8 @@ export function FirstPersonController() {
 
     camera.position.set(safe.x, ground + EYE_HEIGHT, safe.z);
     camera.rotation.order = "YXZ";
-    camera.rotation.set(0, pose.yaw, 0);
-    targetLook.current = { yaw: pose.yaw, pitch: 0 };
+    camera.rotation.set(0, state.playerPose.yaw, 0);
+    targetLook.current = { yaw: state.playerPose.yaw, pitch: 0 };
     velocity.current.set(0, 0, 0);
   }, [gamePhase, cameraMode, camera, setPointerLocked]);
 
@@ -331,6 +338,32 @@ export function FirstPersonController() {
         z: Number(camera.position.z.toFixed(2)),
         yaw,
       });
+    }
+
+    // Live sync Human Digital Avatar coordinates to world server while walking in 1st-person!
+    if (state.myAvatarId) {
+      avatarServerSyncTimer.current += dt;
+      if (avatarServerSyncTimer.current >= 2.2) {
+        avatarServerSyncTimer.current = 0;
+        const last = lastSyncedAvatarPos.current;
+        const moved = !last || Math.hypot(camera.position.x - last.x, camera.position.z - last.z) >= 1.8;
+        if (moved) {
+          const sx = Number(camera.position.x.toFixed(2));
+          const sz = Number(camera.position.z.toFixed(2));
+          lastSyncedAvatarPos.current = { x: sx, z: sz };
+          apiRequest("/api/human-avatar/move", {
+            method: "POST",
+            body: JSON.stringify({
+              avatarId: state.myAvatarId,
+              x: sx,
+              z: sz,
+              actionLabel: "第一视角街头漫步中",
+            }),
+          }).catch(() => {
+            // Best-effort sync while walking
+          });
+        }
+      }
     }
   });
 

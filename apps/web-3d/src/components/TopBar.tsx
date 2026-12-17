@@ -13,6 +13,8 @@ import {
   Sun,
   Sunset,
   Tag,
+  UserCheck,
+  UserPlus,
   Volume2,
   VolumeX,
   X,
@@ -73,7 +75,11 @@ export function TopBar() {
   const setVoiceEnabled = useEdenStore((s) => s.setVoiceEnabled);
   const setSimSpeed = useEdenStore((s) => s.setSimSpeed);
   const setCommandPaletteOpen = useEdenStore((s) => s.setCommandPaletteOpen);
+  const setActiveModal = useEdenStore((s) => s.setActiveModal);
+  const myAvatarId = useEdenStore((s) => s.myAvatarId);
   const returnToTitle = useEdenStore((s) => s.returnToTitle);
+
+  const myAvatar = myAvatarId ? snapshot?.agents.find((a) => a.id === myAvatarId) ?? null : null;
 
   const stats = snapshot?.stats;
   const cityState = snapshot?.cityState;
@@ -98,7 +104,7 @@ export function TopBar() {
     try {
       const res = await apiRequest<{ sector: MapSectorRecord; snapshot: WorldSnapshot }>("/api/world/expand", {
         method: "POST",
-        body: JSON.stringify({}),
+        body: JSON.stringify(myAvatar ? { pioneerAgentId: myAvatar.id } : {}),
       });
       setSnapshot(res.snapshot);
       const bm = BIOME_META[res.sector.biome];
@@ -321,8 +327,25 @@ export function TopBar() {
         </button>
       </div>
 
-      {/* Right: Command Palette, Environment Utilities & Sims Time-Speed Controls */}
+      {/* Right: Human Avatar Hub, Command Palette, Environment Utilities & Sims Time-Speed Controls */}
       <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+        <button
+          onClick={() => setActiveModal("avatar")}
+          title={myAvatar ? `打开我的数字分身「${myAvatar.name}」控制台` : "创建你的人类数字分身，加入伊甸城和 AI 居民一起生活"}
+          className="pill-btn"
+          style={{
+            height: 28,
+            padding: "0 9px",
+            background: myAvatar ? "rgba(250, 204, 21, 0.22)" : "rgba(250, 204, 21, 0.14)",
+            borderColor: "rgba(250, 204, 21, 0.55)",
+            color: "#fde68a",
+            fontWeight: 800,
+          }}
+        >
+          {myAvatar ? <UserCheck size={12} color="#facc15" /> : <UserPlus size={12} color="#facc15" />}
+          <span className="hide-on-xs">{myAvatar ? myAvatar.name.slice(0, 6) : "加入分身"}</span>
+        </button>
+
         <button
           onClick={() => {
             setCameraMode("first_person");

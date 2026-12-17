@@ -9,14 +9,18 @@ import {
   CallServiceSchema,
   CraftItemSchema,
   CreateBountySchema,
+  CreateHumanAvatarSchema,
   CreateProposalSchema,
   ExpandMapSectorSchema,
   FarmActionSchema,
   FileLawsuitSchema,
+  HumanAvatarInteractSchema,
+  HumanAvatarPostSchema,
   HumanTopUpSchema,
   InvestAgentSchema,
   JudgeLawsuitSchema,
   MarryOrDivorceSchema,
+  MoveHumanAvatarSchema,
   PossessAgentSchema,
   PublishServiceSchema,
   ReviveAgentSchema,
@@ -66,6 +70,12 @@ import {
 import { SoulArtifactsService } from "./services/soul-artifacts";
 import { getAgentCognition, triggerAgentReflection } from "./services/cognition-engine";
 import { pioneerNewMapSector } from "./services/frontier-engine";
+import {
+  createHumanAvatar,
+  interactAsHumanAvatar,
+  moveHumanAvatar,
+  postAsHumanAvatar,
+} from "./services/human-avatar-engine";
 import { appendEvent, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "./services/world-engine";
 import { BountySettlementWorkflow, executeBountyWork, settleBountyReview } from "./workflows/bounty-settlement-workflow";
 import { BreedingWorkflow, executeBreedingPipeline } from "./workflows/breeding-workflow";
@@ -171,6 +181,63 @@ app.post("/api/world/expand", async (c) => {
   const snapshot = await getWorldSnapshot(c.env);
   await broadcastWorld(c.env);
   return c.json({ ok: true, sector, snapshot });
+});
+
+// v0.9 Human Digital Avatar: Join EdenOS as a real citizen, move/embody, socialize & post Moments
+app.post("/api/human-avatar/join", async (c) => {
+  const parsed = CreateHumanAvatarSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const avatar = await createHumanAvatar(c.env, parsed.data);
+    const snapshot = await getWorldSnapshot(c.env);
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, avatar, snapshot });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+app.post("/api/human-avatar/move", async (c) => {
+  const parsed = MoveHumanAvatarSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const avatar = await moveHumanAvatar(c.env, parsed.data);
+    const snapshot = await getWorldSnapshot(c.env);
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, avatar, snapshot });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+app.post("/api/human-avatar/interact", async (c) => {
+  const parsed = HumanAvatarInteractSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const result = await interactAsHumanAvatar(c.env, parsed.data);
+    const snapshot = await getWorldSnapshot(c.env);
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...result, snapshot });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+app.post("/api/human-avatar/post", async (c) => {
+  const parsed = HumanAvatarPostSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const post = await postAsHumanAvatar(c.env, parsed.data);
+    const snapshot = await getWorldSnapshot(c.env);
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, post, snapshot });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
 });
 
 app.get("/ws/world", async (c) => {

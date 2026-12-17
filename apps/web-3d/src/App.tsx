@@ -10,6 +10,7 @@ import { FamilyTreeModal } from "./components/FamilyTreeModal";
 import { SociologyDashboardModal } from "./components/SociologyDashboardModal";
 import { CityHallModal } from "./components/CityHallModal";
 import { LifeWorkshopModal } from "./components/LifeWorkshopModal";
+import { HumanAvatarModal } from "./components/HumanAvatarModal";
 import { FirstPersonHUD } from "./components/FirstPersonHUD";
 import { CommandPalette } from "./components/CommandPalette";
 import { ToastStack } from "./components/ToastStack";
@@ -209,6 +210,7 @@ export function App() {
           <SociologyDashboardModal open={activeModal === "sociology"} onClose={() => setActiveModal(null)} />
           <CityHallModal open={activeModal === "city_hall"} onClose={() => setActiveModal(null)} />
           <LifeWorkshopModal open={activeModal === "workshop"} onClose={() => setActiveModal(null)} />
+          <HumanAvatarModal open={activeModal === "avatar"} onClose={() => setActiveModal(null)} />
         </>
       )}
 

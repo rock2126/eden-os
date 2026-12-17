@@ -6,6 +6,8 @@ import {
   Landmark,
   Sprout,
   TrendingUp,
+  UserCheck,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { useEdenStore, type LeftTab } from "../store";
@@ -22,6 +24,7 @@ export function BottomDock() {
   const leftTab = useEdenStore((s) => s.leftTab);
   const activeModal = useEdenStore((s) => s.activeModal);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
+  const myAvatarId = useEdenStore((s) => s.myAvatarId);
 
   const setLeftDrawerOpen = useEdenStore((s) => s.setLeftDrawerOpen);
   const setLeftTab = useEdenStore((s) => s.setLeftTab);
@@ -33,6 +36,7 @@ export function BottomDock() {
     (snapshot?.lawsuits ?? []).filter((l) => l.status === "open").length;
   const openBounties = snapshot?.stats.openBounties ?? 0;
   const agents = snapshot?.agents ?? [];
+  const myAvatar = myAvatarId ? agents.find((a) => a.id === myAvatarId) ?? null : null;
   const quickPortraits = agents.slice(0, 5);
   const extraCount = Math.max(0, agents.length - quickPortraits.length);
 
@@ -50,6 +54,19 @@ export function BottomDock() {
 
   return (
     <nav className="hud-glass dock-shell hud-scroll-x">
+      {/* Human Digital Avatar Entry (1-tap on both desktop & mobile!) */}
+      <button
+        onClick={() => toggleModal("avatar")}
+        className={`dock-item ${activeModal === "avatar" ? "active" : ""}`}
+        title={myAvatar ? `我的数字分身「${myAvatar.name}」控制台` : "创建你的人类数字分身，以居民身份加入世界"}
+        style={{
+          color: myAvatar ? "#fde68a" : "#fbbf24",
+        }}
+      >
+        {myAvatar ? <UserCheck size={16} color="#facc15" /> : <UserPlus size={16} color="#facc15" />}
+        <span>{myAvatar ? myAvatar.name.slice(0, 4) : "我的分身"}</span>
+      </button>
+
       {/* Compact Citizens button for mobile & tablet where portrait strip is collapsed */}
       <button
         onClick={() => toggleDrawerGroup("citizens", ["citizens"])}

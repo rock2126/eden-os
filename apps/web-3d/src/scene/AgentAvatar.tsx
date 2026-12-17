@@ -40,6 +40,10 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
   const haloRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
   const showLabels = useEdenStore((s) => s.showLabels);
+  const myAvatarId = useEdenStore((s) => s.myAvatarId);
+  const cameraMode = useEdenStore((s) => s.cameraMode);
+  const isHumanAvatar = Boolean(agent.traits.isHumanAvatar);
+  const isMyAvatar = Boolean(myAvatarId && agent.id === myAvatarId);
 
   const currentPos = useRef(new THREE.Vector3(agent.position.x, 0, agent.position.z));
   const facingYaw = useRef(0);
@@ -119,6 +123,10 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
   const moodColor = agent.mood >= 72 ? "#4ade80" : agent.mood >= 42 ? "#facc15" : "#fb7185";
   const energyOpacity = 0.22 + Math.max(0, Math.min(100, agent.energy)) / 260;
   const actionLabel = agent.currentAction || (isWorking ? "专注工作" : isDating ? "寻找共鸣" : "漫游城市");
+
+  if (cameraMode === "first_person" && isMyAvatar) {
+    return null;
+  }
 
   return (
     <group
@@ -265,27 +273,40 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
 
       {/* Model Tier Floating Halo */}
       <mesh ref={haloRef} position={[0, 2.08, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.28, 0.032, 8, 24]} />
-        <meshStandardMaterial color={ringColor} emissive={ringColor} emissiveIntensity={2.2} toneMapped={false} />
+        <torusGeometry args={[isHumanAvatar ? 0.34 : 0.28, isHumanAvatar ? 0.042 : 0.032, 8, 24]} />
+        <meshStandardMaterial
+          color={isHumanAvatar ? "#22d3ee" : ringColor}
+          emissive={isHumanAvatar ? "#22d3ee" : ringColor}
+          emissiveIntensity={isHumanAvatar ? 2.8 : 2.2}
+          toneMapped={false}
+        />
       </mesh>
 
+      {/* Human Digital Avatar Radiant Crown Beacon */}
+      {isHumanAvatar && (
+        <mesh position={[0, 2.46, 0]} rotation={[0, Math.PI / 4, 0]}>
+          <octahedronGeometry args={[0.17, 0]} />
+          <meshStandardMaterial color="#facc15" emissive="#facc15" emissiveIntensity={3.0} toneMapped={false} />
+        </mesh>
+      )}
+
       {/* Activity Crystal */}
-      {isWorking && (
+      {isWorking && !isHumanAvatar && (
         <mesh position={[0, 2.38, 0]}>
           <boxGeometry args={[0.28, 0.18, 0.06]} />
           <meshStandardMaterial color="#22d3ee" emissive="#22d3ee" emissiveIntensity={2.6} toneMapped={false} />
         </mesh>
       )}
       {isDating && (
-        <mesh position={[0, 2.38, 0]}>
-          <octahedronGeometry args={[0.16, 0]} />
+        <mesh position={[0, isHumanAvatar ? 2.74 : 2.38, 0]}>
+          <octahedronGeometry args={[0.15, 0]} />
           <meshStandardMaterial color="#f472b6" emissive="#ec4899" emissiveIntensity={2.6} toneMapped={false} />
         </mesh>
       )}
 
-      {/* Clean Hover/Selected/Toggle Nameplate (Zero Screen Clutter by Default) */}
-      {(isSelected || hovered || showLabels) && (
-        <Html position={[0, 2.72, 0]} center distanceFactor={22} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
+      {/* Clean Hover/Selected/Toggle Nameplate (Human Digital Avatar stays visibly badged!) */}
+      {(isSelected || hovered || showLabels || isMyAvatar || isHumanAvatar) && (
+        <Html position={[0, 2.78, 0]} center distanceFactor={22} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
             {(isSelected || hovered) && agent.thought && (
               <div
@@ -310,10 +331,19 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
             <div
               className="agent-tag"
               style={{
-                borderColor: isSelected ? "#38bdf8" : `${ringColor}88`,
-                background: isSelected ? "rgba(14, 165, 233, 0.34)" : "rgba(6, 10, 22, 0.86)",
+                borderColor: isMyAvatar ? "#facc15" : isHumanAvatar ? "#22d3ee" : isSelected ? "#38bdf8" : `${ringColor}88`,
+                background: isMyAvatar
+                  ? "rgba(250, 204, 21, 0.24)"
+                  : isSelected
+                    ? "rgba(14, 165, 233, 0.34)"
+                    : "rgba(6, 10, 22, 0.86)",
               }}
             >
+              {isHumanAvatar && (
+                <span style={{ color: isMyAvatar ? "#facc15" : "#38bdf8", marginRight: 5, fontWeight: 800 }}>
+                  {isMyAvatar ? "★ 我的分身" : "👤 人类"}
+                </span>
+              )}
               <span>{agent.name}</span>
               <span style={{ color: ringColor, marginLeft: 5 }}>{agent.balanceCredits}¢</span>
               {agent.generation > 1 && <span style={{ color: "#e879f9", marginLeft: 4 }}>G{agent.generation}</span>}

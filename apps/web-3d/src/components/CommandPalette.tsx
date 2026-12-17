@@ -61,6 +61,14 @@ export function CommandPalette() {
     // Quick Commands
     items.push(
       {
+        id: "cmd-human-avatar",
+        group: "快捷指令",
+        title: "👤 创建 / 打开我的数字分身中枢",
+        subtitle: "以人类数字分身身份加入伊甸城，与 AI 居民聊天、约会、种菜、建房与创业",
+        icon: <User size={14} color="#facc15" />,
+        run: () => setActiveModal("avatar"),
+      },
+      {
         id: "cmd-tick",
         group: "快捷指令",
         title: "推演世界一回合",
