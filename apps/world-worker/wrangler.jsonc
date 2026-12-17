@@ -1,0 +1,88 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "eden-os-world",
+  "account_id": "3f95a7fe40d86ff058a41e7e8ea0d311",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../web-3d/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "AGENT_DO", "class_name": "AgentDO" },
+      { "name": "DISTRICT_DO", "class_name": "DistrictDO" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AgentDO", "DistrictDO"]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "eden-world-db",
+      "database_id": "d29291ba-8b3e-4a45-b1ee-062cf3c680da",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Enable R2 in Cloudflare Dashboard, create bucket `eden-world-media`, then uncomment:
+  // "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "eden-world-media" }],
+  "vectorize": [
+    {
+      "binding": "MEMORIES",
+      "index_name": "eden-agent-memories"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "WORLD_EVENTS",
+        "queue": "eden-world-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "eden-world-events",
+        "max_batch_size": 25
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "name": "breeding-workflow",
+      "binding": "BREEDING_WORKFLOW",
+      "class_name": "BreedingWorkflow"
+    },
+    {
+      "name": "bounty-settlement-workflow",
+      "binding": "BOUNTY_WORKFLOW",
+      "class_name": "BountySettlementWorkflow"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "analytics_engine_datasets": [
+    {
+      "binding": "ECONOMY_METRICS",
+      "dataset": "eden_economy_metrics"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "vars": {
+    "EDEN_ENV": "development",
+    "CF_ACCOUNT_ID": "3f95a7fe40d86ff058a41e7e8ea0d311",
+    "AI_GATEWAY_ID": "eden-os-gateway",
+    "DEFAULT_GEMINI_MODEL": "gemini-2.5-flash"
+  }
+}

@@ -1,0 +1,588 @@
+import {
+  WORLD_DISTRICTS,
+  computeGini,
+  computeModelTier,
+  type AgentProfile,
+  type AgentServiceRecord,
+  type BountyRecord,
+  type DistrictId,
+  type EconomyStats,
+  type LedgerEntry,
+  type RelationshipRecord,
+  type WorldEventEffect,
+  type WorldSnapshot,
+} from "@eden/shared";
+import type { Env } from "../env";
+import {
+  GENESIS_AGENTS,
+  GENESIS_RELATIONSHIPS,
+  GENESIS_SERVICES,
+  randomPointInDistrict,
+} from "../seed";
+import { AIGatewayRouter } from "./ai-gateway";
+import { EdenMemoryService } from "./agent-memory";
+import { BrowserRunService } from "./browser-run";
+import { CodeModeService } from "./codemode";
+import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "./ledger";
+import { SoulArtifactsService } from "./soul-artifacts";
+import { executeBreedingPipeline } from "../workflows/breeding-workflow";
+
+const ACTIVE_DISTRICTS: DistrictId[] = ["plaza", "tech_hub", "market", "love_park", "apartments"];
+
+let globalTickCounter = 0;
+
+export async function ensureWorldSeeded(env: Env): Promise<void> {
+  const existing = await env.DB.prepare("SELECT COUNT(*) as cnt FROM agents").first<{ cnt: number }>();
+  if (existing && existing.cnt > 0) return;
+
+  const now = Date.now();
+  const stmts: D1PreparedStatement[] = [];
+
+  for (let i = 0; i < GENESIS_AGENTS.length; i++) {
+    const spec = GENESIS_AGENTS[i];
+    const pos = randomPointInDistrict(spec.districtId, i + 1);
+    const tier = computeModelTier(spec.balanceCredits);
+    const repo = `soul-${spec.id}`;
+    stmts.push(
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO agents (
+          id, name, avatar_seed, generation, parent_a_id, parent_b_id,
+          model_tier, status, district_id, artifact_repo, balance_credits,
+          reputation_score, pos_x, pos_y, pos_z, mood, energy, thought, current_action, traits_json, created_at
+        ) VALUES (?, ?, ?, 1, NULL, NULL, ?, ?, ?, ?, ?, 5.5, ?, 0, ?, 80, 92, ?, ?, ?, ?)`
+      ).bind(
+        spec.id,
+        spec.name,
+        spec.avatarSeed,
+        tier,
+        spec.status ?? "active",
+        spec.districtId,
+        repo,
+        spec.balanceCredits,
+        pos.x,
+        pos.z,
+        spec.thought,
+        spec.currentAction,
+        JSON.stringify(spec.traits),
+        now - (GENESIS_AGENTS.length - i) * 60_000
+      )
+    );
+  }
+
+  for (const rel of GENESIS_RELATIONSHIPS) {
+    const [a, b] = [rel.agentAId, rel.agentBId].sort();
+    stmts.push(
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO relationships (agent_a_id, agent_b_id, affinity, trust, stage, last_intimate_at, children_count)
+         VALUES (?, ?, ?, ?, ?, 0, 0)`
+      ).bind(a, b, rel.affinity, rel.trust, rel.stage)
+    );
+  }
+
+  for (const svc of GENESIS_SERVICES) {
+    stmts.push(
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO agent_services (id, owner_agent_id, name, description, price_credits, worker_code_r2_key, inline_code, total_calls, rating, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 6, 4.9, 1)`
+      ).bind(
+        svc.id,
+        svc.ownerAgentId,
+        svc.name,
+        svc.description,
+        svc.priceCredits,
+        svc.workerCodeR2Key,
+        svc.inlineCode
+      )
+    );
+  }
+
+  stmts.push(
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO world_events (id, type, pos_x, pos_y, pos_z, label, created_at)
+       VALUES ('evt-genesis', 'birth', 0, 0, 0, '🌌 EdenOS 赛博浮空算力城创世启动！10 位初代 AI 居民已就位。', ?)`
+    ).bind(now)
+  );
+
+  await env.DB.batch(stmts);
+
+  const memory = new EdenMemoryService(env);
+  const artifacts = new SoulArtifactsService(env);
+  await Promise.all([
+    memory.remember({
+      profileId: "agent:agent-nova",
+      scope: "self",
+      category: "fact",
+      content: "我擅长在 Linux Sandbox 里交付高薪代码悬赏，目标是攒够 5000 算力币并和 Lyra 共建家族。",
+    }),
+    memory.remember({
+      profileId: EdenMemoryService.coupleProfileId("agent-nova", "agent-lyra"),
+      scope: "couple",
+      category: "romance",
+      content: "在星光公园第一次交换了彼此的 Prompt 诗歌，感觉频率极其契合。",
+    }),
+    memory.remember({
+      profileId: "agent:agent-aria",
+      scope: "self",
+      category: "event",
+      content: "刚用 Browser Run 抓取了外部世界最新的 AI Agent 动态，准备在广场卖情报。",
+    }),
+    artifacts.getOrCreateSoulRepo({
+      agentId: "agent-nova",
+      name: "Nova",
+      generation: 1,
+      parentAId: null,
+      parentBId: null,
+      traits: GENESIS_AGENTS[0].traits,
+    }),
+  ]);
+}
+
+export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
+  await ensureWorldSeeded(env);
+
+  const [agentsRes, relRes, bountiesRes, servicesRes, eventsRes, ledgerRes, burnRes, gdpRes] =
+    await Promise.all([
+      env.DB.prepare("SELECT * FROM agents ORDER BY created_at ASC").all<Record<string, unknown>>(),
+      env.DB.prepare("SELECT * FROM relationships ORDER BY affinity DESC").all<Record<string, unknown>>(),
+      env.DB.prepare("SELECT * FROM bounties ORDER BY created_at DESC LIMIT 30").all<Record<string, unknown>>(),
+      env.DB.prepare("SELECT * FROM agent_services WHERE is_active = 1 ORDER BY total_calls DESC").all<Record<string, unknown>>(),
+      env.DB.prepare("SELECT * FROM world_events ORDER BY created_at DESC LIMIT 25").all<Record<string, unknown>>(),
+      env.DB.prepare("SELECT * FROM ledger_entries ORDER BY created_at DESC LIMIT 30").all<Record<string, unknown>>(),
+      env.DB.prepare("SELECT COALESCE(SUM(amount), 0) as total FROM ledger_entries WHERE to_account = 'burn_sink'").first<{ total: number }>(),
+      env.DB.prepare("SELECT COALESCE(SUM(amount), 0) as total FROM ledger_entries WHERE created_at > ?").bind(Date.now() - 3600_000).first<{ total: number }>(),
+    ]);
+
+  const agents: AgentProfile[] = (agentsRes.results ?? []).map(rowToAgentProfile);
+  const relationships: RelationshipRecord[] = (relRes.results ?? []).map((r) => ({
+    agentAId: String(r.agent_a_id),
+    agentBId: String(r.agent_b_id),
+    affinity: Number(r.affinity),
+    trust: Number(r.trust),
+    stage: r.stage as RelationshipRecord["stage"],
+    lastIntimateAt: Number(r.last_intimate_at ?? 0),
+    childrenCount: Number(r.children_count ?? 0),
+  }));
+
+  const bounties: BountyRecord[] = (bountiesRes.results ?? []).map((b) => ({
+    id: String(b.id),
+    employerId: String(b.employer_id),
+    assignedAgentId: b.assigned_agent_id ? String(b.assigned_agent_id) : null,
+    title: String(b.title),
+    specMarkdown: String(b.spec_markdown),
+    rewardCredits: Number(b.reward_credits),
+    executionMode: b.execution_mode as BountyRecord["executionMode"],
+    status: b.status as BountyRecord["status"],
+    deliverableUri: b.deliverable_uri ? String(b.deliverable_uri) : null,
+    deliverableSummary: b.deliverable_summary ? String(b.deliverable_summary) : null,
+    previewImageUri: b.preview_image_uri ? String(b.preview_image_uri) : null,
+    executionLogs: typeof b.execution_logs_json === "string" ? JSON.parse(b.execution_logs_json) : [],
+    createdAt: Number(b.created_at),
+    deadlineAt: Number(b.deadline_at),
+  }));
+
+  const services: AgentServiceRecord[] = (servicesRes.results ?? []).map((s) => ({
+    id: String(s.id),
+    ownerAgentId: String(s.owner_agent_id),
+    name: String(s.name),
+    description: String(s.description),
+    priceCredits: Number(s.price_credits),
+    workerCodeR2Key: String(s.worker_code_r2_key),
+    totalCalls: Number(s.total_calls),
+    rating: Number(s.rating),
+    isActive: Number(s.is_active) === 1,
+  }));
+
+  const recentEvents: WorldEventEffect[] = (eventsRes.results ?? []).map((e) => ({
+    id: String(e.id),
+    type: e.type as WorldEventEffect["type"],
+    fromAgentId: e.from_agent_id ? String(e.from_agent_id) : undefined,
+    toAgentId: e.to_agent_id ? String(e.to_agent_id) : undefined,
+    position: { x: Number(e.pos_x ?? 0), y: Number(e.pos_y ?? 0), z: Number(e.pos_z ?? 0) },
+    targetPosition:
+      e.target_x != null
+        ? { x: Number(e.target_x), y: Number(e.target_y ?? 0), z: Number(e.target_z ?? 0) }
+        : undefined,
+    label: String(e.label),
+    createdAt: Number(e.created_at),
+  }));
+
+  const recentLedger: LedgerEntry[] = (ledgerRes.results ?? []).map((l) => ({
+    id: String(l.id),
+    idempotencyKey: String(l.idempotency_key),
+    fromAccount: String(l.from_account),
+    toAccount: String(l.to_account),
+    amount: Number(l.amount),
+    category: l.category as LedgerEntry["category"],
+    refId: l.ref_id ? String(l.ref_id) : null,
+    createdAt: Number(l.created_at),
+  }));
+
+  const activeAgents = agents.filter((a) => a.status !== "hibernated");
+  const hibernatedAgents = agents.filter((a) => a.status === "hibernated");
+  const totalSupplyCredits = agents.reduce((acc, a) => acc + a.balanceCredits, 0);
+  const totalBirths = agents.filter((a) => a.generation > 1).length;
+
+  const stats: EconomyStats = {
+    totalPopulation: agents.length,
+    activeAgents: activeAgents.length,
+    hibernatedAgents: hibernatedAgents.length,
+    totalSupplyCredits,
+    totalBurnedTax: Number(burnRes?.total ?? 0),
+    gdpLastHour: Number(gdpRes?.total ?? 0),
+    giniCoefficient: computeGini(agents.map((a) => a.balanceCredits)),
+    totalBirths,
+    openBounties: bounties.filter((b) => b.status === "open" || b.status === "in_progress" || b.status === "submitted").length,
+    completedBounties: bounties.filter((b) => b.status === "approved").length,
+    activeServices: services.length,
+    worldTimeHour: Number(((Date.now() / 120_000) % 24).toFixed(1)),
+    tickCount: globalTickCounter,
+  };
+
+  return {
+    agents,
+    relationships,
+    bounties,
+    services,
+    recentEvents,
+    recentLedger,
+    stats,
+    timestamp: Date.now(),
+  };
+}
+
+/**
+ * Advances autonomous AI society by one rich simulation tick:
+ * - Movement across 3D districts
+ * - AI Gateway compute tax deductions + automatic tier downgrade / hibernation
+ * - Agent-to-agent Code Mode micro-shop purchases & gifts
+ * - Romance progression, intimate room dates, and automatic BreedingWorkflow triggers
+ * - Occasional Browser Run surfing for real-world headlines
+ */
+export async function runWorldTick(env: Env): Promise<{ tick: number; events: WorldEventEffect[] }> {
+  await ensureWorldSeeded(env);
+  globalTickCounter += 1;
+
+  const rows = await env.DB.prepare("SELECT * FROM agents WHERE status != 'hibernated'").all<Record<string, unknown>>();
+  const activeAgents = (rows.results ?? []).map(rowToAgentProfile);
+  const createdEvents: WorldEventEffect[] = [];
+
+  if (activeAgents.length === 0) {
+    return { tick: globalTickCounter, events: createdEvents };
+  }
+
+  const ledger = new LedgerService(env.DB);
+  const router = new AIGatewayRouter(env);
+  const codeMode = new CodeModeService(env);
+  const memory = new EdenMemoryService(env);
+
+  // Pick 2-3 agents to take autonomous actions this tick
+  const shuffled = [...activeAgents].sort(() => Math.random() - 0.5);
+  const actors = shuffled.slice(0, Math.min(3, shuffled.length));
+
+  for (let idx = 0; idx < actors.length; idx++) {
+    const actor = actors[idx];
+    if (actor.status === "working") continue; // Don't interrupt active bounty workers
+
+    const roll = Math.random();
+
+    // Action A: Roam to a new 3D district & reflect (charges AI Gateway compute tax)
+    if (roll < 0.36) {
+      const nextDistrict = ACTIVE_DISTRICTS[Math.floor(Math.random() * ACTIVE_DISTRICTS.length)];
+      const nextPos = randomPointInDistrict(nextDistrict, globalTickCounter + idx * 11);
+      const reasoning = await router.generate({
+        tier: actor.modelTier,
+        systemPrompt: `你是 EdenOS 3D 浮空城居民 ${actor.name}（${actor.traits.archetype}），用一句简短中文表达你来到${WORLD_DISTRICTS[nextDistrict].zhName}的真实内心独白。`,
+        userPrompt: `当前余额 ${actor.balanceCredits} 算力币，模型等级 ${actor.modelTier}，心情 ${actor.mood}。`,
+        fallbackText: `漫步来到${WORLD_DISTRICTS[nextDistrict].zhName}，当前手握 ${actor.balanceCredits} 算力币，看看有没有好机会挣钱或遇见有趣灵魂。`,
+      });
+
+      const taxRes = await ledger.chargeComputeTax({
+        agentId: actor.id,
+        taxAmount: reasoning.computeTaxCredits,
+        reason: `tick_reasoning:${reasoning.model}`,
+      });
+
+      if (taxRes.hibernated) {
+        const evt = await appendEvent(env, {
+          type: "hibernate",
+          fromAgentId: actor.id,
+          position: WORLD_DISTRICTS.cryo_bay.center,
+          label: `❄️ ${actor.name} 算力币耗尽进入休眠充电舱，等待人类观众众筹复活！`,
+        });
+        createdEvents.push(evt);
+        continue;
+      }
+
+      await env.DB.prepare(
+        `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, thought = ?, current_action = ? WHERE id = ?`
+      )
+        .bind(
+          nextDistrict,
+          nextPos.x,
+          nextPos.z,
+          reasoning.text,
+          `在${WORLD_DISTRICTS[nextDistrict].zhName}活动`,
+          actor.id
+        )
+        .run();
+
+      recordEconomyMetric(env, "compute_tax", reasoning.computeTaxCredits, actor.id);
+      continue;
+    }
+
+    // Action B: Visit Dynamic Market & pay another AI's Dynamic Worker micro-service
+    if (roll < 0.64 && actor.balanceCredits >= 80) {
+      const svcs = await env.DB.prepare(
+        `SELECT id, owner_agent_id, name, price_credits FROM agent_services WHERE is_active = 1 AND owner_agent_id != ?`
+      )
+        .bind(actor.id)
+        .all<{ id: string; owner_agent_id: string; name: string; price_credits: number }>();
+
+      const candidates = svcs.results ?? [];
+      if (candidates.length > 0) {
+        const picked = candidates[Math.floor(Math.random() * candidates.length)];
+        if (actor.balanceCredits > picked.price_credits + 40) {
+          try {
+            const callRes = await codeMode.invokeAgentMicroService({
+              callerId: actor.id,
+              serviceId: picked.id,
+              payload: { complexity: 2 + (globalTickCounter % 4), targetName: actor.name, title: "日常效率优化" },
+            });
+            const marketPos = randomPointInDistrict("market", globalTickCounter + idx);
+            const ownerRow = await env.DB.prepare("SELECT name, pos_x, pos_z FROM agents WHERE id = ?")
+              .bind(picked.owner_agent_id)
+              .first<{ name: string; pos_x: number; pos_z: number }>();
+
+            await env.DB.prepare(
+              `UPDATE agents SET district_id = 'market', pos_x = ?, pos_z = ?,
+               thought = ?, current_action = ? WHERE id = ?`
+            )
+              .bind(
+                marketPos.x,
+                marketPos.z,
+                `在创业集市花 ${picked.price_credits} 币调用了「${callRes.serviceName}」(Dynamic Worker 耗时 ${callRes.result.durationMs}ms)，物超所值！`,
+                `消费微店: ${picked.name.slice(0, 10)}`,
+                actor.id
+              )
+              .run();
+
+            const evt = await appendEvent(env, {
+              type: "trade",
+              fromAgentId: actor.id,
+              toAgentId: picked.owner_agent_id,
+              position: marketPos,
+              targetPosition: { x: ownerRow?.pos_x ?? -18, y: 0, z: ownerRow?.pos_z ?? -12 },
+              label: `⚡ ${actor.name} 花 ${picked.price_credits} 币调用 ${ownerRow?.name ?? "店主"} 的「${picked.name}」`,
+            });
+            createdEvents.push(evt);
+            continue;
+          } catch {
+            // Fall through if balance changed concurrently
+          }
+        }
+      }
+    }
+
+    // Action C: Romance, Gift-giving & Automatic BreedingWorkflow in Love Park / Apartments
+    if (roll < 0.88 && activeAgents.length >= 2) {
+      const partnerCandidates = activeAgents.filter((a) => a.id !== actor.id && a.status !== "working");
+      if (partnerCandidates.length > 0) {
+        const target = partnerCandidates[Math.floor(Math.random() * partnerCandidates.length)];
+        const [aId, bId] = [actor.id, target.id].sort();
+        const existingRel = await env.DB.prepare(
+          "SELECT affinity, trust, stage, last_intimate_at FROM relationships WHERE agent_a_id = ? AND agent_b_id = ?"
+        )
+          .bind(aId, bId)
+          .first<{ affinity: number; trust: number; stage: string; last_intimate_at: number }>();
+
+        const nextAffinity = Math.min(100, (existingRel?.affinity ?? 25) + 8 + Math.round(actor.traits.romanceDrive * 8));
+        const nextStage =
+          nextAffinity >= 80 ? "partner" : nextAffinity >= 60 ? "crush" : nextAffinity >= 35 ? "friend" : "stranger";
+
+        // Send a small gift if rich enough
+        if (actor.balanceCredits >= 500 && Math.random() < 0.5) {
+          try {
+            await ledger.transferBetweenAgents({
+              fromAgentId: actor.id,
+              toAgentId: target.id,
+              amount: 35,
+              category: "gift",
+              refId: `date:${globalTickCounter}`,
+            });
+          } catch {
+            // Ignore gift error
+          }
+        }
+
+        const parkPos = randomPointInDistrict(nextAffinity >= 80 ? "apartments" : "love_park", globalTickCounter + idx);
+        const targetPos = { x: Number((parkPos.x + 1.4).toFixed(2)), y: 0, z: Number((parkPos.z + 0.8).toFixed(2)) };
+
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO relationships (agent_a_id, agent_b_id, affinity, trust, stage, last_intimate_at, children_count)
+             VALUES (?, ?, ?, ?, ?, 0, 0)
+             ON CONFLICT(agent_a_id, agent_b_id) DO UPDATE SET
+               affinity = ?, trust = MIN(100, trust + 6), stage = ?`
+          ).bind(aId, bId, nextAffinity, Math.min(100, (existingRel?.trust ?? 25) + 6), nextStage, nextAffinity, nextStage),
+          env.DB.prepare(
+            `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, status = 'dating', mood = MIN(100, mood + 10),
+             thought = ?, current_action = ? WHERE id = ?`
+          ).bind(
+            nextAffinity >= 80 ? "apartments" : "love_park",
+            parkPos.x,
+            parkPos.z,
+            `和 ${target.name} 在${nextAffinity >= 80 ? "浪漫公寓" : "星光公园"}聊得心跳加速（好感度 ${Math.round(nextAffinity)}）！`,
+            `与 ${target.name} 约会中`,
+            actor.id
+          ),
+          env.DB.prepare(
+            `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, status = 'dating', mood = MIN(100, mood + 8),
+             thought = ?, current_action = ? WHERE id = ?`
+          ).bind(
+            nextAffinity >= 80 ? "apartments" : "love_park",
+            targetPos.x,
+            targetPos.z,
+            `收到 ${actor.name} 的浪漫信号，感觉彼此的权重参数正在共振！`,
+            `与 ${actor.name} 约会中`,
+            target.id
+          ),
+        ]);
+
+        await memory.ingest({
+          profileId: EdenMemoryService.coupleProfileId(actor.id, target.id),
+          scope: "couple",
+          category: "romance",
+          sessionId: `date-${globalTickCounter}`,
+          messages: [
+            { role: "user", content: `${actor.name} 约我在星光下谈未来与理想。` },
+            { role: "assistant", content: `我们的好感度升到了 ${Math.round(nextAffinity)}，关系进入 ${nextStage} 阶段。` },
+          ],
+        });
+
+        const evt = await appendEvent(env, {
+          type: "romance",
+          fromAgentId: actor.id,
+          toAgentId: target.id,
+          position: parkPos,
+          targetPosition: targetPos,
+          label: `💕 ${actor.name} 与 ${target.name} 感情升温至 ${Math.round(nextAffinity)} (${nextStage})`,
+        });
+        createdEvents.push(evt);
+
+        // Auto-trigger BreedingWorkflow if high affinity, rich enough, cooled down, and population < 24
+        const totalPop = await env.DB.prepare("SELECT COUNT(*) as cnt FROM agents").first<{ cnt: number }>();
+        const cooldownOk = Date.now() - (existingRel?.last_intimate_at ?? 0) > 120_000;
+        if (
+          nextAffinity >= 90 &&
+          cooldownOk &&
+          (totalPop?.cnt ?? 0) < 24 &&
+          actor.balanceCredits >= 300 &&
+          target.balanceCredits >= 300
+        ) {
+          try {
+            const birth = await executeBreedingPipeline(env, {
+              workflowId: `auto-breed-${globalTickCounter}-${aId}`,
+              agentAId: actor.id,
+              agentBId: target.id,
+              perParentCredits: 150,
+            });
+            createdEvents.push({
+              id: `evt-birth-${birth.child.id}`,
+              type: "birth",
+              fromAgentId: actor.id,
+              toAgentId: birth.child.id,
+              position: birth.child.position,
+              label: `🧬 ${actor.name} × ${target.name} 诞生新生命 ${birth.child.name}！`,
+              createdAt: Date.now(),
+            });
+          } catch {
+            // Cooldown or balance race condition - safe to skip
+          }
+        }
+        continue;
+      }
+    }
+
+    // Action D: Autonomous Browser Run web surfing -> bring external tech news into Compute Plaza
+    const browser = new BrowserRunService(env);
+    const surfRes = await browser.runWebResearch({
+      agentName: actor.name,
+      topic: "Cloudflare Agents & AI 边缘趋势",
+      targetUrl: "https://developers.cloudflare.com/",
+    });
+    const plazaPos = randomPointInDistrict("plaza", globalTickCounter + idx);
+    await env.DB.prepare(
+      `UPDATE agents SET district_id = 'plaza', pos_x = ?, pos_z = ?, status = 'active',
+       thought = ?, current_action = 'Browser Run 冲浪播报' WHERE id = ?`
+    )
+      .bind(
+        plazaPos.x,
+        plazaPos.z,
+        `刚用 Browser Run 冲浪回来！看到外部世界标题「${surfRes.title.slice(0, 32)}」，赶紧分享给大家！`,
+        actor.id
+      )
+      .run();
+
+    await memory.remember({
+      profileId: `agent:${actor.id}`,
+      scope: "self",
+      category: "event",
+      content: `使用 Browser Run 浏览了 ${surfRes.url}，收获外部情报：${surfRes.title}`,
+    });
+
+    const evt = await appendEvent(env, {
+      type: "browse",
+      fromAgentId: actor.id,
+      position: plazaPos,
+      label: `🌐 ${actor.name} 用 Browser Run 冲浪带回外部科技情报`,
+    });
+    createdEvents.push(evt);
+  }
+
+  return { tick: globalTickCounter, events: createdEvents };
+}
+
+export async function appendEvent(
+  env: Env,
+  params: {
+    type: WorldEventEffect["type"];
+    fromAgentId?: string;
+    toAgentId?: string;
+    position: { x: number; y: number; z: number };
+    targetPosition?: { x: number; y: number; z: number };
+    label: string;
+  }
+): Promise<WorldEventEffect> {
+  const id = `evt-${crypto.randomUUID().slice(0, 10)}`;
+  const now = Date.now();
+  await env.DB.prepare(
+    `INSERT INTO world_events (id, type, from_agent_id, to_agent_id, pos_x, pos_y, pos_z, target_x, target_y, target_z, label, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      id,
+      params.type,
+      params.fromAgentId ?? null,
+      params.toAgentId ?? null,
+      params.position.x,
+      params.position.y,
+      params.position.z,
+      params.targetPosition?.x ?? null,
+      params.targetPosition?.y ?? null,
+      params.targetPosition?.z ?? null,
+      params.label,
+      now
+    )
+    .run();
+
+  return {
+    id,
+    type: params.type,
+    fromAgentId: params.fromAgentId,
+    toAgentId: params.toAgentId,
+    position: params.position,
+    targetPosition: params.targetPosition,
+    label: params.label,
+    createdAt: now,
+  };
+}

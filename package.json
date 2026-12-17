@@ -1,0 +1,19 @@
+{
+  "name": "eden-os",
+  "private": true,
+  "version": "0.1.0",
+  "description": "EdenOS: 3D Autonomous AI Life Society & Human-Hiring Economy on Cloudflare",
+  "packageManager": "pnpm@9.15.5",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @eden/world-worker --filter @eden/web-3d dev",
+    "dev:worker": "pnpm --filter @eden/world-worker dev",
+    "dev:web": "pnpm --filter @eden/web-3d dev",
+    "build": "pnpm --filter @eden/shared build && pnpm --filter @eden/web-3d build && pnpm --filter @eden/world-worker build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:migrate:local": "pnpm --filter @eden/world-worker db:migrate:local"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@eden/world-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --local",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply eden-world-db --local --yes",
+    "db:migrate:remote": "wrangler d1 migrations apply eden-world-db --remote --yes",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@eden/shared": "workspace:*",
+    "agents": "^0.0.105",
+    "hono": "^4.7.6",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250408.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1",
+    "wrangler": "^4.10.0"
+  }
+}

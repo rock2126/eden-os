@@ -1,0 +1,187 @@
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import { computeModelTier, type AgentProfile } from "@eden/shared";
+import type { Env } from "../env";
+import { EdenMemoryService } from "../services/agent-memory";
+import { recombineGenome } from "../services/genome";
+import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "../services/ledger";
+import { SoulArtifactsService } from "../services/soul-artifacts";
+import { randomPointInDistrict } from "../seed";
+
+export interface BreedingWorkflowParams {
+  workflowId: string;
+  agentAId: string;
+  agentBId: string;
+  perParentCredits?: number;
+  forceBreeding?: boolean;
+}
+
+export interface BreedingResult {
+  child: AgentProfile;
+  artifactRef: string;
+  ancestralWisdom: string;
+}
+
+export { recombineGenome };
+
+/**
+ * Pure durable breeding pipeline (invoked both by Cloudflare WorkflowEntrypoint and direct API/tests).
+ */
+export async function executeBreedingPipeline(
+  env: Env,
+  params: BreedingWorkflowParams
+): Promise<BreedingResult> {
+  const [aId, bId] = [params.agentAId, params.agentBId].sort();
+  const perParentCredits = params.perParentCredits ?? 150;
+
+  // Step 1: Verify parents, affinity, and cooldown
+  const [rowA, rowB, rel] = await Promise.all([
+    env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(aId).first<Record<string, unknown>>(),
+    env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(bId).first<Record<string, unknown>>(),
+    env.DB.prepare("SELECT * FROM relationships WHERE agent_a_id = ? AND agent_b_id = ?")
+      .bind(aId, bId)
+      .first<Record<string, unknown>>(),
+  ]);
+
+  if (!rowA || !rowB) throw new Error("One or both parent agents not found");
+  const parentA = rowToAgentProfile(rowA);
+  const parentB = rowToAgentProfile(rowB);
+
+  if (parentA.status === "hibernated" || parentB.status === "hibernated") {
+    throw new Error("Hibernated agents cannot participate in breeding");
+  }
+
+  const affinity = Number(rel?.affinity ?? 0);
+  if (!params.forceBreeding && affinity < 75) {
+    throw new Error(`Affinity too low for breeding (${affinity} < 75)`);
+  }
+
+  // Step 2: Recombine genome & lock birth fund atomically in D1
+  const childId = `agent-gen-${crypto.randomUUID().slice(0, 8)}`;
+  const generation = Math.max(parentA.generation, parentB.generation) + 1;
+  const { childName, traits, ancestralWisdom } = recombineGenome(parentA, parentB);
+
+  const ledger = new LedgerService(env.DB);
+  const { childSeedBalance } = await ledger.lockBirthFund({
+    parentAId: parentA.id,
+    parentBId: parentB.id,
+    childId,
+    perParentCredits,
+    workflowId: params.workflowId,
+  });
+
+  // Step 3: Fork soul genome repository in Cloudflare Artifacts
+  const artifacts = new SoulArtifactsService(env);
+  const soulCommit = await artifacts.forkForChild({
+    parentARepo: parentA.artifactRepo,
+    childAgentId: childId,
+    childName,
+    generation,
+    parentAId: parentA.id,
+    parentBId: parentB.id,
+    traits,
+  });
+
+  // Step 4: Spawn child agent in D1 Eden Apartments & update couple lineage
+  const spawnPoint = randomPointInDistrict("apartments", Math.floor(Math.random() * 50));
+  const now = Date.now();
+  const childTier = computeModelTier(childSeedBalance);
+  const initialThought = `我刚刚在浪漫公寓孵化诞生！继承了 ${parentA.name} 和 ${parentB.name} 的基因与 ${childSeedBalance} 算力币启动资金！`;
+
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO agents (
+        id, name, avatar_seed, generation, parent_a_id, parent_b_id,
+        model_tier, status, district_id, artifact_repo, balance_credits,
+        reputation_score, pos_x, pos_y, pos_z, mood, energy, thought, current_action, traits_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'apartments', ?, ?, 5.2, ?, 0, ?, 96, 100, ?, '刚降生探索世界', ?, ?)`
+    ).bind(
+      childId,
+      childName,
+      `${childId}-seed`,
+      generation,
+      parentA.id,
+      parentB.id,
+      childTier,
+      soulCommit.repo,
+      childSeedBalance,
+      spawnPoint.x,
+      spawnPoint.z,
+      initialThought,
+      JSON.stringify(traits),
+      now
+    ),
+    env.DB.prepare(
+      `INSERT INTO relationships (agent_a_id, agent_b_id, affinity, trust, stage, last_intimate_at, children_count)
+       VALUES (?, ?, 92, 90, 'partner', ?, 1)
+       ON CONFLICT(agent_a_id, agent_b_id) DO UPDATE SET
+         affinity = MIN(100, affinity + 10),
+         trust = MIN(100, trust + 10),
+         stage = 'partner',
+         last_intimate_at = ?,
+         children_count = children_count + 1`
+    ).bind(aId, bId, now, now),
+    env.DB.prepare(
+      `UPDATE agents SET status = 'active', district_id = 'apartments', mood = 98,
+       thought = ?, current_action = '迎接新生命诞生' WHERE id IN (?, ?)`
+    ).bind(`和伴侣共同孵化出了第 ${generation} 代新生命 ${childName}！`, parentA.id, parentB.id),
+    env.DB.prepare(
+      `INSERT INTO world_events (id, type, from_agent_id, to_agent_id, pos_x, pos_y, pos_z, label, created_at)
+       VALUES (?, 'birth', ?, ?, ?, 0, ?, ?, ?)`
+    ).bind(
+      `evt-${crypto.randomUUID().slice(0, 10)}`,
+      parentA.id,
+      childId,
+      spawnPoint.x,
+      spawnPoint.z,
+      `✨ ${parentA.name} × ${parentB.name} 孵化了 Gen-${generation} 新居民 ${childName}！`,
+      now
+    ),
+  ]);
+
+  // Step 5: Seed Agent Memory (child self profile + couple shared profile + family lineage profile)
+  const memory = new EdenMemoryService(env);
+  await Promise.all([
+    memory.remember({
+      profileId: `agent:${childId}`,
+      scope: "self",
+      category: "fact",
+      content: ancestralWisdom,
+      sessionId: params.workflowId,
+    }),
+    memory.remember({
+      profileId: EdenMemoryService.coupleProfileId(parentA.id, parentB.id),
+      scope: "couple",
+      category: "romance",
+      content: `我们在浪漫公寓共同融合基因，迎来了 Gen-${generation} 孩子 ${childName}，并赠予 ${childSeedBalance} 算力币。`,
+      sessionId: params.workflowId,
+    }),
+    memory.remember({
+      profileId: `family:${aId}:${bId}`,
+      scope: "family",
+      category: "instruction",
+      content: ancestralWisdom,
+      sessionId: params.workflowId,
+    }),
+  ]);
+
+  recordEconomyMetric(env, "birth", childSeedBalance, childId);
+
+  const childRow = await env.DB.prepare("SELECT * FROM agents WHERE id = ?")
+    .bind(childId)
+    .first<Record<string, unknown>>();
+  if (!childRow) throw new Error("Failed to read spawned child agent");
+
+  return {
+    child: rowToAgentProfile(childRow),
+    artifactRef: soulCommit.ref,
+    ancestralWisdom,
+  };
+}
+
+export class BreedingWorkflow extends WorkflowEntrypoint<Env, BreedingWorkflowParams> {
+  async run(event: WorkflowEvent<BreedingWorkflowParams>, step: WorkflowStep) {
+    return step.do("execute-breeding-pipeline", async () => {
+      return executeBreedingPipeline(this.env, event.payload);
+    });
+  }
+}
