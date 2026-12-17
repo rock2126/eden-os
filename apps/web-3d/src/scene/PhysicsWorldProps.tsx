@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CuboidCollider, CylinderCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import type { BuiltStructureRecord } from "@eden/shared";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
 import { getCityTextures } from "./cityTextures";
@@ -214,16 +215,18 @@ function FirstPersonPhysicsPusher() {
  * - Countryside Red Barn, Silo, Pickup Truck, Harbor Containers, and all dynamically built 3D Houses
  * - Pushable crates, rolling barrels & bouncy beach balls across City, Beach, Harbor & Eco-Farm
  */
+const EMPTY_STRUCTURES: BuiltStructureRecord[] = [];
+
 export function PhysicsWorldProps() {
   const tex = useMemo(() => getCityTextures(), []);
-  const builtStructures = useEdenStore((s) => s.snapshot?.builtStructures ?? []);
+  const builtStructures = useEdenStore((s) => s.snapshot?.builtStructures) ?? EMPTY_STRUCTURES;
 
   return (
     <group>
       {/* Comprehensive Fixed World Colliders */}
       <RigidBody type="fixed" colliders={false}>
-        {/* Expanded base ground plane */}
-        <CuboidCollider args={[300, 0.5, 300]} position={[0, -0.5, 0]} />
+        {/* Vast Open-World Base Ground Plane (1,500m x 1,500m) */}
+        <CuboidCollider args={[750, 0.5, 750]} position={[0, -0.5, 0]} />
         {/* Starlight Wooden Pier Deck */}
         <CuboidCollider args={[2.2, 0.25, 10]} position={[6, 0.35, 53]} />
         {/* Central Plaza Raised Dais */}

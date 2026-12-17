@@ -43,7 +43,7 @@ const MODE_LABEL: Record<DayNightMode, string> = {
   night: "霓虹夜",
   auto: "自动昼夜",
 };
-const PRESET_ORDER: CameraPresetId[] = ["overview", "downtown", "beach", "countryside", "harbor"];
+const PRESET_ORDER: CameraPresetId[] = ["overview", "downtown", "beach", "countryside", "mountains", "islands", "bridge"];
 
 /**
  * Industrial single-row floating Command TopBar (48px):

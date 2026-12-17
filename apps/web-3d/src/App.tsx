@@ -22,6 +22,9 @@ const PRESET_SHORTCUTS: Record<string, CameraPresetId> = {
   Digit3: "beach",
   Digit4: "countryside",
   Digit5: "harbor",
+  Digit6: "mountains",
+  Digit7: "islands",
+  Digit8: "bridge",
 };
 
 export function App() {

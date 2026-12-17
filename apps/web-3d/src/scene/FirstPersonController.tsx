@@ -12,8 +12,8 @@ import { mobileTouchInput, resetMobileTouchInput } from "./mobileInput";
 
 const EYE_HEIGHT = 1.72;
 const PLAYER_RADIUS = 0.48;
-const WALK_SPEED = 6.8;
-const SPRINT_SPEED = 12.8;
+const WALK_SPEED = 8.4;
+const SPRINT_SPEED = 19.5;
 
 /**
  * Physically-Grounded Human First-Person Observer Mode:

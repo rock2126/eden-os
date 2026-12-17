@@ -79,6 +79,11 @@ const QUICK_PLACES: Array<{ label: string; emoji: string; x: number; z: number; 
   { label: "星光恋爱公园", emoji: "💘", x: -16, z: 14, districtId: "love_park" },
   { label: "东岸生态农庄", emoji: "🌾", x: 34, z: 10, districtId: "love_park" },
   { label: "星湾海滩栈桥", emoji: "🏖️", x: 6, z: 36, districtId: "apartments" },
+  { label: "北境星穹天文台", emoji: "🔭", x: -28, z: -154, districtId: "tech_hub" },
+  { label: "东境风车阳光谷地", emoji: "🌿", x: 168, z: 12, districtId: "love_park" },
+  { label: "西岸跨海斜拉大桥", emoji: "🌉", x: -145, z: 18, districtId: "market" },
+  { label: "南洋星湾灯塔主岛", emoji: "🏝️", x: 6, z: 180, districtId: "apartments" },
+  { label: "西岸深水能源群岛", emoji: "🚢", x: -285, z: 12, districtId: "market" },
 ];
 
 export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: () => void }) {

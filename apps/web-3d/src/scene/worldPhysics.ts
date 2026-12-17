@@ -160,8 +160,46 @@ export const STATIC_COLLIDERS: AabbCollider[] = [
 ];
 
 export const GRAVITY = -24.0; // m/s^2 tuned for crisp responsive human jump feel
-export const JUMP_VELOCITY = 8.4; // m/s (~1.47m jump apex)
-export const WORLD_BOUNDS = { minX: -46, maxX: 48, minZ: -37, maxZ: 62 };
+export const JUMP_VELOCITY = 8.8; // m/s (~1.61m jump apex)
+export const WORLD_BOUNDS = { minX: -375, maxX: 375, minZ: -325, maxZ: 275 };
+
+const SOUTHERN_ISLAND_LAND = [
+  { x: 6, z: 185, r: 32, h: 1.65 },
+  { x: -92, z: 165, r: 26, h: 1.5 },
+  { x: 112, z: 155, r: 28, h: 1.55 },
+  { x: -165, z: 235, r: 34, h: 1.8 },
+  { x: 170, z: 245, r: 32, h: 1.75 },
+];
+
+export function isOnOpenWorldLand(x: number, z: number): { land: boolean; height: number } {
+  // Western Cable-Stayed Suspension Bridge Deck (x: -235..-52, z: 13.4..22.6)
+  if (x >= -235 && x <= -52 && z >= 13.4 && z <= 22.6) {
+    return { land: true, height: 2.95 };
+  }
+  // Western Deep-Sea Industrial Archipelago
+  if (x >= -382 && x <= -228 && z >= -70 && z <= 94) {
+    return { land: true, height: 0.8 };
+  }
+  // South Ocean Causeway connecting Starlight Pier to Lighthouse Island
+  if (x >= 3.2 && x <= 8.8 && z >= 42.6 && z <= 185) {
+    return { land: true, height: z <= 63 ? 0.58 : 0.88 };
+  }
+  // Southern Tropical Coral Atolls
+  for (const isl of SOUTHERN_ISLAND_LAND) {
+    if (Math.hypot(x - isl.x, z - isl.z) <= isl.r) {
+      return { land: true, height: isl.h };
+    }
+  }
+  // Vast Northern Continental Foothills & Alpine Expressway
+  if (z <= -48 && x >= -360 && x <= 360 && z >= -340) {
+    return { land: true, height: 0.14 };
+  }
+  // Vast Eastern Sunlit Meadowlands & Windmill Plains
+  if (x >= 48 && x <= 380 && z >= -128 && z <= 92) {
+    return { land: true, height: 0.14 };
+  }
+  return { land: false, height: 0 };
+}
 
 /**
  * Physical ground surface elevation at (x, z):
@@ -259,6 +297,12 @@ export function getGroundHeight(
     }
   }
 
+  // Open-World Continents, Cable-Stayed Bridge, Ocean Causeway & Tropical Islands
+  const openLand = isOnOpenWorldLand(x, z);
+  if (openLand.land) {
+    return openLand.height;
+  }
+
   // Starlight Wooden Pier extending over the ocean
   if (x >= 3.8 && x <= 8.2 && z >= 42.6 && z <= 63.0) {
     return 0.58;
@@ -318,27 +362,16 @@ export function resolveHorizontalCollision(
   let rz = Math.max(minZ, Math.min(maxZ, z));
   let collided = false;
 
-  // Keep pedestrians out of deep ocean water EXCEPT when walking on the Wooden Ocean Pier or Pioneered Frontier Islands/Bridges
-  const onPier = rx >= 3.9 && rx <= 8.1 && rz >= 42.6 && rz <= 62.6;
+  // Keep pedestrians out of deep ocean water EXCEPT on bridges, causeways, islands, continents or frontier sectors
+  const onOpenLand = isOnOpenWorldLand(rx, rz).land;
+  const onCoreCity = rx >= -52 && rx <= 52 && rz >= -48 && rz <= 46.2;
   const onFrontierLand =
     Boolean(getActiveMapSector(rx, rz, mapSectors)) ||
     Boolean(mapSectors?.some((s) => isPointOnBridge(rx, rz, s).on));
-  if (!onPier && !onFrontierLand && rz > 46.2) {
+
+  if (!onOpenLand && !onCoreCity && !onFrontierLand && rz > 46.2 && Math.abs(rx - 6) > 3.2) {
     rz = 46.2;
     collided = true;
-  }
-  if (onPier && !onFrontierLand) {
-    if (rx < 4.15) {
-      rx = 4.15;
-      collided = true;
-    } else if (rx > 7.85) {
-      rx = 7.85;
-      collided = true;
-    }
-    if (rz > 62.2) {
-      rz = 62.2;
-      collided = true;
-    }
   }
 
   // Resolve against static building podiums

@@ -4,7 +4,15 @@ import type { MemoryItem, SoulCommitEntry, WorldSnapshot } from "@eden/shared";
 export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "citizens";
 export type DayNightMode = "auto" | "day" | "sunset" | "night";
 export type CameraMode = "orbit" | "first_person" | "follow";
-export type CameraPresetId = "overview" | "downtown" | "beach" | "countryside" | "harbor";
+export type CameraPresetId =
+  | "overview"
+  | "downtown"
+  | "beach"
+  | "countryside"
+  | "harbor"
+  | "mountains"
+  | "islands"
+  | "bridge";
 export type ActiveModal = null | "family" | "sociology" | "city_hall" | "workshop" | "avatar";
 export type SimSpeed = 0 | 1 | 2;
 export type ToastTone = "info" | "success" | "warn" | "error";
@@ -39,11 +47,14 @@ export const CAMERA_PRESETS: Record<
   CameraPresetId,
   { label: string; shortLabel: string; shortcut: string; pos: [number, number, number]; target: [number, number, number] }
 > = {
-  overview: { label: "全城鸟瞰", shortLabel: "全景", shortcut: "1", pos: [34, 34, 62], target: [2, 4, 2] },
+  overview: { label: "开放世界全景", shortLabel: "全景", shortcut: "1", pos: [56, 48, 88], target: [0, 6, -4] },
   downtown: { label: "都市 CBD", shortLabel: "CBD", shortcut: "2", pos: [-16, 22, 16], target: [-6, 10, -18] },
   beach: { label: "星湾海滩", shortLabel: "海滩", shortcut: "3", pos: [14, 14, 52], target: [0, 3, 28] },
-  countryside: { label: "东岸农村", shortLabel: "农庄", shortcut: "4", pos: [52, 16, 26], target: [36, 2, 10] },
+  countryside: { label: "东境风车谷", shortLabel: "农庄", shortcut: "4", pos: [95, 34, 48], target: [145, 4, 8] },
   harbor: { label: "跨海港口", shortLabel: "港口", shortcut: "5", pos: [-56, 18, 52], target: [-36, 4, 28] },
+  mountains: { label: "北境翡翠山脉", shortLabel: "山脉", shortcut: "6", pos: [28, 56, -78], target: [-15, 16, -220] },
+  islands: { label: "南洋灯塔群岛", shortLabel: "群岛", shortcut: "7", pos: [68, 38, 128], target: [6, 12, 192] },
+  bridge: { label: "西岸跨海大桥", shortLabel: "大桥", shortcut: "8", pos: [-82, 34, 86], target: [-155, 12, 18] },
 };
 
 function inferToastTone(message: string): ToastTone {

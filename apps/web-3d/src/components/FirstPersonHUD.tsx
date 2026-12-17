@@ -49,18 +49,28 @@ export function FirstPersonHUD() {
     ? `🚪 室内 · ${activeInterior.zhName}`
     : activeSector
       ? `${BIOME_META[activeSector.biome]?.emoji ?? "🗺️"} ${activeSector.name}`
-      : playerPose.x >= 3.8 && playerPose.x <= 8.2 && playerPose.z >= 42.5
-        ? "⚓ 星湾木质栈桥"
-        : playerPose.x >= 22 && playerPose.z >= 2 && playerPose.z <= 22
-          ? "🌾 东岸生态农村"
-          : playerPose.z >= 30
-            ? "🏖️ 星湾海滩大道"
-            : "🏙️ 伊甸大都市";
+      : playerPose.z <= -60
+        ? "🏔️ 北境翡翠山脉"
+        : playerPose.x <= -60 && playerPose.x >= -235 && Math.abs(playerPose.z - 18) <= 8
+          ? "🌉 西岸跨海大桥"
+          : playerPose.x < -225
+            ? "🚢 西岸深水群岛"
+            : playerPose.x > 60
+              ? "🌿 东境风车谷地"
+              : playerPose.z >= 140
+                ? "🏝️ 南洋灯塔群岛"
+                : playerPose.x >= 3.2 && playerPose.x <= 8.8 && playerPose.z >= 42.5
+                  ? "⚓ 星湾跨海长堤"
+                  : playerPose.x >= 22 && playerPose.z >= 2 && playerPose.z <= 22
+                    ? "🌾 东岸生态农村"
+                    : playerPose.z >= 30
+                      ? "🏖️ 星湾海滩大道"
+                      : "🏙️ 伊甸大都市";
 
   const sectors = snapshot?.mapSectors ?? [];
   const maxRange = sectors.reduce(
     (m, s) => Math.max(m, Math.abs(s.centerX) + s.size / 2, Math.abs(s.centerZ) + s.size / 2),
-    56
+    Math.max(120, Math.abs(playerPose.x) + 36, Math.abs(playerPose.z) + 36)
   );
   const toMapX = (wx: number) => 70 + (wx / maxRange) * 60;
   const toMapY = (wz: number) => 68 + (wz / maxRange) * 58;

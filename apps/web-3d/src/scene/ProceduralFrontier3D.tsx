@@ -253,8 +253,10 @@ function ProceduralSectorIsland({
   );
 }
 
+const EMPTY_SECTORS: MapSectorRecord[] = [];
+
 export function ProceduralFrontier3D() {
-  const mapSectors = useEdenStore((s) => s.snapshot?.mapSectors ?? []);
+  const mapSectors = useEdenStore((s) => s.snapshot?.mapSectors) ?? EMPTY_SECTORS;
   const showLabels = useEdenStore((s) => s.showLabels);
 
   if (mapSectors.length === 0) return null;

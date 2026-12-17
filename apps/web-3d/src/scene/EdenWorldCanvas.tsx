@@ -26,6 +26,7 @@ import { AmbientCitizenSystem } from "./AmbientCitizenSystem";
 import { WalkableInteriors } from "./WalkableInteriors";
 import { PhysicsWorldProps } from "./PhysicsWorldProps";
 import { ProceduralFrontier3D } from "./ProceduralFrontier3D";
+import { OpenWorldExpanse } from "./OpenWorldExpanse";
 
 function OrbitAndFollowController() {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -65,11 +66,11 @@ function OrbitAndFollowController() {
 
     // Stage 1 & 2: Live Cinematic Aerial Establishing Orbit behind Boot / Game Title Screen
     if (gamePhase === "booting" || gamePhase === "title") {
-      const t = clock.getElapsedTime() * 0.085 + 0.55;
-      const radius = 78;
+      const t = clock.getElapsedTime() * 0.08 + 0.55;
+      const radius = 128;
       const camX = Math.sin(t) * radius;
       const camZ = Math.cos(t) * radius;
-      const camY = 38 + Math.sin(t * 0.7) * 4.5;
+      const camY = 58 + Math.sin(t * 0.7) * 6;
       camera.position.lerp(desiredCam.set(camX, camY, camZ), Math.min(1, dt * 1.8));
       lookAtVec.set(4, 6, 2);
       camera.lookAt(lookAtVec);
@@ -142,8 +143,8 @@ function OrbitAndFollowController() {
         TWO: THREE.TOUCH.DOLLY_PAN,
       }}
       minDistance={5.5}
-      maxDistance={260}
-      maxPolarAngle={Math.PI / 2.06}
+      maxDistance={720}
+      maxPolarAngle={Math.PI / 2.04}
       onStart={() => {
         isFlying.current = false;
         if (useEdenStore.getState().cameraMode === "follow") {
@@ -284,7 +285,7 @@ export function EdenWorldCanvas() {
         toneMappingExposure: 1.08,
         powerPreference: "high-performance",
       }}
-      camera={{ position: [34, 34, 62], fov: isMobileViewport ? 56 : 46, near: 0.3, far: 760 }}
+      camera={{ position: [56, 48, 88], fov: isMobileViewport ? 56 : 48, near: 0.3, far: 2800 }}
       style={{ width: "100%", height: "100%" }}
       onPointerMissed={() => {
         const st = useEdenStore.getState();
@@ -302,7 +303,7 @@ export function EdenWorldCanvas() {
       <AdaptiveDpr pixelated />
       <AdaptiveEvents />
       <color attach="background" args={[atmo.bg]} />
-      <fog attach="fog" args={[atmo.fog, 115, 420]} />
+      <fog attach="fog" args={[atmo.fog, 320, 1450]} />
 
       {/* Local Procedural HDRI Environment Map (PMREM IBL) for genuine glass, car & ocean reflections */}
       <Environment resolution={isMobileViewport ? 128 : 256} frames={1}>
@@ -313,7 +314,7 @@ export function EdenWorldCanvas() {
 
       {atmo.effective !== "night" && (
         <Sky
-          distance={450}
+          distance={1800}
           sunPosition={atmo.sunPos}
           inclination={atmo.effective === "sunset" ? 0.49 : 0.6}
           azimuth={0.25}
@@ -323,7 +324,7 @@ export function EdenWorldCanvas() {
       )}
 
       {atmo.effective !== "day" && (
-        <Stars radius={165} depth={65} count={isMobileViewport ? 1100 : 2400} factor={3.4} saturation={0.3} fade speed={0.4} />
+        <Stars radius={680} depth={140} count={isMobileViewport ? 1200 : 2800} factor={5.5} saturation={0.3} fade speed={0.4} />
       )}
 
       <ambientLight intensity={atmo.ambient} color="#e2e8f0" />
@@ -346,6 +347,7 @@ export function EdenWorldCanvas() {
       <pointLight position={[0, 14, 0]} intensity={2.2} distance={56} color="#38bdf8" />
       <pointLight position={[-16, 12, 18]} intensity={1.8} distance={48} color="#f472b6" />
 
+      <OpenWorldExpanse />
       <EdenCityWorld />
       <WalkableInteriors />
       <EcoFarmAndBuilds3D />
