@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   TrendingUp,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -73,24 +74,7 @@ export function AgentInspector() {
   }, [otherActiveAgents, partnerId]);
 
   if (!agent) {
-    return (
-      <aside
-        className="hud-glass"
-        style={{
-          position: "fixed",
-          right: 16,
-          top: 82,
-          width: 340,
-          zIndex: 15,
-          borderRadius: 14,
-          padding: 18,
-          fontSize: 13,
-          color: "#94a3b8",
-        }}
-      >
-        点击 3D 赛博浮空城中的任意 AI 居民，查看 TA 的灵魂基因、记忆透视镜，或对 TA 进行打赏、传音、撮合恋爱与发布雇佣悬赏。
-      </aside>
-    );
+    return null;
   }
 
   const refreshAll = async () => {
@@ -314,15 +298,15 @@ export function AgentInspector() {
 
   return (
     <aside
-      className="hud-glass hud-scroll"
+      className="hud-glass-strong hud-scroll"
       style={{
         position: "fixed",
-        right: 16,
-        top: 82,
-        bottom: 16,
-        width: 368,
-        zIndex: 15,
-        borderRadius: 14,
+        right: 14,
+        top: 72,
+        bottom: 84,
+        width: 364,
+        zIndex: 18,
+        borderRadius: 16,
         padding: 14,
         display: "flex",
         flexDirection: "column",
@@ -360,9 +344,25 @@ export function AgentInspector() {
             </div>
           </div>
         </div>
-        <div style={{ textAlign: "right" }}>
-          <div style={{ fontWeight: 800, fontSize: 17, color: "#facc15" }}>{agent.balanceCredits}¢</div>
-          <div style={{ fontSize: 10, color: "#38bdf8" }}>{tierLabel}</div>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontWeight: 800, fontSize: 17, color: "#facc15" }}>{agent.balanceCredits}¢</div>
+            <div style={{ fontSize: 10, color: "#38bdf8" }}>{tierLabel}</div>
+          </div>
+          <button
+            onClick={() => selectAgent(null, false)}
+            title="关闭居民面板"
+            style={{
+              background: "rgba(255,255,255,0.06)",
+              color: "#94a3b8",
+              borderRadius: 8,
+              padding: 4,
+              display: "grid",
+              placeItems: "center",
+            }}
+          >
+            <X size={14} />
+          </button>
         </div>
       </div>
 

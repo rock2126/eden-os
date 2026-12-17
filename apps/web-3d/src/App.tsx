@@ -3,6 +3,7 @@ import type { WorldSnapshot } from "@eden/shared";
 import { apiRequest, speakCyberVoice, useEdenStore } from "./store";
 import { EdenWorldCanvas } from "./scene/EdenWorldCanvas";
 import { TopBar } from "./components/TopBar";
+import { BottomDock } from "./components/BottomDock";
 import { LeftDrawer } from "./components/LeftDrawer";
 import { AgentInspector } from "./components/AgentInspector";
 import { FamilyTreeModal } from "./components/FamilyTreeModal";
@@ -117,6 +118,7 @@ export function App() {
       {!isObserverFps && <TopBar />}
       {!isObserverFps && <LeftDrawer />}
       {!isObserverFps && <AgentInspector />}
+      {!isObserverFps && <BottomDock />}
       <FirstPersonHUD />
       <FamilyTreeModal open={showFamilyTree} onClose={() => setShowFamilyTree(false)} />
       <SociologyDashboardModal open={showSociology} onClose={() => setShowSociology(false)} />
@@ -125,19 +127,19 @@ export function App() {
 
       {toast && (
         <div
-          className="hud-glass"
+          className="hud-glass-strong"
           style={{
             position: "fixed",
-            bottom: 22,
+            bottom: 84,
             left: "50%",
             transform: "translateX(-50%)",
-            zIndex: 40,
-            padding: "10px 18px",
+            zIndex: 45,
+            padding: "9px 18px",
             borderRadius: 999,
-            fontSize: 13,
+            fontSize: 12,
             fontWeight: 600,
             color: "#f8fafc",
-            borderColor: "rgba(56, 189, 248, 0.6)",
+            borderColor: "rgba(56, 189, 248, 0.55)",
             maxWidth: "70vw",
             textAlign: "center",
           }}

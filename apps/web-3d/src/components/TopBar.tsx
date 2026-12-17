@@ -1,61 +1,60 @@
 import {
-  Activity,
-  BarChart3,
-  Coins,
-  Dna,
   Eye,
-  Flame,
-  Gamepad2,
-  Landmark,
   Moon,
   Play,
-  Sparkles,
-  Sprout,
   Sun,
   Sunset,
-  Users,
+  Tag,
   Volume2,
   VolumeX,
-  Wifi,
-  WifiOff,
 } from "lucide-react";
-import { apiRequest, speakCyberVoice, useEdenStore, type DayNightMode } from "../store";
+import {
+  CAMERA_PRESETS,
+  apiRequest,
+  speakCyberVoice,
+  useEdenStore,
+  type CameraPresetId,
+  type DayNightMode,
+} from "../store";
 import type { WorldSnapshot } from "@eden/shared";
+import { AMBIENT_CITIZEN_COUNT } from "../scene/AmbientCitizenSystem";
 
-const MODE_ORDER: DayNightMode[] = ["auto", "day", "sunset", "night"];
+const MODE_ORDER: DayNightMode[] = ["sunset", "day", "night", "auto"];
+const PRESET_ORDER: CameraPresetId[] = ["overview", "downtown", "beach", "countryside", "harbor"];
 
+/**
+ * Industrial single-row floating glass TopBar (height: 48px, never wraps, never obscures drawers).
+ */
 export function TopBar() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const wsConnected = useEdenStore((s) => s.wsConnected);
   const busy = useEdenStore((s) => s.busy);
   const cameraMode = useEdenStore((s) => s.cameraMode);
+  const cameraPreset = useEdenStore((s) => s.cameraPreset);
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
+  const showLabels = useEdenStore((s) => s.showLabels);
+  const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
+
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setBusy = useEdenStore((s) => s.setBusy);
   const setToast = useEdenStore((s) => s.setToast);
   const setCameraMode = useEdenStore((s) => s.setCameraMode);
+  const flyToPreset = useEdenStore((s) => s.flyToPreset);
   const setDayNightMode = useEdenStore((s) => s.setDayNightMode);
-  const setShowFamilyTree = useEdenStore((s) => s.setShowFamilyTree);
-  const setShowSociology = useEdenStore((s) => s.setShowSociology);
-  const setShowCityHall = useEdenStore((s) => s.setShowCityHall);
-  const setShowLifeWorkshop = useEdenStore((s) => s.setShowLifeWorkshop);
-  const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
+  const setShowLabels = useEdenStore((s) => s.setShowLabels);
   const setVoiceEnabled = useEdenStore((s) => s.setVoiceEnabled);
 
   const stats = snapshot?.stats;
-  const human = snapshot?.humanAccount;
   const cityState = snapshot?.cityState;
-  const pendingCivicCount =
-    (snapshot?.proposals ?? []).filter((p) => p.status === "open").length +
-    (snapshot?.lawsuits ?? []).filter((l) => l.status === "open").length;
-  const weatherLabel =
+
+  const weatherBadge =
     cityState?.activeWeather === "typhoon"
       ? "🌪️ 台风"
       : cityState?.activeWeather === "love_festival"
         ? "💘 恋爱节"
         : cityState?.activeWeather === "bull_market"
           ? "🚀 牛市"
-          : "☀️ 晴朗";
+          : "☀️ 晴";
 
   const triggerTick = async () => {
     setBusy(true);
@@ -64,7 +63,7 @@ export function TopBar() {
         method: "POST",
       });
       setSnapshot(res.snapshot);
-      setToast(`⏩ 世界推进至第 #${res.tick} 周期`);
+      setToast(`⏩ 世界推演至 #${res.tick}`);
     } catch (e) {
       setToast(`推进失败: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -76,13 +75,6 @@ export function TopBar() {
     const idx = MODE_ORDER.indexOf(dayNightMode);
     const next = MODE_ORDER[(idx + 1) % MODE_ORDER.length];
     setDayNightMode(next);
-    const labels: Record<DayNightMode, string> = {
-      auto: "自动昼夜",
-      day: "赛博白昼",
-      sunset: "霓虹黄昏",
-      night: "深空极夜",
-    };
-    setToast(`🌗 切换光照模式：${labels[next]}`);
   };
 
   return (
@@ -91,167 +83,145 @@ export function TopBar() {
       style={{
         position: "fixed",
         top: 12,
-        left: 16,
-        right: 16,
-        zIndex: 20,
-        borderRadius: 14,
-        padding: "9px 14px",
+        left: 14,
+        right: 14,
+        height: 48,
+        zIndex: 25,
+        borderRadius: 999,
+        padding: "0 12px 0 14px",
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
         gap: 10,
-        flexWrap: "wrap",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+      {/* Left: Brand + Live Telemetry */}
+      <div className="topbar-left" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 7, flexShrink: 0 }}>
+          <div
+            style={{
+              width: 26,
+              height: 26,
+              borderRadius: 8,
+              background: "linear-gradient(135deg, #06b6d4, #ec4899)",
+              display: "grid",
+              placeItems: "center",
+              fontWeight: 900,
+              fontSize: 13,
+              color: "#fff",
+            }}
+          >
+            E
+          </div>
+          <span style={{ fontWeight: 800, fontSize: 13, letterSpacing: "0.02em", color: "#f8fafc" }}>
+            EDEN<span style={{ color: "#38bdf8" }}>OS</span>
+          </span>
+          <span
+            className="live-dot"
+            title={wsConnected ? "Durable Objects 实时同步" : "轮询同步"}
+            style={{ background: wsConnected ? "#34d399" : "#f59e0b" }}
+          />
+        </div>
+
         <div
           style={{
-            width: 32,
-            height: 32,
-            borderRadius: 9,
-            background: "linear-gradient(135deg, #06b6d4, #a855f7)",
-            display: "grid",
-            placeItems: "center",
-            fontWeight: 800,
-            color: "#fff",
-            fontSize: 15,
+            height: 18,
+            width: 1,
+            background: "rgba(255,255,255,0.12)",
+            flexShrink: 0,
           }}
-        >
-          E
-        </div>
-        <div>
-          <div style={{ fontWeight: 800, fontSize: 14, color: "#f8fafc" }}>
-            EdenOS · 3D 自治 AI 人类社会 <span style={{ fontSize: 10, color: "#38bdf8" }}>v0.6</span>
-          </div>
-          <div style={{ fontSize: 10, color: "#94a3b8" }}>
-            市长 <strong style={{ color: "#facc15" }}>{cityState?.mayorName ?? "Orion"}</strong> · 税率{" "}
-            <strong style={{ color: "#fb7185" }}>{((cityState?.bountyTaxRate ?? 0.05) * 100).toFixed(0)}%</strong> ·{" "}
-            <span>{weatherLabel}</span> · 风投{" "}
-            <strong style={{ color: "#34d399" }}>{human?.balanceCredits ?? 5000}¢</strong>
-          </div>
-        </div>
-      </div>
+        />
 
-      <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 12 }}>
-        <Metric icon={<Users size={13} color="#38bdf8" />} label="居民" value={`${stats?.activeAgents ?? 0}/${stats?.totalPopulation ?? 0}`} />
-        <Metric icon={<Sparkles size={13} color="#e879f9" />} label="新生代" value={`${stats?.totalBirths ?? 0}`} />
-        <Metric icon={<Coins size={13} color="#facc15" />} label="算力币" value={`${stats?.totalSupplyCredits ?? 0}¢`} />
-        <Metric icon={<Flame size={13} color="#fb7185" />} label="销毁税" value={`${stats?.totalBurnedTax ?? 0}¢`} />
-        <Metric icon={<Activity size={13} color="#34d399" />} label="基尼" value={`${stats?.giniCoefficient ?? 0}`} />
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-        <span
+        <div
+          className="topbar-telemetry"
           style={{
-            display: "inline-flex",
+            display: "flex",
             alignItems: "center",
-            gap: 4,
-            fontSize: 10,
-            padding: "4px 8px",
-            borderRadius: 999,
-            background: wsConnected ? "rgba(16, 185, 129, 0.16)" : "rgba(244, 63, 94, 0.16)",
-            color: wsConnected ? "#34d399" : "#fb7185",
-            border: `1px solid ${wsConnected ? "rgba(52,211,153,0.4)" : "rgba(251,113,133,0.4)"}`,
+            gap: 12,
+            fontSize: 11,
+            color: "#cbd5e1",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
           }}
         >
-          {wsConnected ? <Wifi size={11} /> : <WifiOff size={11} />}
-          {wsConnected ? "DO 同步" : "轮询"}
-        </span>
+          <span>
+            居民 <strong style={{ color: "#f8fafc" }}>{stats?.activeAgents ?? 0}</strong>
+          </span>
+          <span>
+            现场人流 <strong style={{ color: "#a78bfa" }}>{(stats?.activeAgents ?? 0) + AMBIENT_CITIZEN_COUNT}</strong>
+          </span>
+          <span>
+            市长 <strong style={{ color: "#facc15" }}>{cityState?.mayorName ?? "Orion"}</strong>
+          </span>
+          <span>
+            税率 <strong style={{ color: "#fb7185" }}>{((cityState?.bountyTaxRate ?? 0.05) * 100).toFixed(0)}%</strong>
+          </span>
+          <span>
+            总算力 <strong style={{ color: "#34d399" }}>{(stats?.totalSupplyCredits ?? 0).toLocaleString()}¢</strong>
+          </span>
+          <span>{weatherBadge}</span>
+        </div>
+      </div>
 
-        <button onClick={cycleDayNight} title="切换昼夜光影" style={toolBtn}>
+      {/* Center: Cinematic 3D Camera Presets */}
+      <div className="topbar-center" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        {PRESET_ORDER.map((id) => (
+          <button
+            key={id}
+            onClick={() => flyToPreset(id)}
+            className={`pill-btn topbar-preset ${cameraMode === "orbit" && cameraPreset === id ? "active" : ""}`}
+          >
+            {CAMERA_PRESETS[id].label}
+          </button>
+        ))}
+        <button
+          onClick={() => {
+            setCameraMode("first_person");
+            setToast("👁️ 第一人称沉浸观察模式 · WASD 漫步 · 鼠标拖拽环顾 · 按 V 退出");
+          }}
+          className="pill-btn"
+          style={{
+            background: "rgba(236, 72, 153, 0.2)",
+            color: "#fbcfe8",
+            borderColor: "rgba(244, 114, 182, 0.45)",
+          }}
+        >
+          <Eye size={12} /> 第一视角 (V)
+        </button>
+      </div>
+
+      {/* Right: Atmosphere, Labels, Voice & World Tick */}
+      <div className="topbar-actions" style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+        <button
+          onClick={cycleDayNight}
+          title="切换昼夜光照"
+          className="pill-btn"
+          style={{ padding: "0 9px" }}
+        >
           {dayNightMode === "day" ? <Sun size={13} /> : dayNightMode === "sunset" ? <Sunset size={13} /> : <Moon size={13} />}
-          <span>{dayNightMode === "auto" ? "自动" : dayNightMode}</span>
         </button>
 
         <button
-          onClick={() => setShowLifeWorkshop(true)}
-          style={{
-            ...toolBtn,
-            background: "rgba(34, 197, 94, 0.16)",
-            color: "#86efac",
-            borderColor: "rgba(74, 222, 128, 0.45)",
-          }}
+          onClick={() => setShowLabels(!showLabels)}
+          title="显示/隐藏 3D 场景地标与居民名牌"
+          className={`pill-btn ${showLabels ? "active" : ""}`}
+          style={{ padding: "0 9px" }}
         >
-          <Sprout size={13} />
-          <span>农村/手工/建房/职业</span>
-        </button>
-
-        <button
-          onClick={() => setShowCityHall(true)}
-          style={{
-            ...toolBtn,
-            background: "rgba(234, 179, 8, 0.16)",
-            color: "#fde047",
-            borderColor: "rgba(250, 204, 21, 0.45)",
-          }}
-        >
-          <Landmark size={13} />
-          <span>市政/法庭/晨报{pendingCivicCount > 0 ? ` (${pendingCivicCount})` : ""}</span>
+          <Tag size={12} />
         </button>
 
         <button
           onClick={() => {
             const next = !voiceEnabled;
             setVoiceEnabled(next);
-            setToast(next ? "🔊 已开启 3D 空间语音播报（头版新闻与居民传音自动朗读）" : "🔇 已关闭语音播报");
-            if (next) speakCyberVoice("欢迎来到 EdenOS 赛博人类社会，空间语音播报已开启。");
+            if (next) speakCyberVoice("EdenOS 空间语音播报已开启");
           }}
-          title="开关空间语音朗读"
-          style={{
-            ...toolBtn,
-            color: voiceEnabled ? "#34d399" : "#94a3b8",
-            borderColor: voiceEnabled ? "rgba(52,211,153,0.45)" : "rgba(148,163,184,0.28)",
-          }}
+          title="开关空间语音播报"
+          className={`pill-btn ${voiceEnabled ? "active" : ""}`}
+          style={{ padding: "0 9px" }}
         >
           {voiceEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
         </button>
-
-        <button onClick={() => setShowFamilyTree(true)} style={toolBtn}>
-          <Dna size={13} color="#e879f9" />
-          <span>族谱树</span>
-        </button>
-
-        <button onClick={() => setShowSociology(true)} style={toolBtn}>
-          <BarChart3 size={13} color="#38bdf8" />
-          <span>社会学大盘</span>
-        </button>
-
-        <button
-          onClick={() => {
-            const next = cameraMode === "first_person" ? "orbit" : "first_person";
-            setCameraMode(next);
-            setToast(
-              next === "first_person"
-                ? "👁️ 已进入纯净第一人称观察模式（WASD 自由漫步，拖拽环顾，按 V 退出）"
-                : "🎥 已返回上帝全景视角"
-            );
-          }}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 5,
-            padding: "6px 11px",
-            borderRadius: 8,
-            fontSize: 11,
-            fontWeight: 800,
-            background:
-              cameraMode === "first_person"
-                ? "linear-gradient(135deg, #ec4899, #f97316)"
-                : "rgba(34, 211, 238, 0.22)",
-            color: cameraMode === "first_person" ? "#fff" : "#67e8f9",
-            border: `1px solid ${cameraMode === "first_person" ? "#f472b6" : "rgba(34,211,238,0.5)"}`,
-          }}
-        >
-          <Gamepad2 size={13} />
-          <span>{cameraMode === "first_person" ? "退出观察 (V)" : "第一视角观察 (V)"}</span>
-        </button>
-
-        {cameraMode === "follow" && (
-          <button onClick={() => setCameraMode("orbit")} style={toolBtn}>
-            <Eye size={13} />
-            <span>全景</span>
-          </button>
-        )}
 
         <button
           disabled={busy}
@@ -260,43 +230,19 @@ export function TopBar() {
             display: "inline-flex",
             alignItems: "center",
             gap: 5,
-            padding: "6px 12px",
-            borderRadius: 8,
-            fontSize: 12,
+            height: 30,
+            padding: "0 13px",
+            borderRadius: 999,
+            fontSize: 11,
             fontWeight: 700,
-            background: "linear-gradient(135deg, #0ea5e9, #8b5cf6)",
-            color: "#fff",
+            background: "linear-gradient(135deg, #0ea5e9, #6366f1)",
+            color: "#ffffff",
+            boxShadow: "0 4px 14px rgba(14, 165, 233, 0.35)",
           }}
         >
-          <Play size={12} />
-          推进世界
+          <Play size={11} /> 推进世界
         </button>
       </div>
     </header>
-  );
-}
-
-const toolBtn: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 4,
-  padding: "5px 9px",
-  borderRadius: 8,
-  fontSize: 11,
-  fontWeight: 600,
-  background: "rgba(30, 41, 59, 0.72)",
-  color: "#e2e8f0",
-  border: "1px solid rgba(148, 163, 184, 0.28)",
-};
-
-function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-      {icon}
-      <div>
-        <div style={{ fontSize: 9, color: "#94a3b8", lineHeight: 1.1 }}>{label}</div>
-        <div style={{ fontWeight: 700, color: "#f8fafc", fontSize: 12 }}>{value}</div>
-      </div>
-    </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   Store,
   TrendingUp,
   Trophy,
+  X,
   Zap,
 } from "lucide-react";
 import { apiRequest, useEdenStore, type LeftTab } from "../store";
@@ -18,6 +19,8 @@ import type { WorldSnapshot } from "@eden/shared";
 
 export function LeftDrawer() {
   const snapshot = useEdenStore((s) => s.snapshot);
+  const leftDrawerOpen = useEdenStore((s) => s.leftDrawerOpen);
+  const setLeftDrawerOpen = useEdenStore((s) => s.setLeftDrawerOpen);
   const leftTab = useEdenStore((s) => s.leftTab);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const setLeftTab = useEdenStore((s) => s.setLeftTab);
@@ -150,22 +153,49 @@ export function LeftDrawer() {
   const sortedAgents = [...(snapshot?.agents ?? [])].sort((a, b) => b.balanceCredits - a.balanceCredits);
   const agentMap = new Map((snapshot?.agents ?? []).map((a) => [a.id, a]));
 
+  if (!leftDrawerOpen) return null;
+
   return (
     <aside
-      className="hud-glass"
+      className="hud-glass-strong"
       style={{
         position: "fixed",
-        left: 16,
-        top: 76,
-        bottom: 16,
-        width: 368,
-        zIndex: 15,
-        borderRadius: 14,
+        left: 14,
+        top: 72,
+        bottom: 84,
+        width: 360,
+        zIndex: 18,
+        borderRadius: 16,
         display: "flex",
         flexDirection: "column",
         overflow: "hidden",
       }}
     >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "8px 10px 7px 12px",
+          borderBottom: "1px solid rgba(255,255,255,0.08)",
+        }}
+      >
+        <span style={{ fontSize: 12, fontWeight: 800, color: "#f8fafc" }}>城市运营控制台</span>
+        <button
+          onClick={() => setLeftDrawerOpen(false)}
+          title="收起控制台"
+          style={{
+            background: "rgba(255,255,255,0.06)",
+            color: "#94a3b8",
+            borderRadius: 8,
+            padding: 4,
+            display: "grid",
+            placeItems: "center",
+          }}
+        >
+          <X size={14} />
+        </button>
+      </div>
       <div
         style={{
           display: "grid",

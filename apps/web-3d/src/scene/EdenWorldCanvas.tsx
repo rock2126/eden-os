@@ -1,16 +1,17 @@
-import { useMemo, useRef, type ComponentRef } from "react";
+import { useEffect, useMemo, useRef, type ComponentRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Line, OrbitControls, Sky, Stars } from "@react-three/drei";
-import { Bloom, EffectComposer } from "@react-three/postprocessing";
+import { Environment, Lightformer, Line, OrbitControls, Sky, Stars } from "@react-three/drei";
+import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
-import { useEdenStore } from "../store";
+import { CAMERA_PRESETS, useEdenStore } from "../store";
 import { ViceCityWorld } from "./ViceCityWorld";
+import { EcoFarmAndBuilds3D } from "./EcoFarmAndBuilds3D";
 import { TrafficSystem } from "./TrafficSystem";
 import { AgentAvatar } from "./AgentAvatar";
 import { ParticleEffects } from "./ParticleEffects";
 import { WeatherEffects } from "./WeatherEffects";
-import { EcoFarmAndBuilds3D } from "./EcoFarmAndBuilds3D";
 import { FirstPersonController } from "./FirstPersonController";
+import { AmbientCitizenSystem } from "./AmbientCitizenSystem";
 
 function OrbitAndFollowController() {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -18,38 +19,44 @@ function OrbitAndFollowController() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const cameraMode = useEdenStore((s) => s.cameraMode);
-  const prevMode = useRef(cameraMode);
-  const resettingOverview = useRef(false);
+  const cameraPreset = useEdenStore((s) => s.cameraPreset);
+  const cameraFlyNonce = useEdenStore((s) => s.cameraFlyNonce);
 
-  const desiredTarget = useMemo(() => new THREE.Vector3(0, 2, 0), []);
-  const desiredCam = useMemo(() => new THREE.Vector3(26, 22, 40), []);
+  const isFlying = useRef(false);
+  const desiredTarget = useMemo(() => new THREE.Vector3(2, 4, 2), []);
+  const desiredCam = useMemo(() => new THREE.Vector3(34, 34, 62), []);
+
+  // Trigger smooth cinematic fly-to whenever the user selects a TopBar preset
+  useEffect(() => {
+    const preset = CAMERA_PRESETS[cameraPreset];
+    if (!preset) return;
+    desiredCam.set(...preset.pos);
+    desiredTarget.set(...preset.target);
+    isFlying.current = true;
+  }, [cameraPreset, cameraFlyNonce, desiredCam, desiredTarget]);
 
   useFrame((_, delta) => {
     if (cameraMode === "first_person" || !controlsRef.current) return;
 
-    if (prevMode.current !== "orbit" && cameraMode === "orbit") {
-      resettingOverview.current = true;
-    }
-    prevMode.current = cameraMode;
-
     if (cameraMode === "follow" && selectedAgentId && snapshot) {
-      resettingOverview.current = false;
+      isFlying.current = false;
       const targetAgent = snapshot.agents.find((a) => a.id === selectedAgentId);
       if (targetAgent) {
         desiredTarget.set(targetAgent.position.x, 1.5, targetAgent.position.z);
-        desiredCam.set(targetAgent.position.x + 6.5, 4.8, targetAgent.position.z + 8.5);
-        controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3));
-        camera.position.lerp(desiredCam, Math.min(1, delta * 2.6));
+        desiredCam.set(targetAgent.position.x + 7.5, 5.2, targetAgent.position.z + 9.5);
+        controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3.2));
+        camera.position.lerp(desiredCam, Math.min(1, delta * 2.8));
         controlsRef.current.update();
       }
-    } else if (resettingOverview.current) {
-      desiredTarget.set(0, 2, 0);
-      desiredCam.set(26, 22, 40);
-      controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3.5));
-      camera.position.lerp(desiredCam, Math.min(1, delta * 3));
+      return;
+    }
+
+    if (isFlying.current) {
+      controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3.6));
+      camera.position.lerp(desiredCam, Math.min(1, delta * 3.0));
       controlsRef.current.update();
-      if (camera.position.distanceTo(desiredCam) < 0.8) {
-        resettingOverview.current = false;
+      if (camera.position.distanceTo(desiredCam) < 0.45 && controlsRef.current.target.distanceTo(desiredTarget) < 0.35) {
+        isFlying.current = false;
       }
     }
   });
@@ -61,10 +68,13 @@ function OrbitAndFollowController() {
       ref={controlsRef}
       makeDefault
       enableDamping
-      dampingFactor={0.07}
+      dampingFactor={0.06}
       minDistance={6}
-      maxDistance={105}
+      maxDistance={145}
       maxPolarAngle={Math.PI / 2.06}
+      onStart={() => {
+        isFlying.current = false;
+      }}
     />
   );
 }
@@ -72,7 +82,7 @@ function OrbitAndFollowController() {
 function EventBeams() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const events = snapshot?.recentEvents ?? [];
-  const beamEvents = events.slice(0, 6).filter((e) => e.targetPosition);
+  const beamEvents = events.slice(0, 4).filter((e) => e.targetPosition);
 
   return (
     <group>
@@ -82,7 +92,7 @@ function EventBeams() {
         const mid = start.clone().add(end).multiplyScalar(0.5);
         mid.y += 4.5;
         const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-        const points = curve.getPoints(18);
+        const points = curve.getPoints(20);
         const color =
           evt.type === "romance" || evt.type === "birth"
             ? "#f472b6"
@@ -90,7 +100,7 @@ function EventBeams() {
               ? "#facc15"
               : "#38bdf8";
 
-        return <Line key={evt.id} points={points} color={color} lineWidth={2.2} transparent opacity={0.8} />;
+        return <Line key={evt.id} points={points} color={color} lineWidth={1.8} transparent opacity={0.68} />;
       })}
     </group>
   );
@@ -109,42 +119,48 @@ function getAtmosphere(mode: "auto" | "day" | "sunset" | "night", worldHour: num
   if (effective === "day") {
     return {
       effective,
-      bg: "#38bdf8",
-      fog: "#7dd3fc",
-      ambient: 0.95,
-      hemiSky: "#bae6fd",
+      bg: "#60a5fa",
+      fog: "#93c5fd",
+      ambient: 0.72,
+      hemiSky: "#e0f2fe",
       hemiGround: "#334155",
       sunColor: "#fffbeb",
-      sunIntensity: 1.9,
-      sunPos: [45, 58, 35] as [number, number, number],
-      bloomIntensity: 0.35,
+      sunIntensity: 2.2,
+      sunPos: [58, 72, 42] as [number, number, number],
+      bloomIntensity: 0.28,
+      envTop: "#bae6fd",
+      envHorizon: "#fef3c7",
     };
   }
   if (effective === "sunset") {
     return {
       effective,
-      bg: "#2a123d",
-      fog: "#4c1d4f",
-      ambient: 0.68,
+      bg: "#1f1035",
+      fog: "#3b1847",
+      ambient: 0.48,
       hemiSky: "#f472b6",
-      hemiGround: "#1e1b4b",
+      hemiGround: "#171738",
       sunColor: "#fb923c",
-      sunIntensity: 1.85,
-      sunPos: [-60, 14, 70] as [number, number, number],
-      bloomIntensity: 0.68,
+      sunIntensity: 2.15,
+      sunPos: [-78, 16, 82] as [number, number, number],
+      bloomIntensity: 0.56,
+      envTop: "#312e81",
+      envHorizon: "#f97316",
     };
   }
   return {
     effective,
-    bg: "#05091a",
-    fog: "#0b1126",
-    ambient: 0.52,
+    bg: "#040817",
+    fog: "#091024",
+    ambient: 0.36,
     hemiSky: "#38bdf8",
-    hemiGround: "#0f172a",
+    hemiGround: "#0a1122",
     sunColor: "#93c5fd",
-    sunIntensity: 0.85,
-    sunPos: [30, 42, -30] as [number, number, number],
-    bloomIntensity: 0.82,
+    sunIntensity: 0.9,
+    sunPos: [38, 48, -36] as [number, number, number],
+    bloomIntensity: 0.72,
+    envTop: "#0f172a",
+    envHorizon: "#0284c7",
   };
 }
 
@@ -160,21 +176,22 @@ export function EdenWorldCanvas() {
   const baseAtmo = getAtmosphere(dayNightMode, worldHour);
   const atmo =
     activeWeather === "typhoon"
-      ? { ...baseAtmo, bg: "#0c192c", fog: "#1e293b", sunIntensity: 0.45, ambient: 0.42 }
+      ? { ...baseAtmo, bg: "#0a1628", fog: "#17253b", sunIntensity: 0.55, ambient: 0.34 }
       : activeWeather === "love_festival"
-        ? { ...baseAtmo, fog: "#5b1a54", bloomIntensity: Math.max(baseAtmo.bloomIntensity, 0.85) }
+        ? { ...baseAtmo, fog: "#54194f", bloomIntensity: Math.max(baseAtmo.bloomIntensity, 0.7) }
         : baseAtmo;
 
   return (
     <Canvas
-      shadows
+      shadows="percentage"
       dpr={[1, 2]}
       gl={{
         antialias: true,
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.12,
+        toneMappingExposure: 1.08,
+        powerPreference: "high-performance",
       }}
-      camera={{ position: [26, 22, 40], fov: 50, near: 0.25, far: 380 }}
+      camera={{ position: [34, 34, 62], fov: 46, near: 0.3, far: 480 }}
       style={{ width: "100%", height: "100%" }}
       onPointerMissed={() => {
         if (useEdenStore.getState().cameraMode !== "first_person") {
@@ -183,40 +200,49 @@ export function EdenWorldCanvas() {
       }}
     >
       <color attach="background" args={[atmo.bg]} />
-      <fog attach="fog" args={[atmo.fog, 68, 220]} />
+      <fog attach="fog" args={[atmo.fog, 88, 290]} />
+
+      {/* Local Procedural HDRI Environment Map (PMREM IBL) for genuine glass, car & ocean reflections */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer form="ring" intensity={1.8} color={atmo.envTop} scale={30} position={[0, 20, 0]} rotation={[Math.PI / 2, 0, 0]} />
+        <Lightformer form="rect" intensity={2.6} color={atmo.envHorizon} scale={[45, 10, 1]} position={[-25, 6, 30]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1.4} color="#38bdf8" scale={[35, 8, 1]} position={[25, 8, -25]} target={[0, 0, 0]} />
+      </Environment>
 
       {atmo.effective !== "night" && (
         <Sky
-          distance={350}
+          distance={450}
           sunPosition={atmo.sunPos}
           inclination={atmo.effective === "sunset" ? 0.49 : 0.6}
           azimuth={0.25}
-          turbidity={atmo.effective === "sunset" ? 10 : 4}
-          rayleigh={atmo.effective === "sunset" ? 3.2 : 1.2}
+          turbidity={atmo.effective === "sunset" ? 9 : 3.5}
+          rayleigh={atmo.effective === "sunset" ? 2.8 : 1.1}
         />
       )}
 
       {atmo.effective !== "day" && (
-        <Stars radius={125} depth={55} count={2600} factor={3.6} saturation={0.35} fade speed={0.6} />
+        <Stars radius={165} depth={65} count={2400} factor={3.4} saturation={0.3} fade speed={0.4} />
       )}
 
       <ambientLight intensity={atmo.ambient} color="#e2e8f0" />
-      <hemisphereLight args={[atmo.hemiSky, atmo.hemiGround, 0.72]} />
+      <hemisphereLight args={[atmo.hemiSky, atmo.hemiGround, 0.78]} />
       <directionalLight
         position={atmo.sunPos}
         intensity={atmo.sunIntensity}
         color={atmo.sunColor}
         castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
-        shadow-camera-left={-55}
-        shadow-camera-right={55}
-        shadow-camera-top={55}
-        shadow-camera-bottom={-55}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-bias={-0.0004}
+        shadow-camera-left={-85}
+        shadow-camera-right={85}
+        shadow-camera-top={85}
+        shadow-camera-bottom={-85}
+        shadow-camera-near={5}
+        shadow-camera-far={240}
       />
-      <pointLight position={[0, 12, 0]} intensity={2.4} distance={50} color="#38bdf8" />
-      <pointLight position={[-16, 10, 16]} intensity={2.0} distance={40} color="#f472b6" />
-      <pointLight position={[18, 10, -12]} intensity={1.8} distance={40} color="#22d3ee" />
+      <pointLight position={[0, 14, 0]} intensity={2.2} distance={56} color="#38bdf8" />
+      <pointLight position={[-16, 12, 18]} intensity={1.8} distance={48} color="#f472b6" />
 
       <ViceCityWorld />
       <EcoFarmAndBuilds3D />
@@ -224,6 +250,7 @@ export function EdenWorldCanvas() {
       <EventBeams />
       <ParticleEffects />
       <WeatherEffects />
+      <AmbientCitizenSystem />
 
       {agents.map((agent) => (
         <AgentAvatar
@@ -238,7 +265,8 @@ export function EdenWorldCanvas() {
       <FirstPersonController />
 
       <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur intensity={atmo.bloomIntensity} luminanceThreshold={1.08} />
+        <Bloom mipmapBlur intensity={atmo.bloomIntensity} luminanceThreshold={1.15} />
+        <Vignette eskil={false} offset={0.24} darkness={0.38} />
       </EffectComposer>
     </Canvas>
   );

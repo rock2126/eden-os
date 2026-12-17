@@ -1,9 +1,10 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { CROP_META, type BuiltStructureRecord, type FarmPlotRecord } from "@eden/shared";
 import { useEdenStore } from "../store";
+import { getCityTextures } from "./cityTextures";
 
 function WindmillTower({ position }: { position: [number, number, number] }) {
   const bladesRef = useRef<THREE.Group>(null);
@@ -107,7 +108,7 @@ function FarmPlotMesh({ plot }: { plot: FarmPlotRecord }) {
   );
 }
 
-function CustomStructureMesh({ item }: { item: BuiltStructureRecord }) {
+function CustomStructureMesh({ item, showLabels }: { item: BuiltStructureRecord; showLabels: boolean }) {
   const accent = item.accentColor || "#38bdf8";
 
   return (
@@ -221,23 +222,13 @@ function CustomStructureMesh({ item }: { item: BuiltStructureRecord }) {
         </>
       )}
 
-      <Html position={[0, item.style === "cyber_studio" || item.style === "beach_villa" ? 5.9 : 5.1, 0]} center distanceFactor={28} zIndexRange={[8, 0]}>
-        <div
-          style={{
-            background: "rgba(2, 6, 23, 0.8)",
-            border: `1px solid ${accent}`,
-            color: "#f8fafc",
-            fontSize: 10,
-            fontWeight: 700,
-            padding: "2px 8px",
-            borderRadius: 999,
-            whiteSpace: "nowrap",
-            pointerEvents: "none",
-          }}
-        >
-          🏠 {item.name} · {item.roomsCount}室
-        </div>
-      </Html>
+      {showLabels && (
+        <Html position={[0, item.style === "cyber_studio" || item.style === "beach_villa" ? 5.9 : 5.1, 0]} center distanceFactor={28} zIndexRange={[8, 0]}>
+          <div className="agent-tag" style={{ borderColor: accent, fontSize: 10 }}>
+            🏠 {item.name} · {item.roomsCount}室
+          </div>
+        </Html>
+      )}
     </group>
   );
 }
@@ -286,57 +277,75 @@ function CountrysidePickupTruck() {
   );
 }
 
+function OrchardTree({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0.04, z]}>
+      <mesh position={[0, 1.1, 0]} castShadow>
+        <cylinderGeometry args={[0.16, 0.24, 2.2, 7]} />
+        <meshStandardMaterial color="#78350f" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 2.6, 0]} castShadow>
+        <dodecahedronGeometry args={[1.25, 1]} />
+        <meshStandardMaterial color="#15803d" roughness={0.85} />
+      </mesh>
+      <mesh position={[0.55, 2.2, 0.45]} castShadow>
+        <dodecahedronGeometry args={[0.8, 1]} />
+        <meshStandardMaterial color="#16a34a" roughness={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
 export function EcoFarmAndBuilds3D() {
   const snapshot = useEdenStore((s) => s.snapshot);
+  const showLabels = useEdenStore((s) => s.showLabels);
+  const tex = useMemo(() => getCityTextures(), []);
 
   const farmPlots = snapshot?.farmPlots ?? [];
   const builtStructures = snapshot?.builtStructures ?? [];
 
   return (
     <group>
-      {/* === 东岸生态田园农村区 (Countryside Eco-Village) === */}
+      {/* === 东岸独立田园生态农村区 (East Countryside Eco-Village — zero skyscraper overlap) === */}
       <group>
-        {/* Lush Countryside Meadow Pad */}
-        <mesh position={[32, 0.03, 11.5]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[19, 17.5]} />
-          <meshStandardMaterial color="#15803d" roughness={0.95} />
+        {/* Rich Textured Countryside Meadow Pad */}
+        <mesh position={[35, 0.03, 11.5]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[24, 22]} />
+          <meshStandardMaterial map={tex.grass} roughness={0.94} />
         </mesh>
 
         {/* Wooden Fence Perimeter */}
-        {[-8.4, 8.4].map((dz) => (
-          <mesh key={`fx-${dz}`} position={[32, 0.55, 11.5 + dz]}>
-            <boxGeometry args={[18.8, 0.14, 0.12]} />
+        {[-10.6, 10.6].map((dz) => (
+          <mesh key={`fx-${dz}`} position={[35, 0.55, 11.5 + dz]}>
+            <boxGeometry args={[23.6, 0.14, 0.12]} />
             <meshStandardMaterial color="#92400e" roughness={0.9} />
           </mesh>
         ))}
-        {[-9.3, 9.3].map((dx) => (
-          <mesh key={`fz-${dx}`} position={[32 + dx, 0.55, 11.5]}>
-            <boxGeometry args={[0.12, 0.14, 17.0]} />
+        {[-11.8, 11.8].map((dx) => (
+          <mesh key={`fz-${dx}`} position={[35 + dx, 0.55, 11.5]}>
+            <boxGeometry args={[0.12, 0.14, 21.2]} />
             <meshStandardMaterial color="#92400e" roughness={0.9} />
           </mesh>
         ))}
 
         {/* Red Barn + Rotating Windmill */}
-        <WindmillTower position={[39.2, 0.04, 11.5]} />
+        <WindmillTower position={[41.5, 0.04, 11.5]} />
 
-        {/* Countryside Signboard */}
-        <Html position={[31.5, 4.2, 3.6]} center distanceFactor={32} zIndexRange={[8, 0]}>
-          <div
-            style={{
-              background: "rgba(6, 78, 59, 0.88)",
-              border: "1px solid #4ade80",
-              color: "#dcfce7",
-              fontSize: 11,
-              fontWeight: 800,
-              padding: "3px 10px",
-              borderRadius: 999,
-              whiteSpace: "nowrap",
-              pointerEvents: "none",
-            }}
-          >
-            🌾 东岸生态农村 · 有机农庄
-          </div>
-        </Html>
+        {/* Countryside Orchard Trees */}
+        <OrchardTree x={42} z={3} />
+        <OrchardTree x={45} z={6.5} />
+        <OrchardTree x={44.5} z={18} />
+        <OrchardTree x={38} z={20} />
+        <OrchardTree x={26} z={2.5} />
+
+        {/* Countryside Signboard (only when showLabels is on) */}
+        {showLabels && (
+          <Html position={[33, 4.4, 2.2]} center distanceFactor={32} zIndexRange={[8, 0]}>
+            <div className="agent-tag" style={{ borderColor: "#4ade80", color: "#dcfce7" }}>
+              🌾 东岸生态农村 · 有机农庄
+            </div>
+          </Html>
+        )}
 
         {/* 9 Live 3D Farm Plots */}
         {farmPlots.map((plot) => (
@@ -349,7 +358,7 @@ export function EcoFarmAndBuilds3D() {
 
       {/* === 动态 3D 建造房屋与房间 (Custom Built 3D Structures) === */}
       {builtStructures.map((item) => (
-        <CustomStructureMesh key={item.id} item={item} />
+        <CustomStructureMesh key={item.id} item={item} showLabels={showLabels} />
       ))}
     </group>
   );
