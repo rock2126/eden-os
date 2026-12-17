@@ -548,7 +548,7 @@ select:focus {
   }
 }
 
-@media (max-width: 1380px) {
+@media (max-width: 1580px) {
   .topbar-telemetry-secondary {
     display: none;
   }
