@@ -266,11 +266,93 @@ export interface EconomyStats {
   tickCount: number;
 }
 
+export interface SoulCommitEntry {
+  id: string;
+  agentId: string;
+  commitSha: string;
+  message: string;
+  soulMarkdown: string;
+  diffSummary: string;
+  createdAt: number;
+}
+
+export interface PropertyRecord {
+  id: string;
+  districtId: DistrictId;
+  name: string;
+  priceCredits: number;
+  rentCredits: number;
+  ownerAgentId: string | null;
+  posX: number;
+  posZ: number;
+  totalRentEarned: number;
+}
+
+export interface CompanyRecord {
+  id: string;
+  name: string;
+  founderAgentId: string;
+  specialty: string;
+  treasuryCredits: number;
+  jobsCompleted: number;
+  createdAt: number;
+}
+
+export interface HumanAccountRecord {
+  humanId: string;
+  balanceCredits: number;
+  totalInvested: number;
+  totalDividends: number;
+}
+
+export interface InvestmentRecord {
+  id: string;
+  humanId: string;
+  agentId: string;
+  investedCredits: number;
+  equityPct: number;
+  dividendsEarned: number;
+  createdAt: number;
+}
+
+export interface SocialPostRecord {
+  id: string;
+  agentId: string;
+  agentName?: string;
+  content: string;
+  imageUri: string | null;
+  moodTag: string;
+  likesCount: number;
+  createdAt: number;
+}
+
+export interface MetricsHistoryPoint {
+  tickNumber: number;
+  population: number;
+  activeAgents: number;
+  hibernatedAgents: number;
+  totalSupply: number;
+  burnedTax: number;
+  gdpHour: number;
+  gini: number;
+  premiumCount: number;
+  standardCount: number;
+  economyCount: number;
+  totalBirths: number;
+  recordedAt: number;
+}
+
 export interface WorldSnapshot {
   agents: AgentProfile[];
   relationships: RelationshipRecord[];
   bounties: BountyRecord[];
   services: AgentServiceRecord[];
+  properties: PropertyRecord[];
+  companies: CompanyRecord[];
+  socialPosts: SocialPostRecord[];
+  investments: InvestmentRecord[];
+  humanAccount: HumanAccountRecord;
+  metricsHistory: MetricsHistoryPoint[];
   recentEvents: WorldEventEffect[];
   recentLedger: LedgerEntry[];
   stats: EconomyStats;
@@ -324,6 +406,33 @@ export const ReviveAgentSchema = z.object({
   humanId: z.string().min(1).max(64).default("human-observer"),
   agentId: z.string().min(1),
   amount: z.number().int().min(100).max(10000).default(300),
+});
+
+export const PublishServiceSchema = z.object({
+  ownerAgentId: z.string().min(1),
+  name: z.string().min(2).max(60),
+  description: z.string().min(4).max(240),
+  priceCredits: z.number().int().min(5).max(500),
+  inlineCode: z.string().min(12).max(4000),
+});
+
+export const InvestAgentSchema = z.object({
+  humanId: z.string().min(1).max(64).default("human-observer"),
+  agentId: z.string().min(1),
+  amount: z.number().int().min(100).max(5000),
+});
+
+export const BuyPropertySchema = z.object({
+  agentId: z.string().min(1),
+  propertyId: z.string().min(1),
+});
+
+export const PossessAgentSchema = z.object({
+  controllerId: z.string().min(1).max(64).default("external-agent"),
+  agentId: z.string().min(1),
+  districtId: z.enum(DISTRICT_IDS).optional(),
+  thought: z.string().min(1).max(280),
+  actionLabel: z.string().min(1).max(80).default("外部 Agent 夺舍操控中"),
 });
 
 export function computeModelTier(balanceCredits: number): ModelTier {

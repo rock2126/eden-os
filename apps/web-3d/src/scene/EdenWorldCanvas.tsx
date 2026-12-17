@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { useEdenStore } from "../store";
 import { FloatingIslands } from "./FloatingIslands";
 import { AgentAvatar } from "./AgentAvatar";
+import { ParticleEffects } from "./ParticleEffects";
 
 function CameraController() {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -69,10 +70,33 @@ function EventBeams() {
   );
 }
 
+function getSkyTheme(mode: "auto" | "day" | "sunset" | "night", worldHour: number) {
+  const effective =
+    mode !== "auto"
+      ? mode
+      : worldHour >= 7 && worldHour < 16
+        ? "day"
+        : worldHour >= 16 && worldHour < 20
+          ? "sunset"
+          : "night";
+
+  if (effective === "day") {
+    return { bg: "#0f2247", fog: "#0f2247", ambient: 0.92, sunColor: "#fef9c3", sunPos: [26, 42, 22] as [number, number, number] };
+  }
+  if (effective === "sunset") {
+    return { bg: "#1c1238", fog: "#1c1238", ambient: 0.72, sunColor: "#fda4af", sunPos: [-28, 18, 24] as [number, number, number] };
+  }
+  return { bg: "#050816", fog: "#050816", ambient: 0.58, sunColor: "#cbd5e1", sunPos: [22, 36, 18] as [number, number, number] };
+}
+
 export function EdenWorldCanvas() {
   const agents = useEdenStore((s) => s.snapshot?.agents ?? []);
+  const worldHour = useEdenStore((s) => s.snapshot?.stats.worldTimeHour ?? 22);
+  const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const selectAgent = useEdenStore((s) => s.selectAgent);
+
+  const sky = getSkyTheme(dayNightMode, worldHour);
 
   return (
     <Canvas
@@ -81,11 +105,11 @@ export function EdenWorldCanvas() {
       style={{ width: "100%", height: "100%" }}
       onPointerMissed={() => selectAgent(null, false)}
     >
-      <color attach="background" args={["#050816"]} />
-      <fog attach="fog" args={["#050816", 52, 135]} />
+      <color attach="background" args={[sky.bg]} />
+      <fog attach="fog" args={[sky.fog, 55, 145]} />
 
-      <ambientLight intensity={0.62} color="#cbd5e1" />
-      <directionalLight position={[22, 36, 18]} intensity={1.35} color="#f8fafc" castShadow />
+      <ambientLight intensity={sky.ambient} color="#cbd5e1" />
+      <directionalLight position={sky.sunPos} intensity={1.4} color={sky.sunColor} castShadow />
       <pointLight position={[0, 12, 0]} intensity={2.2} distance={48} color="#38bdf8" />
       <pointLight position={[-16, 8, 16]} intensity={1.6} distance={32} color="#f472b6" />
       <pointLight position={[18, 8, -12]} intensity={1.5} distance={32} color="#22d3ee" />
@@ -94,6 +118,7 @@ export function EdenWorldCanvas() {
 
       <FloatingIslands />
       <EventBeams />
+      <ParticleEffects />
 
       {agents.map((agent) => (
         <AgentAvatar

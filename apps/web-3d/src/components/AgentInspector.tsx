@@ -4,14 +4,15 @@ import {
   Briefcase,
   Coins,
   Dna,
+  GitCommitHorizontal,
   Globe,
   Heart,
-  MessageCircle,
   Send,
   Trash2,
+  TrendingUp,
   Zap,
 } from "lucide-react";
-import { WORLD_DISTRICTS, type ExecutionMode, type MemoryItem, type WorldSnapshot } from "@eden/shared";
+import { WORLD_DISTRICTS, type ExecutionMode, type MemoryItem, type SoulCommitEntry, type WorldSnapshot } from "@eden/shared";
 import { apiRequest, useEdenStore } from "../store";
 
 export function AgentInspector() {
@@ -26,7 +27,8 @@ export function AgentInspector() {
   const agentMemories = useEdenStore((s) => s.agentMemories);
   const setAgentMemories = useEdenStore((s) => s.setAgentMemories);
   const soulMarkdown = useEdenStore((s) => s.soulMarkdown);
-  const setSoulMarkdown = useEdenStore((s) => s.setSoulMarkdown);
+  const soulCommits = useEdenStore((s) => s.soulCommits);
+  const setSoulData = useEdenStore((s) => s.setSoulData);
 
   const [whisperText, setWhisperText] = useState("");
   const [bountyTitle, setBountyTitle] = useState("分析 Cloudflare AI 生态并输出可视化报告");
@@ -47,10 +49,10 @@ export function AgentInspector() {
       .then((res) => setAgentMemories(res.memories))
       .catch(() => setAgentMemories([]));
 
-    apiRequest<{ soulMarkdown: string }>(`/api/artifacts/${selectedAgentId}/soul`)
-      .then((res) => setSoulMarkdown(res.soulMarkdown))
-      .catch(() => setSoulMarkdown(null));
-  }, [selectedAgentId, snapshot?.timestamp, setAgentMemories, setSoulMarkdown]);
+    apiRequest<{ soulMarkdown: string; commits?: SoulCommitEntry[] }>(`/api/artifacts/${selectedAgentId}/soul`)
+      .then((res) => setSoulData(res.soulMarkdown, res.commits ?? []))
+      .catch(() => setSoulData(null, []));
+  }, [selectedAgentId, snapshot?.timestamp, setAgentMemories, setSoulData]);
 
   useEffect(() => {
     if (otherActiveAgents.length > 0 && !otherActiveAgents.some((a) => a.id === partnerId)) {
@@ -82,6 +84,23 @@ export function AgentInspector() {
   const refreshAll = async () => {
     const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
     setSnapshot(snap);
+  };
+
+  const handleInvest = async (amount: number) => {
+    setBusy(true);
+    try {
+      const res = await apiRequest<{ equityPct: number }>("/api/investments", {
+        method: "POST",
+        body: JSON.stringify({ humanId: "human-observer", agentId: agent.id, amount }),
+      });
+      await refreshAll();
+      setLeftTab("vc");
+      setToast(`📈 天使投资 ${agent.name} ${amount}¢ 成功！占股 ${(res.equityPct * 100).toFixed(1)}% 享受自动分红！`);
+    } catch (e) {
+      setToast(`投资失败: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleTip = async (amount: number) => {
@@ -322,10 +341,10 @@ export function AgentInspector() {
           </button>
           <button
             disabled={busy}
-            onClick={() => handleTip(600)}
+            onClick={() => handleInvest(400)}
             style={btnStyle("rgba(52, 211, 153, 0.16)", "#6ee7b7", "rgba(52, 211, 153, 0.38)")}
           >
-            <Zap size={13} /> 豪赏升级大脑
+            <TrendingUp size={13} /> 天使投资 400¢
           </button>
         </div>
       )}
@@ -502,12 +521,35 @@ export function AgentInspector() {
         )}
       </div>
 
-      {/* Cloudflare Artifacts Soul Genome */}
+      {/* Cloudflare Artifacts Soul Genome & Git Log Diff */}
       {soulMarkdown && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "#34d399" }}>
-            <MessageCircle size={13} /> Artifacts 灵魂基因 (`{agent.artifactRepo}`)
+            <GitCommitHorizontal size={14} /> Artifacts 灵魂演化 (`{agent.artifactRepo}`)
           </div>
+          {soulCommits.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              {soulCommits.slice(0, 4).map((cm) => (
+                <div
+                  key={cm.id}
+                  style={{
+                    padding: "6px 8px",
+                    borderRadius: 8,
+                    background: "rgba(2, 6, 23, 0.72)",
+                    border: "1px solid rgba(52, 211, 153, 0.25)",
+                    fontSize: 10,
+                  }}
+                >
+                  <div style={{ color: "#6ee7b7", fontWeight: 700 }}>
+                    <code>{cm.commitSha}</code> · {cm.message}
+                  </div>
+                  <pre style={{ color: "#94a3b8", marginTop: 3, whiteSpace: "pre-wrap", fontFamily: "monospace" }}>
+                    {cm.diffSummary}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          )}
           <pre
             style={{
               fontFamily: "monospace",

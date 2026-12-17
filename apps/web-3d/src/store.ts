@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import type { MemoryItem, WorldSnapshot } from "@eden/shared";
+import type { MemoryItem, SoulCommitEntry, WorldSnapshot } from "@eden/shared";
 
-export type LeftTab = "events" | "bounties" | "market" | "lineage";
+export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "lineage";
+export type DayNightMode = "auto" | "day" | "sunset" | "night";
 
 interface EdenUIStore {
   snapshot: WorldSnapshot | null;
@@ -9,19 +10,26 @@ interface EdenUIStore {
   selectedAgentId: string | null;
   followCamera: boolean;
   leftTab: LeftTab;
+  dayNightMode: DayNightMode;
+  showFamilyTree: boolean;
+  showSociology: boolean;
   toast: string | null;
   busy: boolean;
   agentMemories: MemoryItem[];
   soulMarkdown: string | null;
+  soulCommits: SoulCommitEntry[];
   setSnapshot: (snapshot: WorldSnapshot) => void;
   setWsConnected: (connected: boolean) => void;
   selectAgent: (agentId: string | null, follow?: boolean) => void;
   setFollowCamera: (follow: boolean) => void;
   setLeftTab: (tab: LeftTab) => void;
+  setDayNightMode: (mode: DayNightMode) => void;
+  setShowFamilyTree: (open: boolean) => void;
+  setShowSociology: (open: boolean) => void;
   setToast: (msg: string | null) => void;
   setBusy: (busy: boolean) => void;
   setAgentMemories: (items: MemoryItem[]) => void;
-  setSoulMarkdown: (md: string | null) => void;
+  setSoulData: (md: string | null, commits: SoulCommitEntry[]) => void;
 }
 
 export const useEdenStore = create<EdenUIStore>((set) => ({
@@ -30,20 +38,27 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
   selectedAgentId: "agent-nova",
   followCamera: false,
   leftTab: "events",
+  dayNightMode: "auto",
+  showFamilyTree: false,
+  showSociology: false,
   toast: null,
   busy: false,
   agentMemories: [],
   soulMarkdown: null,
+  soulCommits: [],
   setSnapshot: (snapshot) => set({ snapshot }),
   setWsConnected: (wsConnected) => set({ wsConnected }),
   selectAgent: (selectedAgentId, follow = false) =>
     set({ selectedAgentId, followCamera: selectedAgentId ? follow : false }),
   setFollowCamera: (followCamera) => set({ followCamera }),
   setLeftTab: (leftTab) => set({ leftTab }),
+  setDayNightMode: (dayNightMode) => set({ dayNightMode }),
+  setShowFamilyTree: (showFamilyTree) => set({ showFamilyTree }),
+  setShowSociology: (showSociology) => set({ showSociology }),
   setToast: (toast) => set({ toast }),
   setBusy: (busy) => set({ busy }),
   setAgentMemories: (agentMemories) => set({ agentMemories }),
-  setSoulMarkdown: (soulMarkdown) => set({ soulMarkdown }),
+  setSoulData: (soulMarkdown, soulCommits) => set({ soulMarkdown, soulCommits }),
 }));
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {

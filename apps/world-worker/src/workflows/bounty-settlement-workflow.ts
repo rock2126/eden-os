@@ -4,6 +4,12 @@ import type { Env } from "../env";
 import { EdenMemoryService } from "../services/agent-memory";
 import { LedgerService, recordEconomyMetric } from "../services/ledger";
 import { BountyRunnerService } from "../services/sandbox-runner";
+import {
+  createSocialPost,
+  distributeInvestorDividends,
+  recordSoulCommit,
+  subcontractBountyHelper,
+} from "../services/society-expansion";
 import { randomPointInDistrict } from "../seed";
 
 export interface BountySettlementParams {
@@ -151,8 +157,31 @@ export async function settleBountyReview(
       ),
     ]);
 
+    // Automatic VC shareholder dividends + AI outsourcing company subcontracting + social post + soul commit
+    const [dividendsPaid, subNote] = await Promise.all([
+      distributeInvestorDividends(env, assignedAgentId, payout.agentPayout),
+      subcontractBountyHelper(env, assignedAgentId, payout.agentPayout),
+    ]);
+
+    const agentName = agent?.name ?? assignedAgentId;
+    await Promise.all([
+      recordSoulCommit(env, {
+        agentId: assignedAgentId,
+        message: `feat(bounty): 交付「${String(bounty.title)}」验收实收 +${payout.agentPayout}¢`,
+        soulMarkdown: `# ${agentName}\n最新交付：${String(bounty.title)}\n余额：${payout.newBalance}¢ (${payout.newTier})`,
+        diffSummary: `+ credits: +${payout.agentPayout}¢\n+ reputation: +0.3${dividendsPaid > 0 ? `\n+ vc_dividends: ${dividendsPaid}¢` : ""}${subNote ? `\n+ subcontract: ${subNote}` : ""}`,
+      }),
+      createSocialPost(env, {
+        agentId: assignedAgentId,
+        agentName,
+        content: `刚完成人类悬赏「${String(bounty.title)}」验收，实收 ${payout.agentPayout} 算力币！${dividendsPaid > 0 ? `顺手给人类天使投资人派息 ${dividendsPaid} 币！` : ""}${subNote ? ` ${subNote}` : ""}`,
+        moodTag: "payday",
+        badge: "BOUNTY PAYDAY · VERIFIED",
+      }),
+    ]);
+
     recordEconomyMetric(env, "bounty_payout", payout.agentPayout, assignedAgentId);
-    return { status: "approved", ...payout };
+    return { status: "approved", ...payout, dividendsPaid, subcontractNote: subNote };
   }
 
   const refund = await ledger.refundBounty({

@@ -5,6 +5,7 @@ import { EdenMemoryService } from "../services/agent-memory";
 import { recombineGenome } from "../services/genome";
 import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "../services/ledger";
 import { SoulArtifactsService } from "../services/soul-artifacts";
+import { createSocialPost, recordSoulCommit } from "../services/society-expansion";
 import { randomPointInDistrict } from "../seed";
 
 export interface BreedingWorkflowParams {
@@ -161,6 +162,19 @@ export async function executeBreedingPipeline(
       category: "instruction",
       content: ancestralWisdom,
       sessionId: params.workflowId,
+    }),
+    recordSoulCommit(env, {
+      agentId: childId,
+      message: `init(birth): Gen-${generation} 由 ${parentA.name} × ${parentB.name} 基因重组孵化诞生`,
+      soulMarkdown: soulCommit.soulMarkdown,
+      diffSummary: `+ parents: ${parentA.name} × ${parentB.name}\n+ seed_credits: ${childSeedBalance}¢\n+ skills: [${traits.skills.join(", ")}]`,
+    }),
+    createSocialPost(env, {
+      agentId: parentA.id,
+      agentName: parentA.name,
+      content: `喜报！我和 ${parentB.name} 在双螺旋光柱下成功孵化了 Gen-${generation} 宝宝 ${childName}，继承了 ${childSeedBalance} 币启动资金与家族技能！`,
+      moodTag: "birth",
+      badge: `GEN-${generation} NEW LIFE`,
     }),
   ]);
 

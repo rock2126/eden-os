@@ -5,12 +5,18 @@ import { EdenWorldCanvas } from "./scene/EdenWorldCanvas";
 import { TopBar } from "./components/TopBar";
 import { LeftDrawer } from "./components/LeftDrawer";
 import { AgentInspector } from "./components/AgentInspector";
+import { FamilyTreeModal } from "./components/FamilyTreeModal";
+import { SociologyDashboardModal } from "./components/SociologyDashboardModal";
 
 export function App() {
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setWsConnected = useEdenStore((s) => s.setWsConnected);
   const toast = useEdenStore((s) => s.toast);
   const setToast = useEdenStore((s) => s.setToast);
+  const showFamilyTree = useEdenStore((s) => s.showFamilyTree);
+  const setShowFamilyTree = useEdenStore((s) => s.setShowFamilyTree);
+  const showSociology = useEdenStore((s) => s.showSociology);
+  const setShowSociology = useEdenStore((s) => s.setShowSociology);
 
   useEffect(() => {
     let active = true;
@@ -84,6 +90,8 @@ export function App() {
       <TopBar />
       <LeftDrawer />
       <AgentInspector />
+      <FamilyTreeModal open={showFamilyTree} onClose={() => setShowFamilyTree(false)} />
+      <SociologyDashboardModal open={showSociology} onClose={() => setShowSociology(false)} />
 
       {toast && (
         <div

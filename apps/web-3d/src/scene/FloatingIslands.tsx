@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { Html, Float } from "@react-three/drei";
 import type { Group, Mesh } from "three";
 import { WORLD_DISTRICTS, type DistrictId } from "@eden/shared";
+import { useEdenStore } from "../store";
 
 const BRIDGES: Array<[DistrictId, DistrictId]> = [
   ["plaza", "tech_hub"],
@@ -230,6 +231,51 @@ function CryoRevivalBay() {
   );
 }
 
+function PropertySignposts() {
+  const properties = useEdenStore((s) => s.snapshot?.properties ?? []);
+  const agents = useEdenStore((s) => s.snapshot?.agents ?? []);
+  const agentMap = new Map(agents.map((a) => [a.id, a]));
+
+  return (
+    <group>
+      {properties.map((p) => {
+        const owner = p.ownerAgentId ? agentMap.get(p.ownerAgentId) : null;
+        return (
+          <group key={p.id} position={[p.posX, 0, p.posZ]}>
+            <mesh position={[0, 1.1, 0]}>
+              <cylinderGeometry args={[0.06, 0.08, 2.2, 6]} />
+              <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
+            </mesh>
+            <mesh position={[0, 2.25, 0]}>
+              <octahedronGeometry args={[0.26, 0]} />
+              <meshStandardMaterial
+                color={owner ? owner.traits.primaryColor : "#94a3b8"}
+                emissive={owner ? owner.traits.primaryColor : "#475569"}
+                emissiveIntensity={1.6}
+              />
+            </mesh>
+            <Html position={[0, 2.95, 0]} center distanceFactor={30} style={{ pointerEvents: "none" }}>
+              <div
+                style={{
+                  padding: "2px 7px",
+                  borderRadius: 6,
+                  background: "rgba(8, 13, 30, 0.8)",
+                  border: `1px solid ${owner ? owner.traits.primaryColor : "#64748b"}88`,
+                  fontSize: 10,
+                  color: "#e2e8f0",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                🏠 {p.name} · {owner ? `业主:${owner.name}` : `待售 ${p.priceCredits}¢`}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 export function FloatingIslands() {
   const islandGroup = useRef<Group>(null);
 
@@ -289,6 +335,7 @@ export function FloatingIslands() {
       <StarlightLovePark />
       <EdenApartments />
       <CryoRevivalBay />
+      <PropertySignposts />
     </group>
   );
 }

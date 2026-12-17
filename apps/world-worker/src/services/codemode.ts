@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { LedgerService, recordEconomyMetric } from "./ledger";
+import { distributeInvestorDividends } from "./society-expansion";
 
 export interface CodeModeExecutionResult {
   ok: boolean;
@@ -157,6 +158,7 @@ export default {
       .bind(svc.id)
       .run();
 
+    await distributeInvestorDividends(this.env, svc.owner_agent_id, svc.price_credits);
     recordEconomyMetric(this.env, "service_fee", svc.price_credits, svc.owner_agent_id);
 
     return {

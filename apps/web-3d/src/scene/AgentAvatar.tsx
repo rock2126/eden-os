@@ -125,20 +125,42 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
         </mesh>
       )}
 
-      {/* Lightweight Name & Balance Tag */}
-      <Html position={[0, 3.35, 0]} center distanceFactor={24} style={{ pointerEvents: "none" }}>
-        <div
-          className="agent-tag"
-          style={{
-            borderColor: isSelected ? "#38bdf8" : `${ringColor}88`,
-            background: isSelected ? "rgba(14, 165, 233, 0.28)" : "rgba(7, 12, 28, 0.82)",
-          }}
-        >
-          <span>{agent.name}</span>
-          <span style={{ color: ringColor, marginLeft: 5 }}>{agent.balanceCredits}¢</span>
-          {agent.generation > 1 && (
-            <span style={{ color: "#e879f9", marginLeft: 4 }}>G{agent.generation}</span>
+      {/* Lightweight Name, Balance & Live Thought Bubble */}
+      <Html position={[0, 3.45, 0]} center distanceFactor={24} style={{ pointerEvents: "none" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+          {(isSelected || hovered || isDating || isWorking) && agent.thought && (
+            <div
+              style={{
+                maxWidth: 180,
+                padding: "3px 8px",
+                borderRadius: 8,
+                background: "rgba(9, 15, 34, 0.88)",
+                border: `1px solid ${agent.traits.primaryColor}77`,
+                fontSize: 10,
+                color: "#e2e8f0",
+                lineHeight: 1.3,
+                textAlign: "center",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {agent.thought.slice(0, 26)}
+            </div>
           )}
+          <div
+            className="agent-tag"
+            style={{
+              borderColor: isSelected ? "#38bdf8" : `${ringColor}88`,
+              background: isSelected ? "rgba(14, 165, 233, 0.28)" : "rgba(7, 12, 28, 0.82)",
+            }}
+          >
+            <span>{agent.name}</span>
+            <span style={{ color: ringColor, marginLeft: 5 }}>{agent.balanceCredits}¢</span>
+            {agent.generation > 1 && (
+              <span style={{ color: "#e879f9", marginLeft: 4 }}>G{agent.generation}</span>
+            )}
+          </div>
         </div>
       </Html>
     </group>

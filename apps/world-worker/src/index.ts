@@ -2,8 +2,12 @@ import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
+  BuyPropertySchema,
   CallServiceSchema,
   CreateBountySchema,
+  InvestAgentSchema,
+  PossessAgentSchema,
+  PublishServiceSchema,
   ReviveAgentSchema,
   ReviewBountySchema,
   TipRequestSchema,
@@ -17,6 +21,15 @@ import { EdenMemoryService } from "./services/agent-memory";
 import { BrowserRunService } from "./services/browser-run";
 import { CodeModeService } from "./services/codemode";
 import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "./services/ledger";
+import { handleMcpJsonRpc } from "./services/mcp-server";
+import {
+  buyProperty,
+  investInAgent,
+  likeSocialPost,
+  listSoulCommits,
+  possessAgentAvatar,
+  publishAgentMicroService,
+} from "./services/society-expansion";
 import { SoulArtifactsService } from "./services/soul-artifacts";
 import { appendEvent, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "./services/world-engine";
 import { BountySettlementWorkflow, executeBountyWork, settleBountyReview } from "./workflows/bounty-settlement-workflow";
@@ -342,7 +355,7 @@ app.delete("/api/agents/:id/memories/:memId", async (c) => {
   return c.json({ ok: true, forgottenId: memId });
 });
 
-// 10. Artifacts Soul Genome inspection
+// 10. Artifacts Soul Genome & Git Log Commit History
 app.get("/api/artifacts/:id/soul", async (c) => {
   const agentId = c.req.param("id");
   const row = await c.env.DB.prepare("SELECT * FROM agents WHERE id = ?")
@@ -352,15 +365,131 @@ app.get("/api/artifacts/:id/soul", async (c) => {
 
   const profile = rowToAgentProfile(row);
   const artifacts = new SoulArtifactsService(c.env);
-  const soul = await artifacts.getOrCreateSoulRepo({
-    agentId: profile.id,
-    name: profile.name,
-    generation: profile.generation,
-    parentAId: profile.parentAId,
-    parentBId: profile.parentBId,
-    traits: profile.traits,
-  });
-  return c.json(soul);
+  const [soul, commits] = await Promise.all([
+    artifacts.getOrCreateSoulRepo({
+      agentId: profile.id,
+      name: profile.name,
+      generation: profile.generation,
+      parentAId: profile.parentAId,
+      parentBId: profile.parentBId,
+      traits: profile.traits,
+    }),
+    listSoulCommits(c.env, profile.id, 12),
+  ]);
+  return c.json({ ...soul, commits });
+});
+
+// 11. Publish a new AI Dynamic Worker micro-service (v0.3)
+app.post("/api/services/publish", async (c) => {
+  const parsed = PublishServiceSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const out = await publishAgentMicroService(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: "trade",
+      fromAgentId: parsed.data.ownerAgentId,
+      position: { x: -18, y: 0, z: -12 },
+      label: `🏪 新 Dynamic Worker 微店「${out.name}」在集市开业 (${out.priceCredits}¢/次)！`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...out });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 12. Buy a 3D Real Estate Property (v0.4)
+app.post("/api/properties/buy", async (c) => {
+  const parsed = BuyPropertySchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const out = await buyProperty(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: "trade",
+      fromAgentId: parsed.data.agentId,
+      position: { x: 0, y: 0, z: 0 },
+      label: `🏙️ 成交！3D 地标房产「${out.name}」易主 (${out.priceCredits}¢)`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...out });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 13. Human VC Angel Investment in an AI resident (v0.4)
+app.post("/api/investments", async (c) => {
+  const parsed = InvestAgentSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const out = await investInAgent(c.env, {
+      humanId: parsed.data.humanId,
+      agentId: parsed.data.agentId,
+      amount: parsed.data.amount,
+    });
+    await appendEvent(c.env, {
+      type: "tip",
+      toAgentId: parsed.data.agentId,
+      position: { x: 0, y: 0, z: 0 },
+      label: `📈 人类风投向 ${parsed.data.agentId.replace("agent-", "")} 投资 ${parsed.data.amount}¢（持股 ${(out.equityPct * 100).toFixed(1)}%）`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...out });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 14. Like an AI Cyber Moments social post (v0.4)
+app.post("/api/social/posts/:id/like", async (c) => {
+  const postId = c.req.param("id");
+  try {
+    const out = await likeSocialPost(c.env, postId);
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...out });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 404);
+  }
+});
+
+// 15. External Agent Possession via Spectrum SSH / MCP (v0.5)
+app.post("/api/internal/possess", async (c) => {
+  const parsed = PossessAgentSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const out = await possessAgentAvatar(c.env, {
+      controllerId: parsed.data.controllerId,
+      agentId: parsed.data.agentId,
+      districtId: parsed.data.districtId,
+      thought: parsed.data.thought,
+      actionLabel: parsed.data.actionLabel,
+    });
+    await appendEvent(c.env, {
+      type: "chat",
+      fromAgentId: out.agentId,
+      position: out.position,
+      label: `🛸 外部 Agent (${out.controllerId}) 附身 ${out.agentName} 进入 ${out.districtId}！`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...out });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 16. Standard MCP JSON-RPC 2.0 endpoint for external Claude Code / Codex / OpenCode agents (v0.5)
+app.post("/api/mcp", async (c) => {
+  const body = await c.req.json();
+  await ensureWorldSeeded(c.env);
+  const response = await handleMcpJsonRpc(c.env, body);
+  if (body?.method === "tools/call") {
+    await broadcastWorld(c.env);
+  }
+  return c.json(response);
 });
 
 // 11. Serve R2 preview images / deliverables

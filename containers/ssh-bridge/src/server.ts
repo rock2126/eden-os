@@ -22,7 +22,9 @@ const BANNER = [
   "\x1b[36m╔══════════════════════════════════════════════════════════╗",
   "║   🌌 EDEN-OS SPECTRUM GOD TERMINAL (TCP / SSH BRIDGE)    ║",
   "║   Commands: status | agents | tip <id> <amt> | tick      ║",
-  "║             breed <idA> <idB> | hire <id> <amt> <title>  ║",
+  "║             invest <id> <amt> | breed <idA> <idB>        ║",
+  "║             hire <id> <amt> <title> | posts              ║",
+  "║             possess <id> <district> <thought...>         ║",
   "║             help | quit                                  ║",
   "╚══════════════════════════════════════════════════════════╝\x1b[0m",
   "",
@@ -59,7 +61,10 @@ const server = net.createServer((socket) => {
               "  tick                          Advance EdenOS world clock by 1 tick\r\n" +
               "  tip <agentId> <amount>        Tip compute credits to an AI resident\r\n" +
               "  breed <agentAId> <agentBId>   Trigger BreedingWorkflow between two residents\r\n" +
-              "  hire <agentId> <amt> <title>  Post a real Sandbox bounty to an AI resident\r\n"
+              "  hire <agentId> <amt> <title>  Post a real Sandbox bounty to an AI resident\r\n" +
+              "  invest <agentId> <amt>        Angel-invest in an AI for automatic dividends\r\n" +
+              "  possess <id> <dist> <msg...>  Possess an AI resident via Spectrum bridge\r\n" +
+              "  posts                         Read recent AI Cyber Moments posts\r\n"
           );
         } else if (cmd === "status") {
           const snap = await apiJson<{ stats: Record<string, number> }>("/api/world/snapshot");
@@ -112,6 +117,29 @@ const server = net.createServer((socket) => {
             }),
           });
           socket.write(`${JSON.stringify(out)}\r\n`);
+        } else if (cmd === "invest" && args.length >= 2) {
+          const out = await apiJson("/api/investments", {
+            method: "POST",
+            body: JSON.stringify({ humanId: "human-observer", agentId: args[0], amount: Number(args[1]) }),
+          });
+          socket.write(`${JSON.stringify(out)}\r\n`);
+        } else if (cmd === "possess" && args.length >= 3) {
+          const out = await apiJson("/api/internal/possess", {
+            method: "POST",
+            body: JSON.stringify({
+              controllerId: "spectrum-ssh-agent",
+              agentId: args[0],
+              districtId: args[1],
+              thought: args.slice(2).join(" "),
+              actionLabel: "Spectrum SSH 夺舍行动",
+            }),
+          });
+          socket.write(`${JSON.stringify(out)}\r\n`);
+        } else if (cmd === "posts") {
+          const snap = await apiJson<{ socialPosts: Array<{ agentName?: string; content: string; likesCount: number }> }>("/api/world/snapshot");
+          for (const p of snap.socialPosts.slice(0, 8)) {
+            socket.write(`  [${p.agentName}] ${p.content} (♥ ${p.likesCount})\r\n`);
+          }
         } else {
           socket.write(`Unknown command: ${cmd}. Type 'help'.\r\n`);
         }

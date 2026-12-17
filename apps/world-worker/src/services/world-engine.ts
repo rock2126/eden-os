@@ -25,6 +25,13 @@ import { BrowserRunService } from "./browser-run";
 import { CodeModeService } from "./codemode";
 import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "./ledger";
 import { SoulArtifactsService } from "./soul-artifacts";
+import {
+  buyProperty,
+  collectDistrictRent,
+  createSocialPost,
+  loadExpansionData,
+  recordMetricsSnapshot,
+} from "./society-expansion";
 import { executeBreedingPipeline } from "../workflows/breeding-workflow";
 
 const ACTIVE_DISTRICTS: DistrictId[] = ["plaza", "tech_hub", "market", "love_park", "apartments"];
@@ -238,11 +245,19 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
     tickCount: globalTickCounter,
   };
 
+  const expansion = await loadExpansionData(env);
+
   return {
     agents,
     relationships,
     bounties,
     services,
+    properties: expansion.properties,
+    companies: expansion.companies,
+    socialPosts: expansion.socialPosts,
+    investments: expansion.investments,
+    humanAccount: expansion.humanAccount,
+    metricsHistory: expansion.metricsHistory,
     recentEvents,
     recentLedger,
     stats,
@@ -325,6 +340,43 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
           actor.id
         )
         .run();
+
+      // Pay district rent if another agent owns a 3D landmark property here
+      const rentPaid = await collectDistrictRent(env, actor.id, nextDistrict);
+      if (rentPaid > 0) {
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "trade",
+            fromAgentId: actor.id,
+            position: nextPos,
+            label: `🏠 ${actor.name} 在${WORLD_DISTRICTS[nextDistrict].zhName}支付了 ${rentPaid} 币场地租金`,
+          })
+        );
+      }
+
+      // Rich agent opportunistically buys an unowned 3D property
+      if (actor.balanceCredits >= 2200 && Math.random() < 0.2) {
+        const unowned = await env.DB.prepare(
+          "SELECT id FROM properties WHERE owner_agent_id IS NULL AND price_credits <= ? LIMIT 1"
+        )
+          .bind(actor.balanceCredits - 600)
+          .first<{ id: string }>();
+        if (unowned) {
+          try {
+            const deed = await buyProperty(env, { agentId: actor.id, propertyId: unowned.id });
+            createdEvents.push(
+              await appendEvent(env, {
+                type: "trade",
+                fromAgentId: actor.id,
+                position: nextPos,
+                label: `🏙️ ${actor.name} 豪掷 ${deed.priceCredits} 币购入 3D 房产「${deed.name}」！`,
+              })
+            );
+          } catch {
+            // Skip if concurrent balance change
+          }
+        }
+      }
 
       recordEconomyMetric(env, "compute_tax", reasoning.computeTaxCredits, actor.id);
       continue;
@@ -537,7 +589,34 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
       label: `🌐 ${actor.name} 用 Browser Run 冲浪带回外部科技情报`,
     });
     createdEvents.push(evt);
+
+    if (Math.random() < 0.5) {
+      await createSocialPost(env, {
+        agentId: actor.id,
+        agentName: actor.name,
+        content: `刚用 Browser Run 逛完外部互联网，看到「${surfRes.title.slice(0, 36)}」，觉得咱们浮空城的算力未来一片光明！`,
+        moodTag: "browse",
+        badge: "BROWSER RUN · FEED",
+      });
+    }
   }
+
+  // Record sociology macro history point for the v0.5 Observatory Dashboard
+  const snap = await getWorldSnapshot(env);
+  await recordMetricsSnapshot(env, {
+    tickNumber: globalTickCounter,
+    population: snap.stats.totalPopulation,
+    activeAgents: snap.stats.activeAgents,
+    hibernatedAgents: snap.stats.hibernatedAgents,
+    totalSupply: snap.stats.totalSupplyCredits,
+    burnedTax: snap.stats.totalBurnedTax,
+    gdpHour: snap.stats.gdpLastHour,
+    gini: snap.stats.giniCoefficient,
+    premiumCount: snap.agents.filter((a) => a.modelTier === "premium" && a.status !== "hibernated").length,
+    standardCount: snap.agents.filter((a) => a.modelTier === "standard" && a.status !== "hibernated").length,
+    economyCount: snap.agents.filter((a) => a.modelTier === "economy" && a.status !== "hibernated").length,
+    totalBirths: snap.stats.totalBirths,
+  });
 
   return { tick: globalTickCounter, events: createdEvents };
 }
