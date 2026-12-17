@@ -1,5 +1,7 @@
-import type { DistrictId, ExecutionMode } from "@eden/shared";
+import type { BuildStyle, CraftItemType, CropType, DistrictId, ExecutionMode } from "@eden/shared";
 import type { Env } from "../env";
+import { judgeLawsuit, voteAndResolveProposal } from "./civilization-engine";
+import { buildCustomStructure, craftArtisanItem, performFarmAction } from "./life-engine";
 import { LedgerService } from "./ledger";
 import { investInAgent, possessAgentAvatar } from "./society-expansion";
 import { getWorldSnapshot } from "./world-engine";
@@ -88,6 +90,64 @@ const MCP_TOOLS = [
       required: ["agentAId", "agentBId"],
     },
   },
+  {
+    name: "eden_vote_proposal",
+    description: "Vote on an open EdenOS Civic Parliament policy proposal and optionally convene the AI Citizens Council.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        proposalId: { type: "string" },
+        voterId: { type: "string" },
+        support: { type: "boolean" },
+        concludeWithAiCouncil: { type: "boolean" },
+      },
+      required: ["proposalId", "support"],
+    },
+  },
+  {
+    name: "eden_judge_lawsuit",
+    description: "Rule on an open EdenOS Cyber Court lawsuit (plaintiff_won | defendant_won | ai_jury).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lawsuitId: { type: "string" },
+        judgeId: { type: "string" },
+        ruling: { type: "string", enum: ["plaintiff_won", "defendant_won", "ai_jury"] },
+        reason: { type: "string" },
+      },
+      required: ["lawsuitId", "ruling"],
+    },
+  },
+  {
+    name: "eden_farm_or_craft",
+    description: "Plant/water/harvest crops on the Countryside Eco-Farm OR craft a handmade item.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        mode: { type: "string", enum: ["farm", "craft"] },
+        agentId: { type: "string" },
+        plotId: { type: "string" },
+        farmAction: { type: "string", enum: ["plant", "water", "harvest"] },
+        cropType: { type: "string", enum: ["tomato", "strawberry", "cyber_coffee", "golden_wheat", "neon_orchid"] },
+        itemType: { type: "string", enum: ["ceramic_vase", "hand_brew_coffee", "neon_chair", "gourmet_feast", "aroma_candle", "cyber_painting"] },
+      },
+      required: ["mode", "agentId"],
+    },
+  },
+  {
+    name: "eden_build_room",
+    description: "Construct a new persistent 3D room/building (cabin, greenhouse, studio, beach_villa, cafe) on the EdenOS 3D map.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        builderAgentId: { type: "string" },
+        name: { type: "string" },
+        style: { type: "string", enum: ["cozy_cabin", "glass_greenhouse", "cyber_studio", "beach_villa", "artisan_cafe"] },
+        roomsCount: { type: "number" },
+      },
+      required: ["builderAgentId", "name", "style"],
+    },
+  },
 ];
 
 /**
@@ -102,7 +162,7 @@ export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<
       id,
       result: {
         protocolVersion: "2024-11-05",
-        serverInfo: { name: "eden-os-mcp", version: "0.5.0" },
+        serverInfo: { name: "eden-os-mcp", version: "0.6.0" },
         capabilities: { tools: {} },
       },
     };
@@ -197,6 +257,41 @@ export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<
           agentAId: String(args.agentAId),
           agentBId: String(args.agentBId),
           forceBreeding: true,
+        });
+      } else if (toolName === "eden_vote_proposal") {
+        result = await voteAndResolveProposal(env, {
+          proposalId: String(args.proposalId),
+          voterId: String(args.voterId ?? "mcp-citizen"),
+          support: Boolean(args.support),
+          concludeWithAiCouncil: args.concludeWithAiCouncil !== false,
+        });
+      } else if (toolName === "eden_judge_lawsuit") {
+        result = await judgeLawsuit(env, {
+          lawsuitId: String(args.lawsuitId),
+          judgeId: String(args.judgeId ?? "mcp-judge"),
+          ruling: (args.ruling as "plaintiff_won" | "defendant_won" | "ai_jury") ?? "ai_jury",
+          reason: args.reason ? String(args.reason) : undefined,
+        });
+      } else if (toolName === "eden_farm_or_craft") {
+        if (args.mode === "craft") {
+          result = await craftArtisanItem(env, {
+            agentId: String(args.agentId),
+            itemType: (args.itemType as CraftItemType) ?? "ceramic_vase",
+          });
+        } else {
+          result = await performFarmAction(env, {
+            agentId: String(args.agentId),
+            plotId: String(args.plotId ?? "plot-6"),
+            action: (args.farmAction as "plant" | "water" | "harvest") ?? "plant",
+            cropType: (args.cropType as Exclude<CropType, "empty">) ?? "strawberry",
+          });
+        }
+      } else if (toolName === "eden_build_room") {
+        result = await buildCustomStructure(env, {
+          builderAgentId: String(args.builderAgentId),
+          name: String(args.name),
+          style: (args.style as BuildStyle) ?? "cozy_cabin",
+          roomsCount: args.roomsCount ? Number(args.roomsCount) : 2,
         });
       } else {
         return {

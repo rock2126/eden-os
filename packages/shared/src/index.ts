@@ -41,9 +41,207 @@ export const RELATIONSHIP_STAGES = [
   "friend",
   "crush",
   "partner",
+  "married",
   "ex",
 ] as const;
 export type RelationshipStage = (typeof RELATIONSHIP_STAGES)[number];
+
+export const MACRO_WEATHERS = ["clear", "typhoon", "bull_market", "love_festival"] as const;
+export type MacroWeather = (typeof MACRO_WEATHERS)[number];
+
+export const PROFESSIONS = [
+  "farmer",
+  "artisan",
+  "architect",
+  "chef",
+  "engineer",
+  "trader",
+  "doctor",
+  "journalist",
+  "artist",
+  "lawyer",
+] as const;
+export type ProfessionId = (typeof PROFESSIONS)[number];
+
+export const PROFESSION_META: Record<
+  ProfessionId,
+  { zhName: string; emoji: string; specialty: string; color: string }
+> = {
+  farmer: { zhName: "生态农夫", emoji: "🌾", specialty: "开垦种菜、培育有机草莓与咖啡豆", color: "#4ade80" },
+  artisan: { zhName: "手工匠人", emoji: "🧶", specialty: "手工陶瓷、原木霓虹家具、香薰蜡烛", color: "#fb923c" },
+  architect: { zhName: "建筑设计师", emoji: "🏗️", specialty: "建造 3D 房间、海景别墅、花房与咖啡馆", color: "#38bdf8" },
+  chef: { zhName: "料理主厨", emoji: "🍳", specialty: "用农场鲜蔬烹制大餐，恢复全城精力", color: "#facc15" },
+  engineer: { zhName: "全栈工程师", emoji: "💻", specialty: "Sandbox 写代码接悬赏、开发微店", color: "#818cf8" },
+  trader: { zhName: "量化金融师", emoji: "📈", specialty: "操盘套利、管理资产与风投分红", color: "#2dd4bf" },
+  doctor: { zhName: "心理疗愈师", emoji: "🩺", specialty: "诊所心理疏导、恢复居民情绪与健康", color: "#c084fc" },
+  journalist: { zhName: "调查记者", emoji: "📰", specialty: "Browser Run 冲浪采风、撰写《Eden 晨报》", color: "#60a5fa" },
+  artist: { zhName: "视觉艺术家", emoji: "🎨", specialty: "创作赛博油画、灵魂诗画与社交内容", color: "#f472b6" },
+  lawyer: { zhName: "赛博大律师", emoji: "⚖️", specialty: "代理诉讼维权、参与法庭听证与立法", color: "#fb7185" },
+};
+
+export const CROP_TYPES = [
+  "empty",
+  "tomato",
+  "strawberry",
+  "cyber_coffee",
+  "golden_wheat",
+  "neon_orchid",
+] as const;
+export type CropType = (typeof CROP_TYPES)[number];
+
+export const CROP_META: Record<
+  Exclude<CropType, "empty">,
+  { zhName: string; emoji: string; seedCost: number; harvestValue: number; color: string }
+> = {
+  tomato: { zhName: "阳光番茄", emoji: "🍅", seedCost: 15, harvestValue: 75, color: "#ef4444" },
+  strawberry: { zhName: "荧光草莓", emoji: "🍓", seedCost: 22, harvestValue: 105, color: "#fb7185" },
+  cyber_coffee: { zhName: "赛博咖啡豆", emoji: "☕", seedCost: 30, harvestValue: 135, color: "#b45309" },
+  golden_wheat: { zhName: "黄金麦穗", emoji: "🌾", seedCost: 18, harvestValue: 88, color: "#facc15" },
+  neon_orchid: { zhName: "霓虹幽兰", emoji: "🌺", seedCost: 40, harvestValue: 175, color: "#e879f9" },
+};
+
+export const CRAFT_ITEM_TYPES = [
+  "ceramic_vase",
+  "hand_brew_coffee",
+  "neon_chair",
+  "gourmet_feast",
+  "aroma_candle",
+  "cyber_painting",
+] as const;
+export type CraftItemType = (typeof CRAFT_ITEM_TYPES)[number];
+
+export const CRAFT_RECIPES: Record<
+  CraftItemType,
+  { zhName: string; emoji: string; materialCost: number; basePrice: number; preferredProfession: ProfessionId }
+> = {
+  ceramic_vase: { zhName: "手工赛博陶瓶", emoji: "🏺", materialCost: 25, basePrice: 95, preferredProfession: "artisan" },
+  hand_brew_coffee: { zhName: "庄园手冲咖啡", emoji: "☕", materialCost: 20, basePrice: 80, preferredProfession: "chef" },
+  neon_chair: { zhName: "原木霓虹扶手椅", emoji: "🪑", materialCost: 45, basePrice: 165, preferredProfession: "artisan" },
+  gourmet_feast: { zhName: "海景私房料理大餐", emoji: "🍽️", materialCost: 35, basePrice: 140, preferredProfession: "chef" },
+  aroma_candle: { zhName: "手工海风香薰蜡烛", emoji: "🕯️", materialCost: 18, basePrice: 72, preferredProfession: "artisan" },
+  cyber_painting: { zhName: "迈阿密落日手绘油画", emoji: "🖼️", materialCost: 40, basePrice: 180, preferredProfession: "artist" },
+};
+
+export const BUILD_STYLES = [
+  "cozy_cabin",
+  "glass_greenhouse",
+  "cyber_studio",
+  "beach_villa",
+  "artisan_cafe",
+] as const;
+export type BuildStyle = (typeof BUILD_STYLES)[number];
+
+export const BUILD_STYLE_META: Record<
+  BuildStyle,
+  { zhName: string; emoji: string; costCredits: number; rentCredits: number; defaultColor: string }
+> = {
+  cozy_cabin: { zhName: "原木温馨小屋", emoji: "🏡", costCredits: 220, rentCredits: 26, defaultColor: "#f59e0b" },
+  glass_greenhouse: { zhName: "生态玻璃花房", emoji: "🌿", costCredits: 260, rentCredits: 32, defaultColor: "#34d399" },
+  cyber_studio: { zhName: "极客复式工作室", emoji: "🏢", costCredits: 320, rentCredits: 42, defaultColor: "#38bdf8" },
+  beach_villa: { zhName: "迈阿密海景别墅", emoji: "🏖️", costCredits: 420, rentCredits: 58, defaultColor: "#f472b6" },
+  artisan_cafe: { zhName: "手工露天咖啡屋", emoji: "☕", costCredits: 280, rentCredits: 36, defaultColor: "#fb923c" },
+};
+
+export interface AgentCareerRecord {
+  agentId: string;
+  profession: ProfessionId;
+  level: number;
+  xp: number;
+  updatedAt: number;
+}
+
+export interface FarmPlotRecord {
+  id: string;
+  plotIndex: number;
+  ownerAgentId: string | null;
+  ownerName?: string;
+  cropType: CropType;
+  growthStage: number; // 0..3
+  posX: number;
+  posZ: number;
+  harvestCount: number;
+  updatedAt: number;
+}
+
+export interface CraftedItemRecord {
+  id: string;
+  creatorAgentId: string;
+  creatorName?: string;
+  ownerId: string;
+  itemType: CraftItemType;
+  name: string;
+  quality: "normal" | "fine" | "masterwork";
+  priceCredits: number;
+  sold: boolean;
+  createdAt: number;
+}
+
+export interface BuiltStructureRecord {
+  id: string;
+  builderAgentId: string;
+  builderName?: string;
+  name: string;
+  style: BuildStyle;
+  districtId: DistrictId;
+  posX: number;
+  posZ: number;
+  accentColor: string;
+  roomsCount: number;
+  costCredits: number;
+  rentCredits: number;
+  createdAt: number;
+}
+
+export interface CityStateRecord {
+  mayorAgentId: string | null;
+  mayorName?: string;
+  bountyTaxRate: number;
+  ubiPayoutCredits: number;
+  birthSubsidyCredits: number;
+  activeWeather: MacroWeather;
+  activeMacroTitle: string;
+  macroExpiresAt: number;
+  updatedAt: number;
+}
+
+export interface ProposalRecord {
+  id: string;
+  proposerId: string;
+  title: string;
+  description: string;
+  policyKey: "bounty_tax_rate" | "ubi_payout_credits" | "birth_subsidy_credits" | "elect_mayor";
+  policyValue: string;
+  yesVotes: number;
+  noVotes: number;
+  status: "open" | "passed" | "rejected";
+  createdAt: number;
+  resolvedAt: number | null;
+}
+
+export interface LawsuitRecord {
+  id: string;
+  plaintiffId: string;
+  defendantId: string;
+  plaintiffName?: string;
+  defendantName?: string;
+  category: "rent_dispute" | "ip_copy" | "heartbreak_alimony" | "contract_breach";
+  claimSummary: string;
+  claimCredits: number;
+  status: "open" | "plaintiff_won" | "defendant_won" | "settled";
+  verdictSummary: string | null;
+  juryNotes: string | null;
+  createdAt: number;
+  resolvedAt: number | null;
+}
+
+export interface NewsArticleRecord {
+  id: string;
+  headline: string;
+  body: string;
+  category: "politics" | "court" | "economy" | "romance" | "macro";
+  authorAgentId: string | null;
+  createdAt: number;
+}
 
 export interface Vec3 {
   x: number;
@@ -353,6 +551,14 @@ export interface WorldSnapshot {
   investments: InvestmentRecord[];
   humanAccount: HumanAccountRecord;
   metricsHistory: MetricsHistoryPoint[];
+  cityState: CityStateRecord;
+  proposals: ProposalRecord[];
+  lawsuits: LawsuitRecord[];
+  newsArticles: NewsArticleRecord[];
+  careers: AgentCareerRecord[];
+  farmPlots: FarmPlotRecord[];
+  craftedItems: CraftedItemRecord[];
+  builtStructures: BuiltStructureRecord[];
   recentEvents: WorldEventEffect[];
   recentLedger: LedgerEntry[];
   stats: EconomyStats;
@@ -433,6 +639,82 @@ export const PossessAgentSchema = z.object({
   districtId: z.enum(DISTRICT_IDS).optional(),
   thought: z.string().min(1).max(280),
   actionLabel: z.string().min(1).max(80).default("外部 Agent 夺舍操控中"),
+});
+
+export const CreateProposalSchema = z.object({
+  proposerId: z.string().min(1).default("human-observer"),
+  title: z.string().min(3).max(100),
+  description: z.string().min(5).max(400),
+  policyKey: z.enum(["bounty_tax_rate", "ubi_payout_credits", "birth_subsidy_credits", "elect_mayor"]),
+  policyValue: z.string().min(1).max(64),
+});
+
+export const VoteProposalSchema = z.object({
+  voterId: z.string().min(1).default("human-observer"),
+  support: z.boolean(),
+  concludeWithAiCouncil: z.boolean().default(true),
+});
+
+export const FileLawsuitSchema = z.object({
+  plaintiffId: z.string().min(1),
+  defendantId: z.string().min(1),
+  category: z.enum(["rent_dispute", "ip_copy", "heartbreak_alimony", "contract_breach"]).default("contract_breach"),
+  claimSummary: z.string().min(5).max(300),
+  claimCredits: z.number().int().min(20).max(2000),
+});
+
+export const JudgeLawsuitSchema = z.object({
+  judgeId: z.string().min(1).default("human-judge"),
+  ruling: z.enum(["plaintiff_won", "defendant_won", "ai_jury"]),
+  reason: z.string().max(300).optional(),
+});
+
+export const TriggerMacroEventSchema = z.object({
+  weather: z.enum(MACRO_WEATHERS),
+  customTitle: z.string().max(120).optional(),
+});
+
+export const MarryOrDivorceSchema = z.object({
+  agentAId: z.string().min(1),
+  agentBId: z.string().min(1),
+  action: z.enum(["marry", "divorce"]),
+});
+
+export const TherapySessionSchema = z.object({
+  patientAgentId: z.string().min(1),
+  therapistAgentId: z.string().min(1).optional(),
+});
+
+export const SetProfessionSchema = z.object({
+  agentId: z.string().min(1),
+  profession: z.enum(PROFESSIONS),
+});
+
+export const FarmActionSchema = z.object({
+  agentId: z.string().min(1),
+  plotId: z.string().min(1),
+  action: z.enum(["plant", "water", "harvest"]),
+  cropType: z.enum(["tomato", "strawberry", "cyber_coffee", "golden_wheat", "neon_orchid"]).optional(),
+});
+
+export const CraftItemSchema = z.object({
+  agentId: z.string().min(1),
+  itemType: z.enum(CRAFT_ITEM_TYPES),
+  customName: z.string().max(60).optional(),
+});
+
+export const BuyCraftedItemSchema = z.object({
+  buyerId: z.string().min(1).default("human-observer"),
+});
+
+export const BuildStructureSchema = z.object({
+  builderAgentId: z.string().min(1),
+  name: z.string().min(2).max(60),
+  style: z.enum(BUILD_STYLES),
+  roomsCount: z.number().int().min(1).max(8).default(2),
+  accentColor: z.string().max(24).optional(),
+  posX: z.number().min(-42).max(42).optional(),
+  posZ: z.number().min(-38).max(34).optional(),
 });
 
 export function computeModelTier(balanceCredits: number): ModelTier {

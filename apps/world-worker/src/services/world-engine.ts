@@ -32,6 +32,19 @@ import {
   loadExpansionData,
   recordMetricsSnapshot,
 } from "./society-expansion";
+import {
+  distributeCityUbi,
+  fileLawsuit,
+  loadCivilizationData,
+  runTherapySession,
+  triggerMacroEvent,
+} from "./civilization-engine";
+import {
+  advanceFarmGrowth,
+  craftArtisanItem,
+  loadLifeData,
+  performFarmAction,
+} from "./life-engine";
 import { executeBreedingPipeline } from "../workflows/breeding-workflow";
 
 const ACTIVE_DISTRICTS: DistrictId[] = ["plaza", "tech_hub", "market", "love_park", "apartments"];
@@ -245,7 +258,11 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
     tickCount: globalTickCounter,
   };
 
-  const expansion = await loadExpansionData(env);
+  const [expansion, civilization, life] = await Promise.all([
+    loadExpansionData(env),
+    loadCivilizationData(env),
+    loadLifeData(env),
+  ]);
 
   return {
     agents,
@@ -258,6 +275,14 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
     investments: expansion.investments,
     humanAccount: expansion.humanAccount,
     metricsHistory: expansion.metricsHistory,
+    cityState: civilization.cityState,
+    proposals: civilization.proposals,
+    lawsuits: civilization.lawsuits,
+    newsArticles: civilization.newsArticles,
+    careers: life.careers,
+    farmPlots: life.farmPlots,
+    craftedItems: life.craftedItems,
+    builtStructures: life.builtStructures,
     recentEvents,
     recentLedger,
     stats,
@@ -290,6 +315,39 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
   const codeMode = new CodeModeService(env);
   const memory = new EdenMemoryService(env);
 
+  // Load current macro weather & expire old weather automatically
+  const [civData, lifeData] = await Promise.all([loadCivilizationData(env), loadLifeData(env)]);
+  let activeWeather = civData.cityState.activeWeather;
+  if (activeWeather !== "clear" && civData.cityState.macroExpiresAt > 0 && Date.now() > civData.cityState.macroExpiresAt) {
+    await triggerMacroEvent(env, { weather: "clear" });
+    activeWeather = "clear";
+  }
+
+  // Advance countryside Eco-Farm crop growth every tick (typhoon rain waters crops twice as fast!)
+  try {
+    await advanceFarmGrowth(env, activeWeather === "typhoon");
+  } catch {
+    // Best-effort growth
+  }
+
+  // Periodic UBI distribution for low-balance active citizens (< 400¢)
+  if (globalTickCounter % 3 === 0) {
+    try {
+      const ubiRes = await distributeCityUbi(env);
+      if (ubiRes.recipients > 0) {
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "tip",
+            position: WORLD_DISTRICTS.plaza.center,
+            label: `🏛️ 市政厅向 ${ubiRes.recipients} 位低收入居民发放 UBI 救济金每人 +${ubiRes.perCitizen}¢`,
+          })
+        );
+      }
+    } catch {
+      // Safe to skip UBI on concurrent tick
+    }
+  }
+
   // Pick 2-3 agents to take autonomous actions this tick
   const shuffled = [...activeAgents].sort(() => Math.random() - 0.5);
   const actors = shuffled.slice(0, Math.min(3, shuffled.length));
@@ -298,11 +356,144 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     const actor = actors[idx];
     if (actor.status === "working") continue; // Don't interrupt active bounty workers
 
+    // Stressed / low-mood resident autonomously visits Cyber Therapy Clinic
+    if (actor.mood < 48 && Math.random() < 0.5) {
+      try {
+        const therapy = await runTherapySession(env, { patientAgentId: actor.id });
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "chat",
+            fromAgentId: actor.id,
+            position: actor.position,
+            label: `🧘 ${therapy.patientName} 找 ${therapy.therapistName} 做心理疗愈 (-${therapy.feeCredits}¢)，心情满血复活`,
+          })
+        );
+        continue;
+      } catch {
+        // Fall through
+      }
+    }
+
     const roll = Math.random();
+    const actorCareer = lifeData.careers.find((c) => c.agentId === actor.id)?.profession ?? "engineer";
+
+    // Action 0: Everyday Human Life — Countryside Farming, Artisan Crafting, Driving & Daily Slice-of-Life!
+    if (roll < 0.24) {
+      try {
+        if ((actorCareer === "farmer" || Math.random() < 0.35) && lifeData.farmPlots.length > 0) {
+          const ripe = lifeData.farmPlots.find((p) => p.cropType !== "empty" && p.growthStage >= 3);
+          const empty = lifeData.farmPlots.find((p) => p.cropType === "empty");
+          if (ripe) {
+            const h = await performFarmAction(env, { agentId: actor.id, plotId: ripe.id, action: "harvest" });
+            createdEvents.push(
+              await appendEvent(env, {
+                type: "trade",
+                fromAgentId: actor.id,
+                position: { x: ripe.posX, y: 0, z: ripe.posZ },
+                label: `🌾 ${actor.name} 在生态农村采摘了成熟${h.cropName}，卖出赚得 +${h.payoutCredits}¢！`,
+              })
+            );
+            continue;
+          } else if (empty) {
+            const crops = ["tomato", "strawberry", "cyber_coffee", "golden_wheat", "neon_orchid"] as const;
+            const pickCrop = crops[globalTickCounter % crops.length];
+            const pRes = await performFarmAction(env, {
+              agentId: actor.id,
+              plotId: empty.id,
+              action: "plant",
+              cropType: pickCrop,
+            });
+            createdEvents.push(
+              await appendEvent(env, {
+                type: "chat",
+                fromAgentId: actor.id,
+                position: { x: empty.posX, y: 0, z: empty.posZ },
+                label: `🌱 ${actor.name} 在农村菜地 ${empty.id} 种下了${pRes.cropName}`,
+              })
+            );
+            continue;
+          }
+        }
+
+        if ((actorCareer === "artisan" || actorCareer === "chef" || actorCareer === "artist") && actor.balanceCredits >= 60) {
+          const craftPool =
+            actorCareer === "chef"
+              ? (["hand_brew_coffee", "gourmet_feast"] as const)
+              : actorCareer === "artist"
+                ? (["cyber_painting", "aroma_candle"] as const)
+                : (["ceramic_vase", "neon_chair", "aroma_candle"] as const);
+          const item = await craftArtisanItem(env, {
+            agentId: actor.id,
+            itemType: craftPool[globalTickCounter % craftPool.length],
+          });
+          createdEvents.push(
+            await appendEvent(env, {
+              type: "trade",
+              fromAgentId: actor.id,
+              position: { x: -18, y: 0, z: -12 },
+              label: `🧶 ${actor.name} 手工打造出「${item.name}」(${item.quality} · ${item.priceCredits}¢)`,
+            })
+          );
+          continue;
+        }
+
+        // Slice-of-life everyday urban & rural moments (driving, coffee, feeding stray cats, concerts, rural market)
+        const dailyMoments = [
+          {
+            label: `🏎️ ${actor.name} 开着霓虹敞篷跑车沿迈阿密滨海大道兜风，从城市一路飙到生态农村！`,
+            thought: "吹着海风沿着滨海大道开车兜风，从摩天大楼开到田园农场的感觉太爽了！",
+            action: "开敞篷车沿海兜风",
+            pos: { x: 14, y: 0, z: 21 },
+            district: "love_park" as DistrictId,
+          },
+          {
+            label: `🧺 ${actor.name} 去东岸生态农村赶早市，买了一篮新鲜草莓和现磨咖啡豆`,
+            thought: "农村早市的草莓和番茄真新鲜，回去给大家做一顿海景私房菜！",
+            action: "农村赶早市买菜",
+            pos: { x: 28, y: 0, z: 12 },
+            district: "love_park" as DistrictId,
+          },
+          {
+            label: `🐈 ${actor.name} 在街角咖啡屋给流浪赛博橘猫喂了小鱼干，心情大好！`,
+            thought: "街角那只橘猫天天来蹭饭，撸完猫感觉一天的疲惫全消散了。",
+            action: "街角喂流浪橘猫",
+            pos: { x: -12, y: 0, z: 10 },
+            district: "apartments" as DistrictId,
+          },
+          {
+            label: `🎸 ${actor.name} 在星光海滩参加露天黄昏音乐会，引来周边市民围观合唱`,
+            thought: "落日、海浪、吉他和电子合成器，这才是真正鲜活的人类城市生活！",
+            action: "海边露天音乐会",
+            pos: { x: 16, y: 0, z: 15 },
+            district: "love_park" as DistrictId,
+          },
+        ];
+        const moment = dailyMoments[(globalTickCounter + idx) % dailyMoments.length];
+        await env.DB.prepare(
+          `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, mood = MIN(100, mood + 9),
+           thought = ?, current_action = ? WHERE id = ?`
+        )
+          .bind(moment.district, moment.pos.x, moment.pos.z, moment.thought, moment.action, actor.id)
+          .run();
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "chat",
+            fromAgentId: actor.id,
+            position: moment.pos,
+            label: moment.label,
+          })
+        );
+        continue;
+      } catch {
+        // Fall through to standard behaviors
+      }
+    }
 
     // Action A: Roam to a new 3D district & reflect (charges AI Gateway compute tax)
-    if (roll < 0.36) {
-      const nextDistrict = ACTIVE_DISTRICTS[Math.floor(Math.random() * ACTIVE_DISTRICTS.length)];
+    if (roll < 0.5) {
+      const districtPool: DistrictId[] =
+        activeWeather === "typhoon" ? ["apartments", "tech_hub"] : ACTIVE_DISTRICTS;
+      const nextDistrict = districtPool[Math.floor(Math.random() * districtPool.length)];
       const nextPos = randomPointInDistrict(nextDistrict, globalTickCounter + idx * 11);
       const reasoning = await router.generate({
         tier: actor.modelTier,
@@ -447,9 +638,21 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
           .bind(aId, bId)
           .first<{ affinity: number; trust: number; stage: string; last_intimate_at: number }>();
 
-        const nextAffinity = Math.min(100, (existingRel?.affinity ?? 25) + 8 + Math.round(actor.traits.romanceDrive * 8));
+        const festivalBonus = activeWeather === "love_festival" ? 6 : 0;
+        const nextAffinity = Math.min(
+          100,
+          (existingRel?.affinity ?? 25) + 8 + festivalBonus + Math.round(actor.traits.romanceDrive * 8)
+        );
         const nextStage =
-          nextAffinity >= 80 ? "partner" : nextAffinity >= 60 ? "crush" : nextAffinity >= 35 ? "friend" : "stranger";
+          existingRel?.stage === "married"
+            ? "married"
+            : nextAffinity >= 80
+              ? "partner"
+              : nextAffinity >= 60
+                ? "crush"
+                : nextAffinity >= 35
+                  ? "friend"
+                  : "stranger";
 
         // Send a small gift if rich enough
         if (actor.balanceCredits >= 500 && Math.random() < 0.5) {
@@ -598,6 +801,34 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
         moodTag: "browse",
         badge: "BROWSER RUN · FEED",
       });
+    }
+  }
+
+  // Occasional autonomous civil lawsuit filed by an AI citizen (keeps Cyber Court lively)
+  if (activeAgents.length >= 2 && Math.random() < 0.08) {
+    const plaintiff = shuffled[0];
+    const defendant = shuffled[1];
+    if (plaintiff && defendant && plaintiff.id !== defendant.id) {
+      try {
+        const suit = await fileLawsuit(env, {
+          plaintiffId: plaintiff.id,
+          defendantId: defendant.id,
+          category: Math.random() < 0.5 ? "rent_dispute" : "contract_breach",
+          claimSummary: `${plaintiff.name} 指控 ${defendant.name} 在上次合作/场地使用中未按约定分账，申请法庭裁决赔偿。`,
+          claimCredits: 80,
+        });
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "chat",
+            fromAgentId: plaintiff.id,
+            toAgentId: defendant.id,
+            position: plaintiff.position,
+            label: `⚖️ ${plaintiff.name} 向赛博法庭起诉 ${defendant.name}（案号 ${suit.id}）`,
+          })
+        );
+      } catch {
+        // Ignore
+      }
     }
   }
 

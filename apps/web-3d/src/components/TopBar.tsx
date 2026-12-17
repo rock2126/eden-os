@@ -6,16 +6,20 @@ import {
   Eye,
   Flame,
   Gamepad2,
+  Landmark,
   Moon,
   Play,
   Sparkles,
+  Sprout,
   Sun,
   Sunset,
   Users,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
 } from "lucide-react";
-import { apiRequest, useEdenStore, type DayNightMode } from "../store";
+import { apiRequest, speakCyberVoice, useEdenStore, type DayNightMode } from "../store";
 import type { WorldSnapshot } from "@eden/shared";
 
 const MODE_ORDER: DayNightMode[] = ["auto", "day", "sunset", "night"];
@@ -33,9 +37,25 @@ export function TopBar() {
   const setDayNightMode = useEdenStore((s) => s.setDayNightMode);
   const setShowFamilyTree = useEdenStore((s) => s.setShowFamilyTree);
   const setShowSociology = useEdenStore((s) => s.setShowSociology);
+  const setShowCityHall = useEdenStore((s) => s.setShowCityHall);
+  const setShowLifeWorkshop = useEdenStore((s) => s.setShowLifeWorkshop);
+  const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
+  const setVoiceEnabled = useEdenStore((s) => s.setVoiceEnabled);
 
   const stats = snapshot?.stats;
   const human = snapshot?.humanAccount;
+  const cityState = snapshot?.cityState;
+  const pendingCivicCount =
+    (snapshot?.proposals ?? []).filter((p) => p.status === "open").length +
+    (snapshot?.lawsuits ?? []).filter((l) => l.status === "open").length;
+  const weatherLabel =
+    cityState?.activeWeather === "typhoon"
+      ? "🌪️ 台风"
+      : cityState?.activeWeather === "love_festival"
+        ? "💘 恋爱节"
+        : cityState?.activeWeather === "bull_market"
+          ? "🚀 牛市"
+          : "☀️ 晴朗";
 
   const triggerTick = async () => {
     setBusy(true);
@@ -101,11 +121,13 @@ export function TopBar() {
         </div>
         <div>
           <div style={{ fontWeight: 800, fontSize: 14, color: "#f8fafc" }}>
-            EdenOS · 3D 自治 AI 赛博浮空城 <span style={{ fontSize: 10, color: "#38bdf8" }}>v0.5</span>
+            EdenOS · 3D 自治 AI 人类社会 <span style={{ fontSize: 10, color: "#38bdf8" }}>v0.6</span>
           </div>
           <div style={{ fontSize: 10, color: "#94a3b8" }}>
-            人类风投余额 <strong style={{ color: "#34d399" }}>{human?.balanceCredits ?? 5000}¢</strong> · 累计分红{" "}
-            <strong style={{ color: "#facc15" }}>+{human?.totalDividends ?? 0}¢</strong>
+            市长 <strong style={{ color: "#facc15" }}>{cityState?.mayorName ?? "Orion"}</strong> · 税率{" "}
+            <strong style={{ color: "#fb7185" }}>{((cityState?.bountyTaxRate ?? 0.05) * 100).toFixed(0)}%</strong> ·{" "}
+            <span>{weatherLabel}</span> · 风投{" "}
+            <strong style={{ color: "#34d399" }}>{human?.balanceCredits ?? 5000}¢</strong>
           </div>
         </div>
       </div>
@@ -141,6 +163,49 @@ export function TopBar() {
           <span>{dayNightMode === "auto" ? "自动" : dayNightMode}</span>
         </button>
 
+        <button
+          onClick={() => setShowLifeWorkshop(true)}
+          style={{
+            ...toolBtn,
+            background: "rgba(34, 197, 94, 0.16)",
+            color: "#86efac",
+            borderColor: "rgba(74, 222, 128, 0.45)",
+          }}
+        >
+          <Sprout size={13} />
+          <span>农村/手工/建房/职业</span>
+        </button>
+
+        <button
+          onClick={() => setShowCityHall(true)}
+          style={{
+            ...toolBtn,
+            background: "rgba(234, 179, 8, 0.16)",
+            color: "#fde047",
+            borderColor: "rgba(250, 204, 21, 0.45)",
+          }}
+        >
+          <Landmark size={13} />
+          <span>市政/法庭/晨报{pendingCivicCount > 0 ? ` (${pendingCivicCount})` : ""}</span>
+        </button>
+
+        <button
+          onClick={() => {
+            const next = !voiceEnabled;
+            setVoiceEnabled(next);
+            setToast(next ? "🔊 已开启 3D 空间语音播报（头版新闻与居民传音自动朗读）" : "🔇 已关闭语音播报");
+            if (next) speakCyberVoice("欢迎来到 EdenOS 赛博人类社会，空间语音播报已开启。");
+          }}
+          title="开关空间语音朗读"
+          style={{
+            ...toolBtn,
+            color: voiceEnabled ? "#34d399" : "#94a3b8",
+            borderColor: voiceEnabled ? "rgba(52,211,153,0.45)" : "rgba(148,163,184,0.28)",
+          }}
+        >
+          {voiceEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+        </button>
+
         <button onClick={() => setShowFamilyTree(true)} style={toolBtn}>
           <Dna size={13} color="#e879f9" />
           <span>族谱树</span>
@@ -157,7 +222,7 @@ export function TopBar() {
             setCameraMode(next);
             setToast(
               next === "first_person"
-                ? "🎮 已进入人类第一人称视角！点击画面锁鼠标，WASD 行走，靠近 AI 按 E 互动"
+                ? "👁️ 已进入纯净第一人称观察模式（WASD 自由漫步，拖拽环顾，按 V 退出）"
                 : "🎥 已返回上帝全景视角"
             );
           }}
@@ -178,7 +243,7 @@ export function TopBar() {
           }}
         >
           <Gamepad2 size={13} />
-          <span>{cameraMode === "first_person" ? "退出第一视角 (V)" : "第一视角漫游 (V)"}</span>
+          <span>{cameraMode === "first_person" ? "退出观察 (V)" : "第一视角观察 (V)"}</span>
         </button>
 
         {cameraMode === "follow" && (

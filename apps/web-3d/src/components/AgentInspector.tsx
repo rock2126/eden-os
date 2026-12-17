@@ -4,16 +4,26 @@ import {
   Briefcase,
   Coins,
   Dna,
+  Gavel,
   GitCommitHorizontal,
   Globe,
   Heart,
+  HeartCrack,
   Send,
+  Sparkles,
   Trash2,
   TrendingUp,
   Zap,
 } from "lucide-react";
-import { WORLD_DISTRICTS, type ExecutionMode, type MemoryItem, type SoulCommitEntry, type WorldSnapshot } from "@eden/shared";
-import { apiRequest, useEdenStore } from "../store";
+import {
+  PROFESSION_META,
+  WORLD_DISTRICTS,
+  type ExecutionMode,
+  type MemoryItem,
+  type SoulCommitEntry,
+  type WorldSnapshot,
+} from "@eden/shared";
+import { apiRequest, speakCyberVoice, useEdenStore } from "../store";
 
 export function AgentInspector() {
   const snapshot = useEdenStore((s) => s.snapshot);
@@ -29,6 +39,8 @@ export function AgentInspector() {
   const soulMarkdown = useEdenStore((s) => s.soulMarkdown);
   const soulCommits = useEdenStore((s) => s.soulCommits);
   const setSoulData = useEdenStore((s) => s.setSoulData);
+  const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
+  const setShowCityHall = useEdenStore((s) => s.setShowCityHall);
 
   const [whisperText, setWhisperText] = useState("");
   const [bountyTitle, setBountyTitle] = useState("分析 Cloudflare AI 生态并输出可视化报告");
@@ -146,6 +158,7 @@ export function AgentInspector() {
       setWhisperText("");
       await refreshAll();
       setToast(`💬 ${agent.name} (${res.modelUsed}): ${res.reply}`);
+      if (voiceEnabled) speakCyberVoice(`${agent.name}说：${res.reply}`, 1.08);
     } catch (e) {
       setToast(`传音失败: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -212,6 +225,74 @@ export function AgentInspector() {
     }
   };
 
+  const handleMarriage = async (action: "marry" | "divorce") => {
+    if (!partnerId) return;
+    setBusy(true);
+    try {
+      const res = await apiRequest<{ couple: [string, string]; alimonyCredits?: number }>("/api/actions/marriage", {
+        method: "POST",
+        body: JSON.stringify({ agentAId: agent.id, agentBId: partnerId, action }),
+      });
+      await refreshAll();
+      const msg =
+        action === "marry"
+          ? `💍 全城喜讯！${res.couple[0]} 与 ${res.couple[1]} 正式登记结婚！`
+          : `💔 ${res.couple[0]} 与 ${res.couple[1]} 和平离婚${res.alimonyCredits ? `（财产分割 ${res.alimonyCredits}¢）` : ""}`;
+      setToast(msg);
+      if (voiceEnabled) speakCyberVoice(msg);
+    } catch (e) {
+      setToast(`婚姻登记失败: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTherapy = async () => {
+    setBusy(true);
+    try {
+      const res = await apiRequest<{ therapistName: string; advice: string; feeCredits: number }>("/api/actions/therapy", {
+        method: "POST",
+        body: JSON.stringify({ patientAgentId: agent.id }),
+      });
+      await refreshAll();
+      setToast(`🧘 疗愈师 ${res.therapistName} (-${res.feeCredits}¢)：${res.advice}`);
+      if (voiceEnabled) speakCyberVoice(`心理疗愈师${res.therapistName}安慰道：${res.advice}`, 0.96);
+    } catch (e) {
+      setToast(`心理疗愈失败: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleQuickSue = async () => {
+    if (!partnerId) return;
+    setBusy(true);
+    try {
+      await apiRequest("/api/court/lawsuits", {
+        method: "POST",
+        body: JSON.stringify({
+          plaintiffId: agent.id,
+          defendantId: partnerId,
+          category: "contract_breach",
+          claimSummary: `${agent.name} 指控对方存在合作违约或情感纠纷，向赛博最高法院索赔 100 算力币。`,
+          claimCredits: 100,
+        }),
+      });
+      await refreshAll();
+      setShowCityHall(true);
+      setToast(`⚖️ ${agent.name} 已正式提起民事诉讼，请在赛博法庭开庭宣判！`);
+    } catch (e) {
+      setToast(`起诉失败: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pairKey = partnerId ? [agent.id, partnerId].sort() : null;
+  const currentRel = pairKey
+    ? (snapshot?.relationships ?? []).find((r) => r.agentAId === pairKey[0] && r.agentBId === pairKey[1])
+    : null;
+
   const handleForgetMemory = async (memId: string) => {
     try {
       await apiRequest(`/api/agents/${agent.id}/memories/${memId}`, { method: "DELETE" });
@@ -228,6 +309,8 @@ export function AgentInspector() {
       : agent.modelTier === "standard"
         ? "⚡ Standard 脑"
         : "🔋 Workers AI 省电脑";
+  const agentCareer = snapshot?.careers?.find((c) => c.agentId === agent.id);
+  const careerMeta = agentCareer ? PROFESSION_META[agentCareer.profession] : PROFESSION_META.engineer;
 
   return (
     <aside
@@ -270,7 +353,10 @@ export function AgentInspector() {
               <span style={{ fontSize: 11, color: "#e879f9", fontWeight: 700 }}>Gen-{agent.generation}</span>
             </div>
             <div style={{ fontSize: 11, color: "#94a3b8" }}>
-              {agent.traits.archetype} · {WORLD_DISTRICTS[agent.districtId].zhName}
+              <span style={{ color: careerMeta.color, fontWeight: 700 }}>
+                {careerMeta.emoji} {careerMeta.zhName} Lv.{agentCareer?.level ?? 1}
+              </span>{" "}
+              · {WORLD_DISTRICTS[agent.districtId].zhName}
             </div>
           </div>
         </div>
@@ -345,6 +431,20 @@ export function AgentInspector() {
             style={btnStyle("rgba(52, 211, 153, 0.16)", "#6ee7b7", "rgba(52, 211, 153, 0.38)")}
           >
             <TrendingUp size={13} /> 天使投资 400¢
+          </button>
+          <button
+            disabled={busy}
+            onClick={handleTherapy}
+            style={btnStyle("rgba(167, 139, 250, 0.16)", "#ddd6fe", "rgba(167, 139, 250, 0.4)")}
+          >
+            <Sparkles size={13} /> 心理疗愈 (-35¢)
+          </button>
+          <button
+            disabled={busy || !partnerId}
+            onClick={handleQuickSue}
+            style={btnStyle("rgba(251, 113, 133, 0.16)", "#fda4af", "rgba(251, 113, 133, 0.4)")}
+          >
+            <Gavel size={13} /> 起诉选中对象
           </button>
         </div>
       )}
@@ -442,8 +542,21 @@ export function AgentInspector() {
             gap: 7,
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "#f472b6" }}>
-            <Heart size={13} /> 亲密关系 & 数字繁衍 (BreedingWorkflow)
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, color: "#f472b6" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Heart size={13} /> 婚恋、离婚与数字繁衍
+            </span>
+            {currentRel && (
+              <span style={{ fontSize: 10, color: "#fde047" }}>
+                {currentRel.stage === "married"
+                  ? "💍 已婚"
+                  : currentRel.stage === "partner"
+                    ? "💕 伴侣"
+                    : currentRel.stage === "ex"
+                      ? "💔 前任"
+                      : `好感 ${Math.round(currentRel.affinity)}`}
+              </span>
+            )}
           </div>
           <div style={{ display: "flex", gap: 6 }}>
             <select
@@ -475,8 +588,24 @@ export function AgentInspector() {
               <Dna size={13} /> 融合孵化
             </button>
           </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+            <button
+              disabled={busy}
+              onClick={() => handleMarriage("marry")}
+              style={btnStyle("rgba(236, 72, 153, 0.22)", "#fbcfe8", "rgba(244, 114, 182, 0.45)")}
+            >
+              💍 登记结婚
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => handleMarriage("divorce")}
+              style={btnStyle("rgba(148, 163, 184, 0.16)", "#cbd5e1", "rgba(148, 163, 184, 0.35)")}
+            >
+              <HeartCrack size={13} /> 和平离婚分割
+            </button>
+          </div>
           <div style={{ fontSize: 10, color: "#f9a8d4" }}>
-            父母各出 150¢ 生育基金，重组 Prompt 基因并 Fork Artifacts 灵魂仓库诞生新 3D 居民。
+            父母各出 150¢ + 市政生育补贴孵化新生命；离婚按 15% 财富差额自动执行赡养费分割。
           </div>
         </div>
       )}

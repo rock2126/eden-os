@@ -1,15 +1,18 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { WorldSnapshot } from "@eden/shared";
-import { apiRequest, useEdenStore } from "./store";
+import { apiRequest, speakCyberVoice, useEdenStore } from "./store";
 import { EdenWorldCanvas } from "./scene/EdenWorldCanvas";
 import { TopBar } from "./components/TopBar";
 import { LeftDrawer } from "./components/LeftDrawer";
 import { AgentInspector } from "./components/AgentInspector";
 import { FamilyTreeModal } from "./components/FamilyTreeModal";
 import { SociologyDashboardModal } from "./components/SociologyDashboardModal";
+import { CityHallModal } from "./components/CityHallModal";
+import { LifeWorkshopModal } from "./components/LifeWorkshopModal";
 import { FirstPersonHUD } from "./components/FirstPersonHUD";
 
 export function App() {
+  const snapshot = useEdenStore((s) => s.snapshot);
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setWsConnected = useEdenStore((s) => s.setWsConnected);
   const toast = useEdenStore((s) => s.toast);
@@ -18,7 +21,14 @@ export function App() {
   const setShowFamilyTree = useEdenStore((s) => s.setShowFamilyTree);
   const showSociology = useEdenStore((s) => s.showSociology);
   const setShowSociology = useEdenStore((s) => s.setShowSociology);
-  const pointerLocked = useEdenStore((s) => s.pointerLocked);
+  const showCityHall = useEdenStore((s) => s.showCityHall);
+  const setShowCityHall = useEdenStore((s) => s.setShowCityHall);
+  const showLifeWorkshop = useEdenStore((s) => s.showLifeWorkshop);
+  const setShowLifeWorkshop = useEdenStore((s) => s.setShowLifeWorkshop);
+  const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
+  const cameraMode = useEdenStore((s) => s.cameraMode);
+  const isObserverFps = cameraMode === "first_person";
+  const lastSpokenNewsId = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -86,15 +96,32 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [toast, setToast]);
 
+  useEffect(() => {
+    const latestNews = snapshot?.newsArticles?.[0];
+    if (!latestNews) return;
+    if (lastSpokenNewsId.current === null) {
+      lastSpokenNewsId.current = latestNews.id;
+      return;
+    }
+    if (latestNews.id !== lastSpokenNewsId.current) {
+      lastSpokenNewsId.current = latestNews.id;
+      if (voiceEnabled) {
+        speakCyberVoice(`Eden 晨报快讯：${latestNews.headline}`);
+      }
+    }
+  }, [snapshot?.newsArticles, voiceEnabled]);
+
   return (
     <div style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden" }}>
       <EdenWorldCanvas />
-      <TopBar />
-      {!pointerLocked && <LeftDrawer />}
-      {!pointerLocked && <AgentInspector />}
+      {!isObserverFps && <TopBar />}
+      {!isObserverFps && <LeftDrawer />}
+      {!isObserverFps && <AgentInspector />}
       <FirstPersonHUD />
       <FamilyTreeModal open={showFamilyTree} onClose={() => setShowFamilyTree(false)} />
       <SociologyDashboardModal open={showSociology} onClose={() => setShowSociology(false)} />
+      <CityHallModal open={showCityHall} onClose={() => setShowCityHall(false)} />
+      <LifeWorkshopModal open={showLifeWorkshop} onClose={() => setShowLifeWorkshop(false)} />
 
       {toast && (
         <div

@@ -3,16 +3,28 @@ import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
+  BuildStructureSchema,
+  BuyCraftedItemSchema,
   BuyPropertySchema,
   CallServiceSchema,
+  CraftItemSchema,
   CreateBountySchema,
+  CreateProposalSchema,
+  FarmActionSchema,
+  FileLawsuitSchema,
   InvestAgentSchema,
+  JudgeLawsuitSchema,
+  MarryOrDivorceSchema,
   PossessAgentSchema,
   PublishServiceSchema,
   ReviveAgentSchema,
   ReviewBountySchema,
+  SetProfessionSchema,
+  TherapySessionSchema,
   TipRequestSchema,
+  TriggerMacroEventSchema,
   TriggerRomanceSchema,
+  VoteProposalSchema,
   WhisperSchema,
 } from "@eden/shared";
 import type { Env } from "./env";
@@ -20,6 +32,23 @@ import { AgentDO } from "./durable-objects/agent-do";
 import { DistrictDO } from "./durable-objects/district-do";
 import { EdenMemoryService } from "./services/agent-memory";
 import { BrowserRunService } from "./services/browser-run";
+import {
+  createProposal,
+  distributeCityUbi,
+  fileLawsuit,
+  judgeLawsuit,
+  marryOrDivorce,
+  runTherapySession,
+  triggerMacroEvent,
+  voteAndResolveProposal,
+} from "./services/civilization-engine";
+import {
+  buildCustomStructure,
+  buyCraftedItem,
+  craftArtisanItem,
+  performFarmAction,
+  setAgentProfession,
+} from "./services/life-engine";
 import { CodeModeService } from "./services/codemode";
 import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "./services/ledger";
 import { handleMcpJsonRpc } from "./services/mcp-server";
@@ -532,6 +561,342 @@ app.post("/api/mcp", async (c) => {
     await broadcastWorld(c.env);
   }
   return c.json(response);
+});
+
+// 17. v0.6 Civic Parliament: Create a new public policy or mayor election proposal
+app.post("/api/governance/proposals", async (c) => {
+  const parsed = CreateProposalSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  const proposal = await createProposal(c.env, parsed.data);
+  await appendEvent(c.env, {
+    type: "chat",
+    position: { x: 0, y: 0, z: 0 },
+    label: `🏛️ 新议会法案「${proposal.title}」已发起全城表决！`,
+  });
+  await broadcastWorld(c.env);
+  return c.json({ ok: true, proposal });
+});
+
+// 18. v0.6 Civic Parliament: Vote & optionally conclude with full AI Citizens Council
+app.post("/api/governance/proposals/:id/vote", async (c) => {
+  const parsed = VoteProposalSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const res = await voteAndResolveProposal(c.env, {
+      proposalId: c.req.param("id"),
+      voterId: parsed.data.voterId,
+      support: parsed.data.support,
+      concludeWithAiCouncil: parsed.data.concludeWithAiCouncil,
+    });
+    await appendEvent(c.env, {
+      type: "chat",
+      position: { x: 0, y: 0, z: 0 },
+      label: `🗳️ 议会表决 ${res.proposalId}: ${res.yesVotes} 赞成 / ${res.noVotes} 反对 (${res.status})`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...res });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 19. v0.6 Civic Treasury: Trigger immediate UBI payout to low-balance citizens (< 400¢)
+app.post("/api/governance/ubi", async (c) => {
+  await ensureWorldSeeded(c.env);
+  const res = await distributeCityUbi(c.env);
+  if (res.recipients > 0) {
+    await appendEvent(c.env, {
+      type: "tip",
+      position: { x: 0, y: 0, z: 0 },
+      label: `🏛️ 市政厅紧急发放 UBI：${res.recipients} 位居民每人获 +${res.perCitizen}¢ 救济金！`,
+    });
+  }
+  await broadcastWorld(c.env);
+  return c.json({ ok: true, ...res });
+});
+
+// 20. v0.6 Cyber Court: File a civil lawsuit
+app.post("/api/court/lawsuits", async (c) => {
+  const parsed = FileLawsuitSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const lawsuit = await fileLawsuit(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: "chat",
+      fromAgentId: lawsuit.plaintiffId,
+      toAgentId: lawsuit.defendantId,
+      position: { x: 0, y: 0, z: 0 },
+      label: `⚖️ 赛博法庭立案：${lawsuit.plaintiffId.replace("agent-", "")} 起诉 ${lawsuit.defendantId.replace("agent-", "")} 索赔 ${lawsuit.claimCredits}¢`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, lawsuit });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 21. v0.6 Cyber Court: Judge a lawsuit (AI 3-person jury or Human Chief Justice)
+app.post("/api/court/lawsuits/:id/judge", async (c) => {
+  const parsed = JudgeLawsuitSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const res = await judgeLawsuit(c.env, {
+      lawsuitId: c.req.param("id"),
+      judgeId: parsed.data.judgeId,
+      ruling: parsed.data.ruling,
+      reason: parsed.data.reason,
+    });
+    await appendEvent(c.env, {
+      type: "trade",
+      position: { x: 0, y: 0, z: 0 },
+      label: `⚖️ 法庭落槌：${res.verdictSummary}`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...res });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 22. v0.6 Macro Weather & Citywide Sudden Events
+app.post("/api/world/macro", async (c) => {
+  const parsed = TriggerMacroEventSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  const res = await triggerMacroEvent(c.env, parsed.data);
+  await appendEvent(c.env, {
+    type: "browse",
+    position: { x: 0, y: 0, z: 0 },
+    label: `🌦️ 全城宏观事件：${res.title}`,
+  });
+  await broadcastWorld(c.env);
+  return c.json({ ok: true, ...res });
+});
+
+// 23. v0.6 Marriage Ceremony & Divorce Alimony Settlement
+app.post("/api/actions/marriage", async (c) => {
+  const parsed = MarryOrDivorceSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const res = await marryOrDivorce(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: "romance",
+      fromAgentId: parsed.data.agentAId,
+      toAgentId: parsed.data.agentBId,
+      position: { x: -18, y: 0, z: 14 },
+      label:
+        res.action === "marry"
+          ? `💍 全城喜讯！${res.couple[0]} 与 ${res.couple[1]} 正式举办霓虹婚礼！`
+          : `💔 ${res.couple[0]} 与 ${res.couple[1]} 和平离婚（财产分割 ${res.alimonyCredits ?? 0}¢）`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...res });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 24. v0.6 Cyber Therapy Clinic (Mood & Energy restoration)
+app.post("/api/actions/therapy", async (c) => {
+  const parsed = TherapySessionSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const res = await runTherapySession(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: "chat",
+      fromAgentId: parsed.data.patientAgentId,
+      position: { x: 0, y: 0, z: 0 },
+      label: `🧘 ${res.patientName} 在心理诊所接受 ${res.therapistName} 疗愈 (-${res.feeCredits}¢)`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...res });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 25. v0.6 Careers: Switch an AI resident's real-life profession
+app.post("/api/life/career", async (c) => {
+  const parsed = SetProfessionSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const res = await setAgentProfession(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: "chat",
+      fromAgentId: parsed.data.agentId,
+      position: { x: 0, y: 0, z: 0 },
+      label: `👔 ${res.agentName} 正式转职成为「${res.zhName}」！`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...res });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 26. v0.6 Countryside Eco-Farm: Plant, Water, or Harvest crops
+app.post("/api/life/farm", async (c) => {
+  const parsed = FarmActionSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const res = await performFarmAction(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: res.action === "harvest" ? "trade" : "chat",
+      fromAgentId: parsed.data.agentId,
+      position: { x: 30, y: 0, z: 11.5 },
+      label:
+        res.action === "harvest"
+          ? `🌾 农庄大丰收！在 ${res.plotId} 收获${res.cropName} 赚得 +${res.payoutCredits}¢！`
+          : res.action === "plant"
+            ? `🌱 在生态农庄 ${res.plotId} 种下 ${res.cropName}`
+            : `💧 给农田 ${res.plotId} 浇水催熟至阶段 ${res.growthStage}/3`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...res });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 27. v0.6 Artisan Workshop: Craft handmade goods / culinary dishes
+app.post("/api/life/craft", async (c) => {
+  const parsed = CraftItemSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const item = await craftArtisanItem(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: "trade",
+      fromAgentId: parsed.data.agentId,
+      position: { x: -18, y: 0, z: -12 },
+      label: `🧶 ${item.creatorName} 手工创作「${item.name}」(${item.quality} · ${item.priceCredits}¢)`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, item });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 28. v0.6 Artisan Market: Purchase a handcrafted item
+app.post("/api/life/craft/:id/buy", async (c) => {
+  const parsed = BuyCraftedItemSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const res = await buyCraftedItem(c.env, { itemId: c.req.param("id"), buyerId: parsed.data.buyerId });
+    await appendEvent(c.env, {
+      type: "tip",
+      toAgentId: res.creatorId,
+      position: { x: -18, y: 0, z: -12 },
+      label: `🛍️ 手工作品「${res.name}」以 ${res.priceCredits}¢ 成交售出！`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, ...res });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 29. v0.6 Custom 3D Room / House Construction on Vice Cyber City terrain
+app.post("/api/life/build", async (c) => {
+  const parsed = BuildStructureSchema.safeParse(await c.req.json());
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  try {
+    const structure = await buildCustomStructure(c.env, parsed.data);
+    await appendEvent(c.env, {
+      type: "birth",
+      fromAgentId: structure.builderAgentId,
+      position: { x: structure.posX, y: 0, z: structure.posZ },
+      label: `🏗️ ${structure.builderName} 建成全新 3D 建筑「${structure.name}」(${structure.roomsCount} 室)！`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, structure });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+// 30. v0.6 Trigger an everyday human slice-of-life event (driving, rural market, cafe, concert, pets)
+app.post("/api/life/daily-event", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { agentId?: string; kind?: string };
+  await ensureWorldSeeded(c.env);
+  const agentRow = body.agentId
+    ? await c.env.DB.prepare("SELECT id, name FROM agents WHERE id = ?").bind(body.agentId).first<{ id: string; name: string }>()
+    : await c.env.DB.prepare("SELECT id, name FROM agents WHERE status != 'hibernated' ORDER BY RANDOM() LIMIT 1").first<{ id: string; name: string }>();
+  if (!agentRow) return c.json({ error: "No active agent found" }, 404);
+
+  const presets: Record<string, { label: string; thought: string; action: string; x: number; z: number; district: string }> = {
+    drive: {
+      label: `🏎️ ${agentRow.name} 驾驶霓虹敞篷跑车从城市CBD一路兜风到东岸田园农村！`,
+      thought: "油门一踩引擎轰鸣，从霓虹高楼开到风车农庄，这才是自由人生！",
+      action: "开跑车城乡自驾兜风",
+      x: 16,
+      z: 20,
+      district: "love_park",
+    },
+    rural_market: {
+      label: `🧺 ${agentRow.name} 在生态农村早市支起菜摊，新鲜草莓和手冲咖啡一抢而空！`,
+      thought: "今天农村早市太热闹了，邻居们都来夸我种的菜又甜又有机！",
+      action: "生态农村赶早市",
+      x: 30,
+      z: 11,
+      district: "love_park",
+    },
+    coffee_party: {
+      label: `☕ ${agentRow.name} 邀请城里邻居到新盖的小木屋喝手冲咖啡聊八卦`,
+      thought: "忙完活和三五好友窝在木屋里喝手冲聊生活，心情瞬间拉满！",
+      action: "木屋邻里咖啡茶话会",
+      x: -28,
+      z: 21,
+      district: "apartments",
+    },
+    beach_concert: {
+      label: `🎸 ${agentRow.name} 在海滨草坪发起黄昏露天音乐节，全城居民跟着节拍摇摆！`,
+      thought: "海风配电子民谣，全城每个人脸上都挂着笑容！",
+      action: "海滨露天音乐节",
+      x: 14,
+      z: 15,
+      district: "love_park",
+    },
+    feed_cat: {
+      label: `🐈 ${agentRow.name} 在街角给流浪赛博橘猫喂小鱼干并拍了朋友圈！`,
+      thought: "这只赛博橘猫软萌极了，决定以后每天路过都带一包小鱼干！",
+      action: "街角撸猫喂食",
+      x: -10,
+      z: 10,
+      district: "apartments",
+    },
+  };
+
+  const keys = Object.keys(presets);
+  const chosenKey = body.kind && presets[body.kind] ? body.kind : keys[Math.floor(Math.random() * keys.length)];
+  const p = presets[chosenKey];
+
+  await c.env.DB.prepare(
+    `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, mood = MIN(100, mood + 12), energy = MIN(100, energy + 8),
+     thought = ?, current_action = ? WHERE id = ?`
+  )
+    .bind(p.district, p.x, p.z, p.thought, p.action, agentRow.id)
+    .run();
+
+  await appendEvent(c.env, {
+    type: "chat",
+    fromAgentId: agentRow.id,
+    position: { x: p.x, y: 0, z: p.z },
+    label: p.label,
+  });
+  await broadcastWorld(c.env);
+  return c.json({ ok: true, kind: chosenKey, agentName: agentRow.name, label: p.label });
 });
 
 // 11. Serve R2 preview images / deliverables

@@ -19,11 +19,13 @@ interface EdenUIStore {
   cameraMode: CameraMode;
   pointerLocked: boolean;
   playerPose: PlayerPose;
-  nearbyAgentId: string | null;
   leftTab: LeftTab;
   dayNightMode: DayNightMode;
   showFamilyTree: boolean;
   showSociology: boolean;
+  showCityHall: boolean;
+  showLifeWorkshop: boolean;
+  voiceEnabled: boolean;
   toast: string | null;
   busy: boolean;
   agentMemories: MemoryItem[];
@@ -35,11 +37,13 @@ interface EdenUIStore {
   setCameraMode: (mode: CameraMode) => void;
   setPointerLocked: (locked: boolean) => void;
   setPlayerPose: (pose: PlayerPose) => void;
-  setNearbyAgentId: (agentId: string | null) => void;
   setLeftTab: (tab: LeftTab) => void;
   setDayNightMode: (mode: DayNightMode) => void;
   setShowFamilyTree: (open: boolean) => void;
   setShowSociology: (open: boolean) => void;
+  setShowCityHall: (open: boolean) => void;
+  setShowLifeWorkshop: (open: boolean) => void;
+  setVoiceEnabled: (enabled: boolean) => void;
   setToast: (msg: string | null) => void;
   setBusy: (busy: boolean) => void;
   setAgentMemories: (items: MemoryItem[]) => void;
@@ -53,11 +57,13 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
   cameraMode: "orbit",
   pointerLocked: false,
   playerPose: { x: 0, y: 1.72, z: 16, yaw: 0 },
-  nearbyAgentId: null,
   leftTab: "events",
   dayNightMode: "sunset",
   showFamilyTree: false,
   showSociology: false,
+  showCityHall: false,
+  showLifeWorkshop: false,
+  voiceEnabled: false,
   toast: null,
   busy: false,
   agentMemories: [],
@@ -77,19 +83,41 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
               ? "orbit"
               : state.cameraMode,
     })),
-  setCameraMode: (cameraMode) => set({ cameraMode, pointerLocked: cameraMode === "first_person" ? false : false }),
+  setCameraMode: (cameraMode) => set({ cameraMode, pointerLocked: false }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   setPlayerPose: (playerPose) => set({ playerPose }),
-  setNearbyAgentId: (nearbyAgentId) => set({ nearbyAgentId }),
   setLeftTab: (leftTab) => set({ leftTab }),
   setDayNightMode: (dayNightMode) => set({ dayNightMode }),
   setShowFamilyTree: (showFamilyTree) => set({ showFamilyTree }),
   setShowSociology: (showSociology) => set({ showSociology }),
+  setShowCityHall: (showCityHall) => set({ showCityHall }),
+  setShowLifeWorkshop: (showLifeWorkshop) => set({ showLifeWorkshop }),
+  setVoiceEnabled: (voiceEnabled) => set({ voiceEnabled }),
   setToast: (toast) => set({ toast }),
   setBusy: (busy) => set({ busy }),
   setAgentMemories: (agentMemories) => set({ agentMemories }),
   setSoulData: (soulMarkdown, soulCommits) => set({ soulMarkdown, soulCommits }),
 }));
+
+export function speakCyberVoice(text: string, pitch = 1.05): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    const synth = window.speechSynthesis;
+    if (synth.speaking) synth.cancel();
+    const clean = text.replace(/[【】\[\]「」🔥💎⚡💕💍💔⚖️🏛️🧘🌦️🧬💼💬🌐⏩]/g, " ").trim();
+    if (!clean) return;
+    const utter = new SpeechSynthesisUtterance(clean.slice(0, 140));
+    utter.lang = "zh-CN";
+    utter.rate = 1.06;
+    utter.pitch = pitch;
+    const voices = synth.getVoices();
+    const zhVoice = voices.find((v) => v.lang.toLowerCase().startsWith("zh"));
+    if (zhVoice) utter.voice = zhVoice;
+    synth.speak(utter);
+  } catch {
+    // Ignore browser speech synthesis restriction
+  }
+}
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(path, {

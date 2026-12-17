@@ -8,6 +8,8 @@ import { ViceCityWorld } from "./ViceCityWorld";
 import { TrafficSystem } from "./TrafficSystem";
 import { AgentAvatar } from "./AgentAvatar";
 import { ParticleEffects } from "./ParticleEffects";
+import { WeatherEffects } from "./WeatherEffects";
+import { EcoFarmAndBuilds3D } from "./EcoFarmAndBuilds3D";
 import { FirstPersonController } from "./FirstPersonController";
 
 function OrbitAndFollowController() {
@@ -150,11 +152,18 @@ export function EdenWorldCanvas() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const agents = snapshot?.agents ?? [];
   const worldHour = snapshot?.stats.worldTimeHour ?? 18;
+  const activeWeather = snapshot?.cityState?.activeWeather ?? "clear";
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const selectAgent = useEdenStore((s) => s.selectAgent);
 
-  const atmo = getAtmosphere(dayNightMode, worldHour);
+  const baseAtmo = getAtmosphere(dayNightMode, worldHour);
+  const atmo =
+    activeWeather === "typhoon"
+      ? { ...baseAtmo, bg: "#0c192c", fog: "#1e293b", sunIntensity: 0.45, ambient: 0.42 }
+      : activeWeather === "love_festival"
+        ? { ...baseAtmo, fog: "#5b1a54", bloomIntensity: Math.max(baseAtmo.bloomIntensity, 0.85) }
+        : baseAtmo;
 
   return (
     <Canvas
@@ -210,9 +219,11 @@ export function EdenWorldCanvas() {
       <pointLight position={[18, 10, -12]} intensity={1.8} distance={40} color="#22d3ee" />
 
       <ViceCityWorld />
+      <EcoFarmAndBuilds3D />
       <TrafficSystem />
       <EventBeams />
       <ParticleEffects />
+      <WeatherEffects />
 
       {agents.map((agent) => (
         <AgentAvatar

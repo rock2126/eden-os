@@ -127,10 +127,23 @@ export async function settleBountyReview(
 
   if (params.decision === "approve") {
     if (!assignedAgentId) throw new Error("Bounty has no assigned agent");
+    let taxRate = 0.05;
+    try {
+      const cityRow = await env.DB.prepare("SELECT bounty_tax_rate FROM city_state WHERE id = 1").first<{
+        bounty_tax_rate: number;
+      }>();
+      if (cityRow?.bounty_tax_rate != null) {
+        taxRate = Number(cityRow.bounty_tax_rate);
+      }
+    } catch {
+      // Fallback to 5% if city_state is not migrated yet
+    }
+
     const payout = await ledger.payoutBounty({
       bountyId: params.bountyId,
       agentId: assignedAgentId,
       totalReward: reward,
+      taxRate,
     });
 
     const agent = await env.DB.prepare("SELECT name, pos_x, pos_z FROM agents WHERE id = ?")

@@ -23,6 +23,9 @@ const TRAFFIC_CARS: CarSpec[] = [
   { id: "c6", color: "#ef4444", underglow: "#fb7185", axis: "x", laneCoord: -21.5, dir: -1, speed: 9.2, startOffset: 18, span: 78 },
   { id: "c7", color: "#38bdf8", underglow: "#38bdf8", axis: "z", laneCoord: -1.8, dir: 1, speed: 10.0, startOffset: -24, span: 68 },
   { id: "c8", color: "#facc15", underglow: "#fde047", axis: "z", laneCoord: 1.8, dir: -1, speed: 11.5, startOffset: 20, span: 68 },
+  // Countryside <-> City Commuter Vehicles (connecting Downtown CBD and East Eco-Village)
+  { id: "c9", color: "#22c55e", underglow: "#4ade80", axis: "z", laneCoord: 21.2, dir: 1, speed: 8.2, startOffset: -18, span: 62 },
+  { id: "c10", color: "#fb923c", underglow: "#fdba74", axis: "z", laneCoord: 22.8, dir: -1, speed: 7.6, startOffset: 16, span: 62 },
 ];
 
 function CyberSportsCar({ car }: { car: CarSpec }) {

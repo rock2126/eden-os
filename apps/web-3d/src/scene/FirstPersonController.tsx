@@ -4,30 +4,23 @@ import * as THREE from "three";
 import { useEdenStore } from "../store";
 
 const EYE_HEIGHT = 1.72;
-const WALK_SPEED = 6.5;
-const SPRINT_SPEED = 12.0;
-const JUMP_VELOCITY = 6.4;
-const GRAVITY = 17.5;
+const WALK_SPEED = 7.2;
+const SPRINT_SPEED = 13.5;
 
 /**
- * GTA-style Human First-Person Controller:
- * - WASD / Arrows to walk, Shift to sprint, Space to jump, subtle head-bob
- * - PointerLock mouse look on canvas click + right-click drag fallback when unlocked
- * - Proximity detector highlights nearest AI citizen (< 5m); press E to interact immediately
+ * Pure Immersive Human First-Person Observer Mode:
+ * - Zero interaction clutter — walk freely across City & Countryside as a quiet spectator
+ * - WASD / Arrows to stroll, Shift to move faster, mouse drag (or dblclick pointer lock) to look around
+ * - Press V anytime to exit back to the management overview
  */
 export function FirstPersonController() {
   const { camera, gl } = useThree();
   const cameraMode = useEdenStore((s) => s.cameraMode);
-  const snapshot = useEdenStore((s) => s.snapshot);
   const setPointerLocked = useEdenStore((s) => s.setPointerLocked);
   const setPlayerPose = useEdenStore((s) => s.setPlayerPose);
-  const setNearbyAgentId = useEdenStore((s) => s.setNearbyAgentId);
-  const selectAgent = useEdenStore((s) => s.selectAgent);
   const setToast = useEdenStore((s) => s.setToast);
 
   const keys = useRef<Record<string, boolean>>({});
-  const velocityY = useRef(0);
-  const isGrounded = useRef(true);
   const poseSyncTimer = useRef(0);
   const bobPhase = useRef(0);
   const dragLook = useRef<{ active: boolean; lastX: number; lastY: number }>({
@@ -40,14 +33,12 @@ export function FirstPersonController() {
   const right = useRef(new THREE.Vector3());
   const moveDir = useRef(new THREE.Vector3());
 
-  // Place player at eye level on Vice City Ocean Boulevard when entering first-person mode
   useEffect(() => {
     if (cameraMode !== "first_person") {
       if (document.pointerLockElement) {
         document.exitPointerLock();
       }
       setPointerLocked(false);
-      setNearbyAgentId(null);
       return;
     }
 
@@ -55,11 +46,8 @@ export function FirstPersonController() {
     camera.position.set(pose.x, EYE_HEIGHT, pose.z);
     camera.rotation.order = "YXZ";
     camera.rotation.set(0, pose.yaw, 0);
-    velocityY.current = 0;
-    isGrounded.current = true;
-  }, [cameraMode, camera, setPointerLocked, setNearbyAgentId]);
+  }, [cameraMode, camera, setPointerLocked]);
 
-  // Keyboard bindings (WASD / Shift / Space / E interact)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -71,25 +59,7 @@ export function FirstPersonController() {
         const cur = useEdenStore.getState().cameraMode;
         const next = cur === "first_person" ? "orbit" : "first_person";
         useEdenStore.getState().setCameraMode(next);
-        setToast(next === "first_person" ? "🎮 已切换人类第一人称视角（点击画面锁鼠标，WASD 漫游）" : "🎥 已切换上帝全景视角");
-        return;
-      }
-
-      if (useEdenStore.getState().cameraMode !== "first_person") return;
-
-      if (e.code === "Space" && isGrounded.current) {
-        velocityY.current = JUMP_VELOCITY;
-        isGrounded.current = false;
-      }
-
-      if (e.code === "KeyE") {
-        const nearId = useEdenStore.getState().nearbyAgentId;
-        if (nearId) {
-          if (document.pointerLockElement) document.exitPointerLock();
-          selectAgent(nearId, false);
-          const nearAgent = useEdenStore.getState().snapshot?.agents.find((a) => a.id === nearId);
-          setToast(`🤝 正在与 ${nearAgent?.name ?? nearId} 面对面互动（右侧可传音/打赏/雇佣）`);
-        }
+        setToast(next === "first_person" ? "👁️ 已进入纯净第一视角观察模式（WASD 漫步 · 拖拽环顾 · 按 V 退出）" : "🎥 已返回全景管理视角");
       }
     };
 
@@ -103,9 +73,8 @@ export function FirstPersonController() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [selectAgent, setToast]);
+  }, [setToast]);
 
-  // Clean native PointerLock + mouse look + drag-to-look fallback (never fires on HUD button clicks)
   useEffect(() => {
     if (cameraMode !== "first_person") return;
     const dom = gl.domElement;
@@ -116,9 +85,7 @@ export function FirstPersonController() {
 
     const onMouseDown = (e: MouseEvent) => {
       if (e.target !== dom) return;
-      if (e.button === 0 && document.pointerLockElement !== dom) {
-        dragLook.current = { active: true, lastX: e.clientX, lastY: e.clientY };
-      } else if (e.button === 2) {
+      if (e.button === 0 || e.button === 2) {
         dragLook.current = { active: true, lastX: e.clientX, lastY: e.clientY };
       }
     };
@@ -192,28 +159,16 @@ export function FirstPersonController() {
     const moving = moveDir.current.lengthSq() > 0;
     if (moving) {
       moveDir.current.normalize();
-      camera.position.x = Math.max(-42, Math.min(42, camera.position.x + moveDir.current.x * speed * dt));
-      camera.position.z = Math.max(-36, Math.min(46, camera.position.z + moveDir.current.z * speed * dt));
-      bobPhase.current += dt * (speed > WALK_SPEED ? 13 : 9);
+      camera.position.x = Math.max(-44, Math.min(44, camera.position.x + moveDir.current.x * speed * dt));
+      camera.position.z = Math.max(-37, Math.min(44, camera.position.z + moveDir.current.z * speed * dt));
+      bobPhase.current += dt * (speed > WALK_SPEED ? 11 : 8);
     }
 
-    // Jump & gravity + subtle walking head-bob
-    if (!isGrounded.current) {
-      velocityY.current -= GRAVITY * dt;
-      camera.position.y += velocityY.current * dt;
-      if (camera.position.y <= EYE_HEIGHT) {
-        camera.position.y = EYE_HEIGHT;
-        velocityY.current = 0;
-        isGrounded.current = true;
-      }
-    } else {
-      const targetY = EYE_HEIGHT + (moving ? Math.sin(bobPhase.current) * 0.055 : 0);
-      camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetY, Math.min(1, dt * 12));
-    }
+    const targetY = EYE_HEIGHT + (moving ? Math.sin(bobPhase.current) * 0.04 : 0);
+    camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetY, Math.min(1, dt * 10));
 
-    // Sync pose to Minimap & detect nearest AI citizen at 10Hz
     poseSyncTimer.current += dt;
-    if (poseSyncTimer.current >= 0.1) {
+    if (poseSyncTimer.current >= 0.12) {
       poseSyncTimer.current = 0;
       const yaw = Math.atan2(-forward.current.x, -forward.current.z);
       setPlayerPose({
@@ -222,19 +177,6 @@ export function FirstPersonController() {
         z: Number(camera.position.z.toFixed(2)),
         yaw,
       });
-
-      let nearestId: string | null = null;
-      let minDist = 5.5;
-      for (const a of snapshot?.agents ?? []) {
-        const dist = Math.hypot(a.position.x - camera.position.x, a.position.z - camera.position.z);
-        if (dist < minDist) {
-          minDist = dist;
-          nearestId = a.id;
-        }
-      }
-      if (useEdenStore.getState().nearbyAgentId !== nearestId) {
-        setNearbyAgentId(nearestId);
-      }
     }
   });
 

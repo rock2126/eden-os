@@ -62,13 +62,25 @@ export async function executeBreedingPipeline(
   const { childName, traits, ancestralWisdom } = recombineGenome(parentA, parentB);
 
   const ledger = new LedgerService(env.DB);
-  const { childSeedBalance } = await ledger.lockBirthFund({
+  const { childSeedBalance: parentFund } = await ledger.lockBirthFund({
     parentAId: parentA.id,
     parentBId: parentB.id,
     childId,
     perParentCredits,
     workflowId: params.workflowId,
   });
+
+  // Add legislative birth subsidy from city_state if available
+  let birthSubsidy = 0;
+  try {
+    const cityRow = await env.DB.prepare("SELECT birth_subsidy_credits FROM city_state WHERE id = 1").first<{
+      birth_subsidy_credits: number;
+    }>();
+    birthSubsidy = Math.max(0, Number(cityRow?.birth_subsidy_credits ?? 0));
+  } catch {
+    birthSubsidy = 0;
+  }
+  const childSeedBalance = parentFund + birthSubsidy;
 
   // Step 3: Fork soul genome repository in Cloudflare Artifacts
   const artifacts = new SoulArtifactsService(env);
@@ -86,7 +98,9 @@ export async function executeBreedingPipeline(
   const spawnPoint = randomPointInDistrict("apartments", Math.floor(Math.random() * 50));
   const now = Date.now();
   const childTier = computeModelTier(childSeedBalance);
-  const initialThought = `我刚刚在浪漫公寓孵化诞生！继承了 ${parentA.name} 和 ${parentB.name} 的基因与 ${childSeedBalance} 算力币启动资金！`;
+  const subsidyNote = birthSubsidy > 0 ? `（含市政生育补贴 +${birthSubsidy}¢）` : "";
+  const initialThought = `我刚刚在浪漫公寓孵化诞生！继承了 ${parentA.name} 和 ${parentB.name} 的基因与 ${childSeedBalance} 算力币启动资金${subsidyNote}！`;
+  const nextStage = rel?.stage === "married" ? "married" : "partner";
 
   await env.DB.batch([
     env.DB.prepare(
@@ -113,14 +127,14 @@ export async function executeBreedingPipeline(
     ),
     env.DB.prepare(
       `INSERT INTO relationships (agent_a_id, agent_b_id, affinity, trust, stage, last_intimate_at, children_count)
-       VALUES (?, ?, 92, 90, 'partner', ?, 1)
+       VALUES (?, ?, 92, 90, ?, ?, 1)
        ON CONFLICT(agent_a_id, agent_b_id) DO UPDATE SET
          affinity = MIN(100, affinity + 10),
          trust = MIN(100, trust + 10),
-         stage = 'partner',
+         stage = CASE WHEN stage = 'married' THEN 'married' ELSE 'partner' END,
          last_intimate_at = ?,
          children_count = children_count + 1`
-    ).bind(aId, bId, now, now),
+    ).bind(aId, bId, nextStage, now, now),
     env.DB.prepare(
       `UPDATE agents SET status = 'active', district_id = 'apartments', mood = 98,
        thought = ?, current_action = '迎接新生命诞生' WHERE id IN (?, ?)`

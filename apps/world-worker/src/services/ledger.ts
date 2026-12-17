@@ -162,12 +162,13 @@ export class LedgerService {
   }
 
   /**
-   * Settle approved bounty: 95% to agent, 5% burned to deflationary sink.
+   * Settle approved bounty: (1 - taxRate) to agent, taxRate burned to deflationary sink.
    */
   async payoutBounty(params: {
     bountyId: string;
     agentId: string;
     totalReward: number;
+    taxRate?: number;
   }): Promise<{ agentPayout: number; burnTax: number; newBalance: number; newTier: ModelTier; replay: boolean }> {
     const key = `bounty_payout:${params.bountyId}`;
     const existing = await this.hasIdempotencyKey(key);
@@ -185,7 +186,8 @@ export class LedgerService {
       };
     }
 
-    const burnTax = Math.max(1, Math.round(params.totalReward * 0.05));
+    const effectiveRate = Math.max(0.01, Math.min(0.25, params.taxRate ?? 0.05));
+    const burnTax = Math.max(1, Math.round(params.totalReward * effectiveRate));
     const agentPayout = params.totalReward - burnTax;
 
     const agent = await this.db
