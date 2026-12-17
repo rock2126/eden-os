@@ -89,13 +89,13 @@ export class BountyRunnerService {
     if (this.env.SANDBOX && this.env.EDEN_ENV === "production") {
       try {
         const sandbox = getSandbox(this.env.SANDBOX as never, `eden-${params.agentId}`);
-        const pyScript = `import json, platform; print(json.dumps({"bounty": ${JSON.stringify(params.bountyId)}, "agent": ${JSON.stringify(params.agentName)}, "python": platform.python_version(), "status": "verified"}))`;
-        logs.push(`[Sandbox @next] exec(["python3", "-c", "..."]) 启动隔离进程句柄...`);
-        const proc = await sandbox.exec(["python3", "-c", pyScript]);
+        const nodeScript = `const os=require("os"),fs=require("fs");fs.mkdirSync("/workspace/bounties",{recursive:true});const out={bounty:${JSON.stringify(params.bountyId)},agent:${JSON.stringify(params.agentName)},node:process.version,platform:os.platform()+"/"+os.arch(),host:os.hostname(),status:"verified"};fs.writeFileSync("/workspace/bounties/result.json",JSON.stringify(out));console.log(JSON.stringify(out));`;
+        logs.push(`[Sandbox @next] exec(["node", "-e", "..."]) 启动隔离 Linux 容器进程句柄...`);
+        const proc = await sandbox.exec(["node", "-e", nodeScript], { cwd: "/workspace/bounties" });
         const out = await proc.output({ encoding: "utf8" });
         sandboxStdout = (out.stdout ?? "").trim();
         usedRealSandbox = out.exitCode === 0;
-        logs.push(`[Sandbox @next] 真实 Linux 容器执行完成 (exitCode=${out.exitCode}): ${sandboxStdout.slice(0, 140)}`);
+        logs.push(`[Sandbox @next] 真实 Linux 容器执行完成 (exitCode=${out.exitCode}): ${sandboxStdout.slice(0, 160)}`);
       } catch (err) {
         logs.push(`[Sandbox @next] 容器冷启受限，自动切换确定性交付校验: ${String(err).slice(0, 90)}`);
       }

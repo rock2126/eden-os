@@ -126,7 +126,7 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
       )}
 
       {/* Lightweight Name, Balance & Live Thought Bubble */}
-      <Html position={[0, 3.45, 0]} center distanceFactor={24} style={{ pointerEvents: "none" }}>
+      <Html position={[0, 3.45, 0]} center distanceFactor={24} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
           {(isSelected || hovered || isDating || isWorking) && agent.thought && (
             <div

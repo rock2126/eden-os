@@ -232,8 +232,9 @@ function CryoRevivalBay() {
 }
 
 function PropertySignposts() {
-  const properties = useEdenStore((s) => s.snapshot?.properties ?? []);
-  const agents = useEdenStore((s) => s.snapshot?.agents ?? []);
+  const snapshot = useEdenStore((s) => s.snapshot);
+  const properties = snapshot?.properties ?? [];
+  const agents = snapshot?.agents ?? [];
   const agentMap = new Map(agents.map((a) => [a.id, a]));
 
   return (
@@ -254,7 +255,7 @@ function PropertySignposts() {
                 emissiveIntensity={1.6}
               />
             </mesh>
-            <Html position={[0, 2.95, 0]} center distanceFactor={30} style={{ pointerEvents: "none" }}>
+            <Html position={[0, 2.95, 0]} center distanceFactor={30} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
               <div
                 style={{
                   padding: "2px 7px",
@@ -307,7 +308,7 @@ export function FloatingIslands() {
               <meshStandardMaterial color="#0b1120" roughness={0.9} />
             </mesh>
             {/* District label */}
-            <Html position={[0, 0.3, z.radius + 0.6]} center distanceFactor={28} style={{ pointerEvents: "none" }}>
+            <Html position={[0, 0.3, z.radius + 0.6]} center distanceFactor={28} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
               <div
                 style={{
                   padding: "3px 10px",

@@ -379,6 +379,7 @@ export function AgentInspector() {
             <input
               type="number"
               min={50}
+              max={100000}
               step={50}
               value={bountyReward}
               onChange={(e) => setBountyReward(Number(e.target.value))}

@@ -13,13 +13,22 @@ function CameraController() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const followCamera = useEdenStore((s) => s.followCamera);
+  const prevFollow = useRef(followCamera);
+  const resettingOverview = useRef(false);
 
   const desiredTarget = useMemo(() => new THREE.Vector3(0, 1, 0), []);
-  const desiredCam = useMemo(() => new THREE.Vector3(24, 24, 34), []);
+  const desiredCam = useMemo(() => new THREE.Vector3(28, 26, 36), []);
 
   useFrame((_, delta) => {
     if (!controlsRef.current) return;
+
+    if (prevFollow.current && !followCamera) {
+      resettingOverview.current = true;
+    }
+    prevFollow.current = followCamera;
+
     if (followCamera && selectedAgentId && snapshot) {
+      resettingOverview.current = false;
       const targetAgent = snapshot.agents.find((a) => a.id === selectedAgentId);
       if (targetAgent) {
         desiredTarget.set(targetAgent.position.x, 1.5, targetAgent.position.z);
@@ -27,6 +36,15 @@ function CameraController() {
         controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3));
         camera.position.lerp(desiredCam, Math.min(1, delta * 2.5));
         controlsRef.current.update();
+      }
+    } else if (resettingOverview.current) {
+      desiredTarget.set(0, 1, 0);
+      desiredCam.set(28, 26, 36);
+      controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3.5));
+      camera.position.lerp(desiredCam, Math.min(1, delta * 3));
+      controlsRef.current.update();
+      if (camera.position.distanceTo(desiredCam) < 0.6) {
+        resettingOverview.current = false;
       }
     }
   });
@@ -45,7 +63,8 @@ function CameraController() {
 }
 
 function EventBeams() {
-  const events = useEdenStore((s) => s.snapshot?.recentEvents ?? []);
+  const snapshot = useEdenStore((s) => s.snapshot);
+  const events = snapshot?.recentEvents ?? [];
   const beamEvents = events.slice(0, 6).filter((e) => e.targetPosition);
 
   return (
@@ -90,8 +109,9 @@ function getSkyTheme(mode: "auto" | "day" | "sunset" | "night", worldHour: numbe
 }
 
 export function EdenWorldCanvas() {
-  const agents = useEdenStore((s) => s.snapshot?.agents ?? []);
-  const worldHour = useEdenStore((s) => s.snapshot?.stats.worldTimeHour ?? 22);
+  const snapshot = useEdenStore((s) => s.snapshot);
+  const agents = snapshot?.agents ?? [];
+  const worldHour = snapshot?.stats.worldTimeHour ?? 22;
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const selectAgent = useEdenStore((s) => s.selectAgent);
