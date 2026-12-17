@@ -21,16 +21,32 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        manualChunks: {
-          "three-vendor": [
-            "three",
-            "@react-three/fiber",
-            "@react-three/drei",
-            "@react-three/postprocessing",
-            "postprocessing",
-          ],
-          "physics-vendor": ["@react-three/rapier"],
-          "ui-vendor": ["react", "react-dom", "zustand", "lucide-react"],
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("@dimforge/rapier3d-compat")) {
+            return "rapier-wasm";
+          }
+          if (
+            id.includes("/node_modules/react/") ||
+            id.includes("/node_modules/react-dom/") ||
+            id.includes("/node_modules/scheduler/") ||
+            id.includes("/node_modules/zustand/") ||
+            id.includes("/node_modules/lucide-react/")
+          ) {
+            return "ui-vendor";
+          }
+          if (
+            id.includes("/node_modules/three/") ||
+            id.includes("/node_modules/three-stdlib/") ||
+            id.includes("/node_modules/@react-three/") ||
+            id.includes("/node_modules/postprocessing/") ||
+            id.includes("/node_modules/troika-") ||
+            id.includes("/node_modules/suspend-react/") ||
+            id.includes("/node_modules/maath/")
+          ) {
+            return "three-vendor";
+          }
+          return undefined;
         },
       },
     },
