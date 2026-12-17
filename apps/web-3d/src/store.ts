@@ -3,12 +3,23 @@ import type { MemoryItem, SoulCommitEntry, WorldSnapshot } from "@eden/shared";
 
 export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "lineage";
 export type DayNightMode = "auto" | "day" | "sunset" | "night";
+export type CameraMode = "orbit" | "first_person" | "follow";
+
+export interface PlayerPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
 
 interface EdenUIStore {
   snapshot: WorldSnapshot | null;
   wsConnected: boolean;
   selectedAgentId: string | null;
-  followCamera: boolean;
+  cameraMode: CameraMode;
+  pointerLocked: boolean;
+  playerPose: PlayerPose;
+  nearbyAgentId: string | null;
   leftTab: LeftTab;
   dayNightMode: DayNightMode;
   showFamilyTree: boolean;
@@ -21,7 +32,10 @@ interface EdenUIStore {
   setSnapshot: (snapshot: WorldSnapshot) => void;
   setWsConnected: (connected: boolean) => void;
   selectAgent: (agentId: string | null, follow?: boolean) => void;
-  setFollowCamera: (follow: boolean) => void;
+  setCameraMode: (mode: CameraMode) => void;
+  setPointerLocked: (locked: boolean) => void;
+  setPlayerPose: (pose: PlayerPose) => void;
+  setNearbyAgentId: (agentId: string | null) => void;
   setLeftTab: (tab: LeftTab) => void;
   setDayNightMode: (mode: DayNightMode) => void;
   setShowFamilyTree: (open: boolean) => void;
@@ -36,9 +50,12 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
   snapshot: null,
   wsConnected: false,
   selectedAgentId: "agent-nova",
-  followCamera: false,
+  cameraMode: "orbit",
+  pointerLocked: false,
+  playerPose: { x: 0, y: 1.72, z: 16, yaw: 0 },
+  nearbyAgentId: null,
   leftTab: "events",
-  dayNightMode: "auto",
+  dayNightMode: "sunset",
   showFamilyTree: false,
   showSociology: false,
   toast: null,
@@ -49,8 +66,21 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
   setSnapshot: (snapshot) => set({ snapshot }),
   setWsConnected: (wsConnected) => set({ wsConnected }),
   selectAgent: (selectedAgentId, follow = false) =>
-    set({ selectedAgentId, followCamera: selectedAgentId ? follow : false }),
-  setFollowCamera: (followCamera) => set({ followCamera }),
+    set((state) => ({
+      selectedAgentId,
+      cameraMode:
+        state.cameraMode === "first_person"
+          ? "first_person"
+          : selectedAgentId && follow
+            ? "follow"
+            : state.cameraMode === "follow" && !selectedAgentId
+              ? "orbit"
+              : state.cameraMode,
+    })),
+  setCameraMode: (cameraMode) => set({ cameraMode, pointerLocked: cameraMode === "first_person" ? false : false }),
+  setPointerLocked: (pointerLocked) => set({ pointerLocked }),
+  setPlayerPose: (playerPose) => set({ playerPose }),
+  setNearbyAgentId: (nearbyAgentId) => set({ nearbyAgentId }),
   setLeftTab: (leftTab) => set({ leftTab }),
   setDayNightMode: (dayNightMode) => set({ dayNightMode }),
   setShowFamilyTree: (showFamilyTree) => set({ showFamilyTree }),

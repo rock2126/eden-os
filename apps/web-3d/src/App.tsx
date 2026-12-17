@@ -7,6 +7,7 @@ import { LeftDrawer } from "./components/LeftDrawer";
 import { AgentInspector } from "./components/AgentInspector";
 import { FamilyTreeModal } from "./components/FamilyTreeModal";
 import { SociologyDashboardModal } from "./components/SociologyDashboardModal";
+import { FirstPersonHUD } from "./components/FirstPersonHUD";
 
 export function App() {
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
@@ -17,6 +18,7 @@ export function App() {
   const setShowFamilyTree = useEdenStore((s) => s.setShowFamilyTree);
   const showSociology = useEdenStore((s) => s.showSociology);
   const setShowSociology = useEdenStore((s) => s.setShowSociology);
+  const pointerLocked = useEdenStore((s) => s.pointerLocked);
 
   useEffect(() => {
     let active = true;
@@ -88,8 +90,9 @@ export function App() {
     <div style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden" }}>
       <EdenWorldCanvas />
       <TopBar />
-      <LeftDrawer />
-      <AgentInspector />
+      {!pointerLocked && <LeftDrawer />}
+      {!pointerLocked && <AgentInspector />}
+      <FirstPersonHUD />
       <FamilyTreeModal open={showFamilyTree} onClose={() => setShowFamilyTree(false)} />
       <SociologyDashboardModal open={showSociology} onClose={() => setShowSociology(false)} />
 

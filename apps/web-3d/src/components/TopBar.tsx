@@ -5,6 +5,7 @@ import {
   Dna,
   Eye,
   Flame,
+  Gamepad2,
   Moon,
   Play,
   Sparkles,
@@ -23,12 +24,12 @@ export function TopBar() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const wsConnected = useEdenStore((s) => s.wsConnected);
   const busy = useEdenStore((s) => s.busy);
-  const followCamera = useEdenStore((s) => s.followCamera);
+  const cameraMode = useEdenStore((s) => s.cameraMode);
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setBusy = useEdenStore((s) => s.setBusy);
   const setToast = useEdenStore((s) => s.setToast);
-  const setFollowCamera = useEdenStore((s) => s.setFollowCamera);
+  const setCameraMode = useEdenStore((s) => s.setCameraMode);
   const setDayNightMode = useEdenStore((s) => s.setDayNightMode);
   const setShowFamilyTree = useEdenStore((s) => s.setShowFamilyTree);
   const setShowSociology = useEdenStore((s) => s.setShowSociology);
@@ -150,8 +151,38 @@ export function TopBar() {
           <span>社会学大盘</span>
         </button>
 
-        {followCamera && (
-          <button onClick={() => setFollowCamera(false)} style={toolBtn}>
+        <button
+          onClick={() => {
+            const next = cameraMode === "first_person" ? "orbit" : "first_person";
+            setCameraMode(next);
+            setToast(
+              next === "first_person"
+                ? "🎮 已进入人类第一人称视角！点击画面锁鼠标，WASD 行走，靠近 AI 按 E 互动"
+                : "🎥 已返回上帝全景视角"
+            );
+          }}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            padding: "6px 11px",
+            borderRadius: 8,
+            fontSize: 11,
+            fontWeight: 800,
+            background:
+              cameraMode === "first_person"
+                ? "linear-gradient(135deg, #ec4899, #f97316)"
+                : "rgba(34, 211, 238, 0.22)",
+            color: cameraMode === "first_person" ? "#fff" : "#67e8f9",
+            border: `1px solid ${cameraMode === "first_person" ? "#f472b6" : "rgba(34,211,238,0.5)"}`,
+          }}
+        >
+          <Gamepad2 size={13} />
+          <span>{cameraMode === "first_person" ? "退出第一视角 (V)" : "第一视角漫游 (V)"}</span>
+        </button>
+
+        {cameraMode === "follow" && (
+          <button onClick={() => setCameraMode("orbit")} style={toolBtn}>
             <Eye size={13} />
             <span>全景</span>
           </button>

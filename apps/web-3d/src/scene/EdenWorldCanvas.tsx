@@ -1,53 +1,58 @@
 import { useMemo, useRef, type ComponentRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls, Stars, Line } from "@react-three/drei";
+import { Line, OrbitControls, Sky, Stars } from "@react-three/drei";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
-import { FloatingIslands } from "./FloatingIslands";
+import { ViceCityWorld } from "./ViceCityWorld";
+import { TrafficSystem } from "./TrafficSystem";
 import { AgentAvatar } from "./AgentAvatar";
 import { ParticleEffects } from "./ParticleEffects";
+import { FirstPersonController } from "./FirstPersonController";
 
-function CameraController() {
+function OrbitAndFollowController() {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera } = useThree();
   const snapshot = useEdenStore((s) => s.snapshot);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
-  const followCamera = useEdenStore((s) => s.followCamera);
-  const prevFollow = useRef(followCamera);
+  const cameraMode = useEdenStore((s) => s.cameraMode);
+  const prevMode = useRef(cameraMode);
   const resettingOverview = useRef(false);
 
-  const desiredTarget = useMemo(() => new THREE.Vector3(0, 1, 0), []);
-  const desiredCam = useMemo(() => new THREE.Vector3(28, 26, 36), []);
+  const desiredTarget = useMemo(() => new THREE.Vector3(0, 2, 0), []);
+  const desiredCam = useMemo(() => new THREE.Vector3(26, 22, 40), []);
 
   useFrame((_, delta) => {
-    if (!controlsRef.current) return;
+    if (cameraMode === "first_person" || !controlsRef.current) return;
 
-    if (prevFollow.current && !followCamera) {
+    if (prevMode.current !== "orbit" && cameraMode === "orbit") {
       resettingOverview.current = true;
     }
-    prevFollow.current = followCamera;
+    prevMode.current = cameraMode;
 
-    if (followCamera && selectedAgentId && snapshot) {
+    if (cameraMode === "follow" && selectedAgentId && snapshot) {
       resettingOverview.current = false;
       const targetAgent = snapshot.agents.find((a) => a.id === selectedAgentId);
       if (targetAgent) {
         desiredTarget.set(targetAgent.position.x, 1.5, targetAgent.position.z);
-        desiredCam.set(targetAgent.position.x + 8.5, 7.5, targetAgent.position.z + 10.5);
+        desiredCam.set(targetAgent.position.x + 6.5, 4.8, targetAgent.position.z + 8.5);
         controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3));
-        camera.position.lerp(desiredCam, Math.min(1, delta * 2.5));
+        camera.position.lerp(desiredCam, Math.min(1, delta * 2.6));
         controlsRef.current.update();
       }
     } else if (resettingOverview.current) {
-      desiredTarget.set(0, 1, 0);
-      desiredCam.set(28, 26, 36);
+      desiredTarget.set(0, 2, 0);
+      desiredCam.set(26, 22, 40);
       controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3.5));
       camera.position.lerp(desiredCam, Math.min(1, delta * 3));
       controlsRef.current.update();
-      if (camera.position.distanceTo(desiredCam) < 0.6) {
+      if (camera.position.distanceTo(desiredCam) < 0.8) {
         resettingOverview.current = false;
       }
     }
   });
+
+  if (cameraMode === "first_person") return null;
 
   return (
     <OrbitControls
@@ -55,9 +60,9 @@ function CameraController() {
       makeDefault
       enableDamping
       dampingFactor={0.07}
-      minDistance={8}
-      maxDistance={85}
-      maxPolarAngle={Math.PI / 2.1}
+      minDistance={6}
+      maxDistance={105}
+      maxPolarAngle={Math.PI / 2.06}
     />
   );
 }
@@ -83,13 +88,13 @@ function EventBeams() {
               ? "#facc15"
               : "#38bdf8";
 
-        return <Line key={evt.id} points={points} color={color} lineWidth={2.2} transparent opacity={0.75} />;
+        return <Line key={evt.id} points={points} color={color} lineWidth={2.2} transparent opacity={0.8} />;
       })}
     </group>
   );
 }
 
-function getSkyTheme(mode: "auto" | "day" | "sunset" | "night", worldHour: number) {
+function getAtmosphere(mode: "auto" | "day" | "sunset" | "night", worldHour: number) {
   const effective =
     mode !== "auto"
       ? mode
@@ -100,43 +105,112 @@ function getSkyTheme(mode: "auto" | "day" | "sunset" | "night", worldHour: numbe
           : "night";
 
   if (effective === "day") {
-    return { bg: "#0f2247", fog: "#0f2247", ambient: 0.92, sunColor: "#fef9c3", sunPos: [26, 42, 22] as [number, number, number] };
+    return {
+      effective,
+      bg: "#38bdf8",
+      fog: "#7dd3fc",
+      ambient: 0.95,
+      hemiSky: "#bae6fd",
+      hemiGround: "#334155",
+      sunColor: "#fffbeb",
+      sunIntensity: 1.9,
+      sunPos: [45, 58, 35] as [number, number, number],
+      bloomIntensity: 0.35,
+    };
   }
   if (effective === "sunset") {
-    return { bg: "#1c1238", fog: "#1c1238", ambient: 0.72, sunColor: "#fda4af", sunPos: [-28, 18, 24] as [number, number, number] };
+    return {
+      effective,
+      bg: "#2a123d",
+      fog: "#4c1d4f",
+      ambient: 0.68,
+      hemiSky: "#f472b6",
+      hemiGround: "#1e1b4b",
+      sunColor: "#fb923c",
+      sunIntensity: 1.85,
+      sunPos: [-60, 14, 70] as [number, number, number],
+      bloomIntensity: 0.68,
+    };
   }
-  return { bg: "#050816", fog: "#050816", ambient: 0.58, sunColor: "#cbd5e1", sunPos: [22, 36, 18] as [number, number, number] };
+  return {
+    effective,
+    bg: "#05091a",
+    fog: "#0b1126",
+    ambient: 0.52,
+    hemiSky: "#38bdf8",
+    hemiGround: "#0f172a",
+    sunColor: "#93c5fd",
+    sunIntensity: 0.85,
+    sunPos: [30, 42, -30] as [number, number, number],
+    bloomIntensity: 0.82,
+  };
 }
 
 export function EdenWorldCanvas() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const agents = snapshot?.agents ?? [];
-  const worldHour = snapshot?.stats.worldTimeHour ?? 22;
+  const worldHour = snapshot?.stats.worldTimeHour ?? 18;
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const selectAgent = useEdenStore((s) => s.selectAgent);
 
-  const sky = getSkyTheme(dayNightMode, worldHour);
+  const atmo = getAtmosphere(dayNightMode, worldHour);
 
   return (
     <Canvas
       shadows
-      camera={{ position: [28, 26, 36], fov: 46, near: 0.5, far: 300 }}
+      dpr={[1, 2]}
+      gl={{
+        antialias: true,
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.12,
+      }}
+      camera={{ position: [26, 22, 40], fov: 50, near: 0.25, far: 380 }}
       style={{ width: "100%", height: "100%" }}
-      onPointerMissed={() => selectAgent(null, false)}
+      onPointerMissed={() => {
+        if (useEdenStore.getState().cameraMode !== "first_person") {
+          selectAgent(null, false);
+        }
+      }}
     >
-      <color attach="background" args={[sky.bg]} />
-      <fog attach="fog" args={[sky.fog, 55, 145]} />
+      <color attach="background" args={[atmo.bg]} />
+      <fog attach="fog" args={[atmo.fog, 68, 220]} />
 
-      <ambientLight intensity={sky.ambient} color="#cbd5e1" />
-      <directionalLight position={sky.sunPos} intensity={1.4} color={sky.sunColor} castShadow />
-      <pointLight position={[0, 12, 0]} intensity={2.2} distance={48} color="#38bdf8" />
-      <pointLight position={[-16, 8, 16]} intensity={1.6} distance={32} color="#f472b6" />
-      <pointLight position={[18, 8, -12]} intensity={1.5} distance={32} color="#22d3ee" />
+      {atmo.effective !== "night" && (
+        <Sky
+          distance={350}
+          sunPosition={atmo.sunPos}
+          inclination={atmo.effective === "sunset" ? 0.49 : 0.6}
+          azimuth={0.25}
+          turbidity={atmo.effective === "sunset" ? 10 : 4}
+          rayleigh={atmo.effective === "sunset" ? 3.2 : 1.2}
+        />
+      )}
 
-      <Stars radius={95} depth={45} count={2600} factor={3.5} saturation={0.3} fade speed={0.8} />
+      {atmo.effective !== "day" && (
+        <Stars radius={125} depth={55} count={2600} factor={3.6} saturation={0.35} fade speed={0.6} />
+      )}
 
-      <FloatingIslands />
+      <ambientLight intensity={atmo.ambient} color="#e2e8f0" />
+      <hemisphereLight args={[atmo.hemiSky, atmo.hemiGround, 0.72]} />
+      <directionalLight
+        position={atmo.sunPos}
+        intensity={atmo.sunIntensity}
+        color={atmo.sunColor}
+        castShadow
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
+        shadow-camera-left={-55}
+        shadow-camera-right={55}
+        shadow-camera-top={55}
+        shadow-camera-bottom={-55}
+      />
+      <pointLight position={[0, 12, 0]} intensity={2.4} distance={50} color="#38bdf8" />
+      <pointLight position={[-16, 10, 16]} intensity={2.0} distance={40} color="#f472b6" />
+      <pointLight position={[18, 10, -12]} intensity={1.8} distance={40} color="#22d3ee" />
+
+      <ViceCityWorld />
+      <TrafficSystem />
       <EventBeams />
       <ParticleEffects />
 
@@ -149,7 +223,12 @@ export function EdenWorldCanvas() {
         />
       ))}
 
-      <CameraController />
+      <OrbitAndFollowController />
+      <FirstPersonController />
+
+      <EffectComposer multisampling={0}>
+        <Bloom mipmapBlur intensity={atmo.bloomIntensity} luminanceThreshold={1.08} />
+      </EffectComposer>
     </Canvas>
   );
 }

@@ -10,7 +10,7 @@
 
 | # | Cloudflare 产品 | 真实状态 | 线上资源 / 实测验证结果 |
 | :-: | :--- | :--- | :--- |
-| 1 | **Workers + Static Assets** | ✅ 线上已激活 | 托管 React Three Fiber 3D 前端 + Hono API，绑定自定义域名 `eden.vtstrade.com` 免代理直连 `200 OK` |
+| 1 | **Workers + Static Assets** | ✅ 线上已激活 | 托管 **Vice Cyber City 3D 开放海岸都市**（PBR 沥青大道、摩天楼群、波浪海面、霓虹超跑车流、HDR Bloom、拟人化骨骼市民、**人类第一视角 FPS 漫游 & GTA 雷达小地图**）+ Hono API，绑定自定义域名 `eden.vtstrade.com` 免代理直连 `200 OK` |
 | 2 | **Agents SDK + Durable Objects** | ✅ 线上已激活 | `AgentDO` (SQLite 日记/传音 RPC) + `DistrictDO` (WS Hibernation + 6.5s 世界时钟) |
 | 3 | **D1 数据库** | ✅ 线上已激活 | `eden-world-db` (`d29291ba-8b3e-4a45-b1ee-062cf3c680da`)，已完成 `0001` + `0002` 全量 14 张表迁移 |
 | 4 | **R2 对象存储** | ✅ 线上已激活 | `eden-world-media` (APAC, `env.MEDIA_BUCKET`)，实测写入并回读 `/api/media/previews/*.svg` 返回 `200 OK` |
