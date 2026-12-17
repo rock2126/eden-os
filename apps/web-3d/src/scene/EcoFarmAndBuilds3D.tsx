@@ -223,7 +223,7 @@ function CustomStructureMesh({ item, showLabels }: { item: BuiltStructureRecord;
       )}
 
       {showLabels && (
-        <Html position={[0, item.style === "cyber_studio" || item.style === "beach_villa" ? 5.9 : 5.1, 0]} center distanceFactor={28} zIndexRange={[8, 0]}>
+        <Html position={[0, item.style === "cyber_studio" || item.style === "beach_villa" ? 5.9 : 5.1, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
           <div className="agent-tag" style={{ borderColor: accent, fontSize: 10 }}>
             🏠 {item.name} · {item.roomsCount}室
           </div>
@@ -345,7 +345,7 @@ export function EcoFarmAndBuilds3D() {
 
         {/* Countryside Signboard (only when showLabels is on) */}
         {showLabels && (
-          <Html position={[33, 4.4, 2.2]} center distanceFactor={32} zIndexRange={[8, 0]}>
+          <Html position={[33, 4.4, 2.2]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
             <div className="agent-tag" style={{ borderColor: "#4ade80", color: "#dcfce7" }}>
               🌾 东岸生态农村 · 有机农庄
             </div>

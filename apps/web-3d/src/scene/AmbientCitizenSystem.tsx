@@ -102,6 +102,7 @@ function AmbientCitizenAvatar({ citizen, index }: { citizen: AmbientCitizen; ind
   const bodyRef = useRef<THREE.Group>(null);
   const meta = ROLE_META[citizen.role];
   const isFeatured = index % 6 === 0;
+  const showLabels = useEdenStore((s) => s.showLabels);
 
   useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
@@ -199,8 +200,8 @@ function AmbientCitizenAvatar({ citizen, index }: { citizen: AmbientCitizen; ind
           </mesh>
         )}
       </group>
-      {isFeatured && (
-        <Html position={[0, 1.38, 0]} center distanceFactor={30} zIndexRange={[4, 0]} style={{ pointerEvents: "none" }}>
+      {isFeatured && showLabels && (
+        <Html position={[0, 1.38, 0]} center zIndexRange={[4, 0]} style={{ pointerEvents: "none" }}>
           <div className="ambient-citizen-tag">
             <span>{meta.icon}</span>
             <span>{meta.label}</span>

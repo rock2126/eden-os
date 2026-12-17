@@ -506,7 +506,7 @@ export function OpenWorldExpanse() {
           <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={2.0} toneMapped={false} />
         </mesh>
         {showLabels && (
-          <Html position={[0, 22, 0]} center distanceFactor={52} style={{ pointerEvents: "none" }}>
+          <Html position={[0, 22, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
             <div className="agent-tag" style={{ borderColor: "#38bdf8" }}>🔭 北境星穹天文台</div>
           </Html>
         )}
@@ -574,7 +574,7 @@ export function OpenWorldExpanse() {
           </group>
         ))}
         {showLabels && (
-          <Html position={[0, 26, 0]} center distanceFactor={60} style={{ pointerEvents: "none" }}>
+          <Html position={[0, 26, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
             <div className="agent-tag" style={{ borderColor: "#f59e0b" }}>🚢 西岸深水能源群岛</div>
           </Html>
         )}
@@ -641,7 +641,7 @@ export function OpenWorldExpanse() {
             <meshStandardMaterial map={tex.grass} color="#16a34a" roughness={0.86} />
           </mesh>
           {showLabels && (
-            <Html position={[0, 12, 0]} center distanceFactor={58} style={{ pointerEvents: "none" }}>
+            <Html position={[0, 12, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
               <div className="agent-tag" style={{ borderColor: "#f472b6" }}>🏝️ {isl.name}</div>
             </Html>
           )}

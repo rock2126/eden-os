@@ -66,6 +66,66 @@ canvas {
   display: none;
 }
 
+/* Ergonomic Horizontal Scroll Bar with Edge Fade Masks & Interactive Swipe Chevrons */
+.scroll-bar-shell {
+  position: relative;
+  overflow: hidden;
+}
+
+.scroll-bar-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.scroll-edge-mask {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.scroll-edge-mask.left {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 4px;
+  background: linear-gradient(90deg, rgba(6, 11, 24, 0.96) 0%, rgba(6, 11, 24, 0.72) 52%, transparent 100%);
+}
+
+.scroll-edge-mask.right {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: 4px;
+  background: linear-gradient(270deg, rgba(6, 11, 24, 0.96) 0%, rgba(6, 11, 24, 0.72) 52%, transparent 100%);
+}
+
+.scroll-chevron-btn {
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.24);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.35);
+}
+
+@keyframes nudgeRight {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(2.5px); }
+}
+
+.scroll-chevron-btn.pulse-right {
+  animation: nudgeRight 1.6s ease-in-out infinite;
+}
+
 /* Industrial Glass Elevation */
 .hud-glass {
   background: var(--surface-1);
@@ -303,8 +363,11 @@ select:focus {
   padding: 5px 8px;
   display: flex;
   align-items: center;
-  gap: 3px;
   max-width: calc(100vw - 24px);
+}
+
+.dock-track {
+  gap: 3px;
 }
 
 .dock-item {
@@ -571,8 +634,8 @@ select:focus {
     top: max(8px, env(safe-area-inset-top));
     left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right));
-    height: 46px;
-    padding: 0 8px 0 10px;
+    height: 44px;
+    padding: 0 8px 0 9px;
     gap: 6px;
   }
 
@@ -582,15 +645,20 @@ select:focus {
 
   .topbar-mobile-subbar {
     position: fixed;
-    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 50px);
     left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right));
+    height: 36px;
     z-index: 24;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 6px;
+    padding: 0 6px;
     border-radius: 999px;
+  }
+
+  .topbar-mobile-subbar-track {
+    gap: 6px;
+    padding-right: 26px;
   }
 
   .mobile-only {
@@ -613,13 +681,17 @@ select:focus {
     max-width: none;
     border-radius: 16px;
     padding: 4px 6px;
-    justify-content: flex-start;
+  }
+
+  .dock-track {
+    gap: 2px;
+    padding-right: 28px;
   }
 
   .dock-item {
     min-width: 58px;
-    height: 46px;
-    padding: 0 7px;
+    height: 48px;
+    padding: 0 6px;
     font-size: 10px;
   }
 

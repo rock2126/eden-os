@@ -242,7 +242,7 @@ function ProceduralSectorIsland({
 
         {/* Frontier Territory Floating Signpost (always visible on hover/toggle) */}
         {showLabels && (
-          <Html position={[0, sector.elevation + 7.2, 0]} center distanceFactor={36} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
+          <Html position={[0, sector.elevation + 7.2, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
             <div className="agent-tag" style={{ borderColor: meta.accent, fontSize: 10 }}>
               {meta.emoji} {sector.name} · 先驱 {sector.pioneerName ?? "AI"}
             </div>

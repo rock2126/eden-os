@@ -585,7 +585,7 @@ function PropertySignposts({ showLabels }: { showLabels: boolean }) {
               />
             </mesh>
             {showLabels && (
-              <Html position={[0, 3.25, 0]} center distanceFactor={34} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
+              <Html position={[0, 3.25, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
                 <div className="agent-tag" style={{ fontSize: 10 }}>
                   {p.name} · {owner ? owner.name : `${p.priceCredits}¢`}
                 </div>
@@ -727,7 +727,7 @@ export function EdenCityWorld() {
               />
             </mesh>
             {showLabels && (
-              <Html position={[0, 4.2, z.radius + 0.7]} center distanceFactor={28} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
+              <Html position={[0, 4.2, z.radius + 0.7]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
                 <div className="agent-tag" style={{ borderColor: `${z.accent}aa`, color: z.accent }}>
                   {z.zhName}
                 </div>

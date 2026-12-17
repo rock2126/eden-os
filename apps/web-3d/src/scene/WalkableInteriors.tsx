@@ -236,7 +236,7 @@ function WalkableInteriorBuilding({
 
       {/* Optional Floating Doorway Sign when Labels are Toggled On */}
       {showLabels && (
-        <Html position={[0, spec.h + 1.15, hd]} center distanceFactor={28} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
+        <Html position={[0, spec.h + 1.15, hd]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
           <div className="agent-tag" style={{ borderColor: spec.accent, fontSize: 10 }}>
             🚪 {spec.zhName}（可步入室内）
           </div>

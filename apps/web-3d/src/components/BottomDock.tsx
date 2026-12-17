@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEdenStore, type LeftTab } from "../store";
+import { ScrollablePillBar } from "./ScrollablePillBar";
 
 /**
  * Industrial Bottom Command Dock + Sims/inZOI-style Live Resident Portrait Switcher:
@@ -53,7 +54,12 @@ export function BottomDock() {
   };
 
   return (
-    <nav className="hud-glass dock-shell hud-scroll-x">
+    <ScrollablePillBar
+      as="nav"
+      className="hud-glass dock-shell"
+      innerClassName="dock-track"
+      ariaLabel="底部主功能导航栏"
+    >
       {/* Human Digital Avatar Entry (1-tap on both desktop & mobile!) */}
       <button
         onClick={() => toggleModal("avatar")}
@@ -108,7 +114,7 @@ export function BottomDock() {
         <span>风投房产</span>
       </button>
 
-      <Divider />
+      <Divider className="hide-on-mobile" />
 
       {/* Full Civilization Workbenches */}
       <button
@@ -149,7 +155,7 @@ export function BottomDock() {
       </button>
 
       <div className="dock-portrait-strip" style={{ display: "flex", alignItems: "center", gap: 5, padding: "0 4px" }}>
-        <Divider />
+        <Divider className="hide-on-mobile" />
         {quickPortraits.map((agent) => {
           const isSelected = selectedAgentId === agent.id;
           const moodDot =
@@ -187,12 +193,17 @@ export function BottomDock() {
           <span>{extraCount > 0 ? `+${extraCount}人` : "名册"}</span>
         </button>
       </div>
-    </nav>
+    </ScrollablePillBar>
   );
 }
 
-function Divider() {
-  return <div style={{ width: 1, height: 28, background: "rgba(255,255,255,0.1)", margin: "0 3px", flexShrink: 0 }} />;
+function Divider({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={className}
+      style={{ width: 1, height: 28, background: "rgba(255,255,255,0.1)", margin: "0 3px", flexShrink: 0 }}
+    />
+  );
 }
 
 function Badge({ count, color }: { count: number; color: string }) {

@@ -306,7 +306,7 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
 
       {/* Clean Hover/Selected/Toggle Nameplate (Human Digital Avatar stays visibly badged!) */}
       {(isSelected || hovered || showLabels || isMyAvatar || isHumanAvatar) && (
-        <Html position={[0, 2.78, 0]} center distanceFactor={22} zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
+        <Html position={[0, 2.78, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
             {(isSelected || hovered) && agent.thought && (
               <div

@@ -35,6 +35,7 @@ import {
   type DayNightMode,
 } from "../store";
 import { AMBIENT_CITIZEN_COUNT } from "../scene/AmbientCitizenSystem";
+import { ScrollablePillBar } from "./ScrollablePillBar";
 
 const MODE_ORDER: DayNightMode[] = ["sunset", "day", "night", "auto"];
 const MODE_LABEL: Record<DayNightMode, string> = {
@@ -90,14 +91,22 @@ export function TopBar() {
       ? snapshot?.agents.find((a) => a.id === selectedAgentId) ?? null
       : null;
 
-  const weatherBadge =
+  const weatherEmoji =
     cityState?.activeWeather === "typhoon"
-      ? "🌪️ 台风"
+      ? "🌪️"
       : cityState?.activeWeather === "love_festival"
-        ? "💘 恋爱节"
+        ? "💘"
         : cityState?.activeWeather === "bull_market"
-          ? "🚀 牛市"
-          : "☀️ 晴";
+          ? "🚀"
+          : "☀️";
+  const weatherWord =
+    cityState?.activeWeather === "typhoon"
+      ? "台风"
+      : cityState?.activeWeather === "love_festival"
+        ? "恋爱节"
+        : cityState?.activeWeather === "bull_market"
+          ? "牛市"
+          : "晴";
 
   const triggerExpandFrontier = async () => {
     setBusy(true, "正在程序化开拓新地图...");
@@ -213,7 +222,10 @@ export function TopBar() {
           <span className="hide-on-xs" style={{ color: phase.accent, fontWeight: 700 }}>
             {phase.zhLabel}
           </span>
-          <span style={{ color: "#cbd5e1" }}>{weatherBadge}</span>
+          <span style={{ color: "#cbd5e1" }}>
+            {weatherEmoji}
+            <span className="hide-on-xs"> {weatherWord}</span>
+          </span>
         </div>
 
         {/* Live Telemetry */}
@@ -440,12 +452,11 @@ export function TopBar() {
           disabled={busy}
           onClick={triggerExpandFrontier}
           title="立即自主开拓并程序化生成全新连通地图板块"
-          className="pill-btn accent-emerald"
+          className="pill-btn accent-emerald hide-on-mobile"
           style={{ height: 28, padding: "0 9px" }}
         >
           <Compass size={12} />
-          <span className="hide-on-xs">开拓</span>
-          <span>({snapshot?.mapSectors?.length ?? 0})</span>
+          <span>开拓 ({snapshot?.mapSectors?.length ?? 0})</span>
         </button>
 
         <button
@@ -473,9 +484,13 @@ export function TopBar() {
       </div>
     </header>
 
-    {/* Mobile Scrollable Quick Camera & Environment Pill Strip (<= 820px) */}
+    {/* Mobile Scrollable Quick Camera, Frontier Expand & Environment Pill Strip (<= 820px) with Swipe Hint Arrows */}
     {!activeModal && (
-      <div className="hud-glass topbar-mobile-subbar hud-scroll-x">
+      <ScrollablePillBar
+        className="hud-glass topbar-mobile-subbar"
+        innerClassName="topbar-mobile-subbar-track"
+        ariaLabel="快捷视角与环境控制栏"
+      >
         {followedAgent && (
           <div
             style={{
@@ -511,6 +526,15 @@ export function TopBar() {
             </button>
           </div>
         )}
+
+        <button
+          disabled={busy}
+          onClick={triggerExpandFrontier}
+          className="pill-btn accent-emerald"
+          style={{ height: 26, padding: "0 10px", flexShrink: 0 }}
+        >
+          <Compass size={12} /> 开拓 ({snapshot?.mapSectors?.length ?? 0})
+        </button>
 
         {PRESET_ORDER.map((id) => {
           const preset = CAMERA_PRESETS[id];
@@ -587,7 +611,7 @@ export function TopBar() {
             <Loader2 size={11} className="spin-icon" /> {busyLabel ?? "同步中"}
           </span>
         )}
-      </div>
+      </ScrollablePillBar>
     )}
     </>
   );
