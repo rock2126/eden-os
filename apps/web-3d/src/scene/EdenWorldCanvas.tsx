@@ -1,6 +1,16 @@
-import { useEffect, useMemo, useRef, type ComponentRef } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, Line, OrbitControls, Sky, Stars } from "@react-three/drei";
+import {
+  AdaptiveDpr,
+  AdaptiveEvents,
+  Environment,
+  Lightformer,
+  Line,
+  OrbitControls,
+  PerformanceMonitor,
+  Sky,
+  Stars,
+} from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { CAMERA_PRESETS, useEdenStore } from "../store";
@@ -172,6 +182,7 @@ export function EdenWorldCanvas() {
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const selectAgent = useEdenStore((s) => s.selectAgent);
+  const [renderScale, setRenderScale] = useState(1.75);
 
   const baseAtmo = getAtmosphere(dayNightMode, worldHour);
   const atmo =
@@ -184,7 +195,7 @@ export function EdenWorldCanvas() {
   return (
     <Canvas
       shadows="percentage"
-      dpr={[1, 2]}
+      dpr={[1, renderScale]}
       gl={{
         antialias: true,
         toneMapping: THREE.ACESFilmicToneMapping,
@@ -199,6 +210,14 @@ export function EdenWorldCanvas() {
         }
       }}
     >
+      <PerformanceMonitor
+        bounds={() => [30, 58]}
+        onDecline={() => setRenderScale(1.25)}
+        onIncline={() => setRenderScale(1.75)}
+        onFallback={() => setRenderScale(1.1)}
+      />
+      <AdaptiveDpr pixelated />
+      <AdaptiveEvents />
       <color attach="background" args={[atmo.bg]} />
       <fog attach="fog" args={[atmo.fog, 88, 290]} />
 

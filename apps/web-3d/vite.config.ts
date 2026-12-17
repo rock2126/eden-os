@@ -19,5 +19,19 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "three-vendor": [
+            "three",
+            "@react-three/fiber",
+            "@react-three/drei",
+            "@react-three/postprocessing",
+            "postprocessing",
+          ],
+          "ui-vendor": ["react", "react-dom", "zustand", "lucide-react"],
+        },
+      },
+    },
   },
 });

@@ -32,6 +32,8 @@ export function FirstPersonController() {
   const forward = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
   const moveDir = useRef(new THREE.Vector3());
+  const velocity = useRef(new THREE.Vector3());
+  const targetLook = useRef({ yaw: 0, pitch: 0 });
 
   useEffect(() => {
     if (cameraMode !== "first_person") {
@@ -46,6 +48,8 @@ export function FirstPersonController() {
     camera.position.set(pose.x, EYE_HEIGHT, pose.z);
     camera.rotation.order = "YXZ";
     camera.rotation.set(0, pose.yaw, 0);
+    targetLook.current = { yaw: pose.yaw, pitch: 0 };
+    velocity.current.set(0, 0, 0);
   }, [cameraMode, camera, setPointerLocked]);
 
   useEffect(() => {
@@ -102,9 +106,8 @@ export function FirstPersonController() {
 
     const onMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement === dom) {
-        camera.rotation.order = "YXZ";
-        camera.rotation.y -= e.movementX * 0.0022;
-        camera.rotation.x = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, camera.rotation.x - e.movementY * 0.0022));
+        targetLook.current.yaw -= e.movementX * 0.0022;
+        targetLook.current.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, targetLook.current.pitch - e.movementY * 0.0022));
         return;
       }
       if (!dragLook.current.active) return;
@@ -112,9 +115,8 @@ export function FirstPersonController() {
       const dy = e.clientY - dragLook.current.lastY;
       dragLook.current.lastX = e.clientX;
       dragLook.current.lastY = e.clientY;
-      camera.rotation.order = "YXZ";
-      camera.rotation.y -= dx * 0.0045;
-      camera.rotation.x = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, camera.rotation.x - dy * 0.0045));
+      targetLook.current.yaw -= dx * 0.0045;
+      targetLook.current.pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, targetLook.current.pitch - dy * 0.0045));
     };
 
     const onMouseUp = () => {
@@ -145,7 +147,12 @@ export function FirstPersonController() {
     const k = keys.current;
     const fInput = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     const rInput = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
-    const speed = k.ShiftLeft || k.ShiftRight ? SPRINT_SPEED : WALK_SPEED;
+    const sprinting = k.ShiftLeft || k.ShiftRight;
+    const speed = sprinting ? SPRINT_SPEED : WALK_SPEED;
+
+    camera.rotation.order = "YXZ";
+    camera.rotation.y = THREE.MathUtils.damp(camera.rotation.y, targetLook.current.yaw, 18, dt);
+    camera.rotation.x = THREE.MathUtils.damp(camera.rotation.x, targetLook.current.pitch, 18, dt);
 
     camera.getWorldDirection(forward.current);
     forward.current.y = 0;
@@ -155,16 +162,18 @@ export function FirstPersonController() {
     moveDir.current.set(0, 0, 0);
     if (fInput !== 0) moveDir.current.addScaledVector(forward.current, fInput);
     if (rInput !== 0) moveDir.current.addScaledVector(right.current, rInput);
+    if (moveDir.current.lengthSq() > 0) moveDir.current.normalize();
 
-    const moving = moveDir.current.lengthSq() > 0;
+    velocity.current.x = THREE.MathUtils.damp(velocity.current.x, moveDir.current.x * speed, 10, dt);
+    velocity.current.z = THREE.MathUtils.damp(velocity.current.z, moveDir.current.z * speed, 10, dt);
+    const moving = velocity.current.lengthSq() > 0.04;
+    camera.position.x = Math.max(-44, Math.min(44, camera.position.x + velocity.current.x * dt));
+    camera.position.z = Math.max(-37, Math.min(44, camera.position.z + velocity.current.z * dt));
     if (moving) {
-      moveDir.current.normalize();
-      camera.position.x = Math.max(-44, Math.min(44, camera.position.x + moveDir.current.x * speed * dt));
-      camera.position.z = Math.max(-37, Math.min(44, camera.position.z + moveDir.current.z * speed * dt));
-      bobPhase.current += dt * (speed > WALK_SPEED ? 11 : 8);
+      bobPhase.current += dt * (sprinting ? 11 : 8);
     }
 
-    const targetY = EYE_HEIGHT + (moving ? Math.sin(bobPhase.current) * 0.04 : 0);
+    const targetY = EYE_HEIGHT + (moving ? Math.sin(bobPhase.current) * (sprinting ? 0.055 : 0.035) : 0);
     camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetY, Math.min(1, dt * 10));
 
     poseSyncTimer.current += dt;
