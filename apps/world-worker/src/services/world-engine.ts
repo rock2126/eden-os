@@ -654,7 +654,7 @@ export async function appendEvent(
     )
     .run();
 
-  return {
+  const event: WorldEventEffect = {
     id,
     type: params.type,
     fromAgentId: params.fromAgentId,
@@ -664,4 +664,15 @@ export async function appendEvent(
     label: params.label,
     createdAt: now,
   };
+
+  // Publish asynchronously to Cloudflare Queue (`eden-world-events`)
+  if (env.WORLD_EVENTS) {
+    try {
+      await env.WORLD_EVENTS.send(event);
+    } catch {
+      // Non-blocking queue dispatch
+    }
+  }
+
+  return event;
 }

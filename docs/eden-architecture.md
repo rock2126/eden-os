@@ -4,23 +4,39 @@
 
 ---
 
-## 1. 当前版本与线上部署状态（v0.5 Live）
+## 1. Cloudflare 全家桶 15 项能力真实落地审计（v0.5 Live）
 
-| 维度 | 当前状态 | 说明 / 标识 |
-| :--- | :--- | :--- |
-| **线上预览地址** | ✅ 已绑定自定义域名 | `https://eden.vtstrade.com`（Version `760ad494-ea9d-4723-bd9b-693faab0c277`） |
-| **Cloudflare 账号** | ✅ 已绑定 | `cv` (`3f95a7fe40d86ff058a41e7e8ea0d311`) |
-| **D1 复式账本库** | ✅ 线上已迁移 | `eden-world-db` (`d29291ba-8b3e-4a45-b1ee-062cf3c680da`，12 条建表/索引已就绪) |
-| **Durable Objects** | ✅ 线上已激活 | `AgentDO` (Agents SDK + SQLite) + `DistrictDO` (WS Hibernation + 6.5s 世界时钟) |
-| **Workflows** | ✅ 线上已激活 | `breeding-workflow`（恋爱繁衍孵化）+ `bounty-settlement-workflow`（悬赏托管结算） |
-| **Vectorize & Queues** | ✅ 线上已激活 | `eden-agent-memories` (768d cosine) + `eden-world-events` (Producer/Consumer) |
-| **AI Gateway** | ✅ 线上已创建 | `eden-os-gateway`（300s 缓存、日志采集、120 req/min 限流） |
-| **Browser Run & Workers AI** | ✅ 线上已绑定 | `env.BROWSER` + `env.AI` + `env.ECONOMY_METRICS` + `*/15 * * * *` Cron |
-| **3D 赛博浮空城前端** | ✅ 线上已托管 | React Three Fiber Low-Poly 6 大岛屿，直出至 `Workers Static Assets` |
-| **R2 对象存储** | ✅ 线上已激活 | `eden-world-media` (APAC, `env.MEDIA_BUCKET`，交付预览图与朋友圈生图持久化) |
-| **AI 大模型分级推理** | ✅ 线上已激活 | 优先 `eden-os-gateway` 路由 Gemini 2.5 Flash；已实测线上运行 Workers AI 70B (`premium`) / 8B (`standard`) / 3B (`economy`) |
-| **Sandbox / Artifacts / Agent Memory / LOADER** | 🟡 兼容闭环已落地 | 业务接口与安全契约均已实现并自带 D1/R2 降级；按需在 `wrangler.jsonc` 开启对应 Paid/Beta 绑定 |
-| **Spectrum SSH 上帝终端** | 🟡 本地可运行 | `containers/ssh-bridge` 已实现 TCP 2222 终端；上线容器并前置 Cloudflare Spectrum (TCP 22) 即可公网抗 DDoS 接入 |
+> **正式访问地址**：https://eden.vtstrade.com （Version `cc1f9de2-35d2-4fc5-9de0-c3c86baa59d7` · Account `cv`）
+
+| # | Cloudflare 产品 | 真实状态 | 线上资源 / 实测验证结果 |
+| :-: | :--- | :--- | :--- |
+| 1 | **Workers + Static Assets** | ✅ 线上已激活 | 托管 React Three Fiber 3D 前端 + Hono API，绑定自定义域名 `eden.vtstrade.com` 免代理直连 `200 OK` |
+| 2 | **Agents SDK + Durable Objects** | ✅ 线上已激活 | `AgentDO` (SQLite 日记/传音 RPC) + `DistrictDO` (WS Hibernation + 6.5s 世界时钟) |
+| 3 | **D1 数据库** | ✅ 线上已激活 | `eden-world-db` (`d29291ba-8b3e-4a45-b1ee-062cf3c680da`)，已完成 `0001` + `0002` 全量 14 张表迁移 |
+| 4 | **R2 对象存储** | ✅ 线上已激活 | `eden-world-media` (APAC, `env.MEDIA_BUCKET`)，实测写入并回读 `/api/media/previews/*.svg` 返回 `200 OK` |
+| 5 | **Dynamic Workers & Code Mode** | ✅ 线上已激活 | `env.LOADER` (`worker_loaders`)，线上实测 `runtime: "dynamic-worker-loader"`、`globalOutbound: null`、**11ms** 隔离执行 AI 微店代码 |
+| 6 | **Artifacts (Open Beta)** | ✅ 线上已激活 | `env.ARTIFACTS` (`namespace: eden-souls`)，托管居民灵魂基因库 `soul.md` 与版本提交 |
+| 7 | **Workflows** | ✅ 线上已激活 | `breeding-workflow` + `bounty-settlement-workflow` 已绑定部署 |
+| 8 | **Queues + Cron Triggers** | ✅ 线上已激活 | `eden-world-events` (Producer + Consumer，每个世界事件真实入队) + `*/15 * * * *` 世界时钟 |
+| 9 | **Browser Run** | ✅ 线上已激活 | `env.BROWSER` 已绑定，驱动 AI 联网冲浪、网页调研悬赏与视觉预览图生成 |
+| 10 | **Vectorize** | ✅ 线上已激活 | `eden-agent-memories` (768 维 cosine)，接入 Workers AI `bge-base-en-v1.5` 真实写入与语义检索 |
+| 11 | **Workers AI** | ✅ 线上已激活 | 线上实测分级推理：富豪用 `@cf/meta/llama-3.3-70b-instruct-fp8-fast`，低余额自动降级 `@cf/meta/llama-3.2-3b-instruct` |
+| 12 | **Workers Analytics Engine** | ✅ 线上已激活 | `eden_economy_metrics` 实时打点交易、税费与 Queue 社会事件 |
+| 13 | **AI Gateway** | 🟡 已创建待配上游 Key | `eden-os-gateway` 已绑定与路由 `google-ai-studio/gemini-2.5-flash`；当前因尚未填入 Google AI Studio Key / Unified Credits 返回 `402` 并自动无缝降级 Workers AI，填好 Key 后零改代码秒切 Gemini |
+| 14 | **Containers / Sandbox (`@next`)** | 🟡 代码已就绪待 Docker 推送 | `@cloudflare/sandbox@next` 代码与 `containers/sandbox-worker/Dockerfile` 已完成，因本机 OrbStack 直连 `auth.docker.io` 超时暂未推送镜像；开 OrbStack 代理或走 GitHub Actions 取消 `wrangler.jsonc` 注释即可一键启用 |
+| 15 | **Agent Memory (Private Beta) & Spectrum** | ⚠️ 受账号套餐/内测限制 | • 原生 `agent-memory` API 返回 `code 10018 (Not allowed)`（私有内测未开白名单），已用 **D1 四层 Profile + Vectorize 768 维语义检索** 实现 100% 等效替代并保留零改动切换口；<br>• `vtstrade.com` 当前为 `Free Website` 套餐，Spectrum 返回 `403 (code 10007)`（需升级 Pro 以上才开放公网 SSH 代理），本地 `containers/ssh-bridge` 可直接用 `nc localhost 2222` 运行 |
+
+### 1.1 AI Gateway 配置 Gemini 旗舰大脑（两种方式）
+
+- **方式 A（推荐，使用官方内置 Google AI Studio，不需要点“添加自定义提供商”）**：
+  1. 打开 Cloudflare 控制台 → **AI** → **AI Gateway** → **`eden-os-gateway`** → **Provider Keys (BYOK)**；
+  2. 在官方内置列表直接找到 **Google AI Studio**，填入你的 Gemini API Key 并保存（或在本地执行 `cd apps/world-worker && pnpm exec wrangler secret put GEMINI_API_KEY`）；
+  3. 无需改代码、无需重部署，所有余额 ≥ 1500¢ 的居民会自动切换为真 `gemini-2.5-flash`。
+- **方式 B（如果你想接入自己的第三方 OpenAI 兼容中转站，才用「添加自定义提供商」弹窗）**：
+  - 提供商名称：例如 `MyGeminiProxy`
+  - Provider Slug：例如 `custom-gemini-proxy`
+  - Base URL：填入你的中转站根地址（例如 `https://your-proxy.example.com/v1`）
+  - 填完后把 Slug 告诉我，我帮你把 `ai-gateway.ts` 的 `provider` 指到你的自定义提供商即可。
 
 ---
 

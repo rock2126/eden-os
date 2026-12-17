@@ -1,3 +1,4 @@
+import { Sandbox } from "@cloudflare/sandbox";
 import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -35,7 +36,7 @@ import { appendEvent, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "
 import { BountySettlementWorkflow, executeBountyWork, settleBountyReview } from "./workflows/bounty-settlement-workflow";
 import { BreedingWorkflow, executeBreedingPipeline } from "./workflows/breeding-workflow";
 
-export { AgentDO, DistrictDO, BreedingWorkflow, BountySettlementWorkflow };
+export { AgentDO, DistrictDO, Sandbox, BreedingWorkflow, BountySettlementWorkflow };
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -530,6 +531,10 @@ export default {
 
   async queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
     for (const msg of batch.messages) {
+      const evt = msg.body as { type?: string; fromAgentId?: string } | undefined;
+      if (evt?.type) {
+        recordEconomyMetric(env, `queue_${evt.type}`, 1, evt.fromAgentId ?? "world");
+      }
       msg.ack();
     }
     await broadcastWorld(env);

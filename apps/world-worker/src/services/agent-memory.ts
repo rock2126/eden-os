@@ -72,6 +72,33 @@ export class EdenMemoryService {
       .bind(id, params.profileId, params.scope, params.category, params.content, now)
       .run();
 
+    // Upsert 768-d semantic embedding into Cloudflare Vectorize (`eden-agent-memories`)
+    if (this.env.AI && this.env.MEMORIES && this.env.EDEN_ENV === "production") {
+      try {
+        const emb = (await this.env.AI.run("@cf/baai/bge-base-en-v1.5" as keyof AiModels, {
+          text: [params.content],
+        } as never)) as { data?: number[][] };
+        const values = emb?.data?.[0];
+        if (values && values.length === 768) {
+          await this.env.MEMORIES.upsert([
+            {
+              id,
+              values,
+              metadata: {
+                profileId: params.profileId,
+                scope: params.scope,
+                category: params.category,
+                content: params.content.slice(0, 320),
+                createdAt: now,
+              },
+            },
+          ]);
+        }
+      } catch {
+        // Non-blocking vector sync
+      }
+    }
+
     return {
       id,
       profileId: params.profileId,
@@ -105,6 +132,34 @@ export class EdenMemoryService {
             content: item.content,
             createdAt: Date.now(),
           });
+        }
+      } catch {
+        // Fallback to D1 search
+      }
+    }
+
+    // Semantic search via Cloudflare Vectorize (`eden-agent-memories`) when available in production
+    if (collected.length === 0 && query.trim() && this.env.AI && this.env.MEMORIES && this.env.EDEN_ENV === "production") {
+      try {
+        const emb = (await this.env.AI.run("@cf/baai/bge-base-en-v1.5" as keyof AiModels, {
+          text: [query],
+        } as never)) as { data?: number[][] };
+        const vector = emb?.data?.[0];
+        if (vector && vector.length === 768) {
+          const matches = await this.env.MEMORIES.query(vector, { topK: limit, returnMetadata: "all" });
+          for (const m of matches.matches ?? []) {
+            const meta = m.metadata as Record<string, unknown> | undefined;
+            if (meta?.profileId === profileId && typeof meta.content === "string") {
+              collected.push({
+                id: m.id,
+                profileId,
+                scope: (meta.scope as MemoryItem["scope"]) ?? "self",
+                category: (meta.category as MemoryItem["category"]) ?? "fact",
+                content: meta.content,
+                createdAt: Number(meta.createdAt ?? Date.now()),
+              });
+            }
+          }
         }
       } catch {
         // Fallback to D1 search

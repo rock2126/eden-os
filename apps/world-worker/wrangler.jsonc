@@ -28,6 +28,18 @@
       "new_sqlite_classes": ["AgentDO", "DistrictDO"]
     }
   ],
+  // Enable when Docker Hub is reachable (OrbStack proxy / CI) to push cloudflare/sandbox:next:
+  // Add { "name": "SANDBOX", "class_name": "Sandbox" } to durable_objects, add v2 migration, and:
+  // "containers": [{ "class_name": "Sandbox", "image": "../../containers/sandbox-worker/Dockerfile", "max_instances": 4 }],
+  "worker_loaders": [
+    { "binding": "LOADER" }
+  ],
+  "artifacts": [
+    {
+      "binding": "ARTIFACTS",
+      "namespace": "eden-souls"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
