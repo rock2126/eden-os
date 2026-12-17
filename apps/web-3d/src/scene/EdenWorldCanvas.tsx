@@ -125,6 +125,8 @@ function OrbitAndFollowController() {
 
   if (cameraMode === "first_person" && gamePhase === "playing") return null;
 
+  const isMobile = typeof window !== "undefined" && window.innerWidth <= 820;
+
   return (
     <OrbitControls
       ref={controlsRef}
@@ -132,6 +134,13 @@ function OrbitAndFollowController() {
       enabled={gamePhase === "playing"}
       enableDamping
       dampingFactor={0.06}
+      rotateSpeed={isMobile ? 0.72 : 1.0}
+      panSpeed={isMobile ? 0.85 : 1.0}
+      zoomSpeed={isMobile ? 0.9 : 1.0}
+      touches={{
+        ONE: THREE.TOUCH.ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
+      }}
       minDistance={5.5}
       maxDistance={260}
       maxPolarAngle={Math.PI / 2.06}
@@ -251,7 +260,11 @@ export function EdenWorldCanvas() {
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const selectAgent = useEdenStore((s) => s.selectAgent);
-  const [renderScale, setRenderScale] = useState(1.75);
+  const isMobileViewport = useMemo(
+    () => typeof window !== "undefined" && (window.innerWidth <= 820 || window.matchMedia?.("(pointer: coarse)")?.matches),
+    []
+  );
+  const [renderScale, setRenderScale] = useState(isMobileViewport ? 1.35 : 1.75);
 
   const baseAtmo = getAtmosphere(dayNightMode, worldHour);
   const atmo =
@@ -266,12 +279,12 @@ export function EdenWorldCanvas() {
       shadows="percentage"
       dpr={[1, renderScale]}
       gl={{
-        antialias: true,
+        antialias: !isMobileViewport,
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 1.08,
         powerPreference: "high-performance",
       }}
-      camera={{ position: [34, 34, 62], fov: 46, near: 0.3, far: 760 }}
+      camera={{ position: [34, 34, 62], fov: isMobileViewport ? 56 : 46, near: 0.3, far: 760 }}
       style={{ width: "100%", height: "100%" }}
       onPointerMissed={() => {
         const st = useEdenStore.getState();
@@ -282,9 +295,9 @@ export function EdenWorldCanvas() {
     >
       <PerformanceMonitor
         bounds={() => [30, 58]}
-        onDecline={() => setRenderScale(1.25)}
-        onIncline={() => setRenderScale(1.75)}
-        onFallback={() => setRenderScale(1.1)}
+        onDecline={() => setRenderScale(isMobileViewport ? 1.0 : 1.25)}
+        onIncline={() => setRenderScale(isMobileViewport ? 1.35 : 1.75)}
+        onFallback={() => setRenderScale(1.0)}
       />
       <AdaptiveDpr pixelated />
       <AdaptiveEvents />
@@ -292,7 +305,7 @@ export function EdenWorldCanvas() {
       <fog attach="fog" args={[atmo.fog, 115, 420]} />
 
       {/* Local Procedural HDRI Environment Map (PMREM IBL) for genuine glass, car & ocean reflections */}
-      <Environment resolution={256} frames={1}>
+      <Environment resolution={isMobileViewport ? 128 : 256} frames={1}>
         <Lightformer form="ring" intensity={1.8} color={atmo.envTop} scale={30} position={[0, 20, 0]} rotation={[Math.PI / 2, 0, 0]} />
         <Lightformer form="rect" intensity={2.6} color={atmo.envHorizon} scale={[45, 10, 1]} position={[-25, 6, 30]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={1.4} color="#38bdf8" scale={[35, 8, 1]} position={[25, 8, -25]} target={[0, 0, 0]} />
@@ -310,7 +323,7 @@ export function EdenWorldCanvas() {
       )}
 
       {atmo.effective !== "day" && (
-        <Stars radius={165} depth={65} count={2400} factor={3.4} saturation={0.3} fade speed={0.4} />
+        <Stars radius={165} depth={65} count={isMobileViewport ? 1100 : 2400} factor={3.4} saturation={0.3} fade speed={0.4} />
       )}
 
       <ambientLight intensity={atmo.ambient} color="#e2e8f0" />
@@ -320,8 +333,8 @@ export function EdenWorldCanvas() {
         intensity={atmo.sunIntensity}
         color={atmo.sunColor}
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={isMobileViewport ? 1024 : 2048}
+        shadow-mapSize-height={isMobileViewport ? 1024 : 2048}
         shadow-bias={-0.0004}
         shadow-camera-left={-85}
         shadow-camera-right={85}

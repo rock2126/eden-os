@@ -31,33 +31,16 @@ export function ModalShell({
   if (!open) return null;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 55,
-        background: "rgba(2, 6, 23, 0.72)",
-        backdropFilter: "blur(10px)",
-        WebkitBackdropFilter: "blur(10px)",
-        display: "grid",
-        placeItems: "center",
-        padding: 18,
-      }}
-      onClick={onClose}
-    >
+    <div className="modal-overlay" onClick={onClose}>
       <div
-        className="hud-glass-strong animate-in"
+        className="hud-glass-strong animate-in modal-dialog"
         style={{
           width,
-          maxHeight: "88vh",
-          borderRadius: 18,
-          display: "flex",
-          flexDirection: "column",
-          overflow: "hidden",
           borderColor: `${accent}44`,
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sheet-drag-handle" onClick={onClose} />
         {/* Top Accent Rail */}
         <div
           style={{
@@ -69,20 +52,8 @@ export function ModalShell({
         />
 
         {/* Modal Header */}
-        <div
-          style={{
-            padding: "14px 18px",
-            borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            flexWrap: "wrap",
-            background: "rgba(15, 23, 42, 0.45)",
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0 }}>
+        <div className="modal-header">
+          <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0, flex: 1 }}>
             {icon && (
               <div
                 style={{
@@ -101,7 +72,7 @@ export function ModalShell({
               </div>
             )}
             <div style={{ minWidth: 0 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 800, color: "#f8fafc", letterSpacing: "-0.01em" }}>{title}</h2>
+              <h2 style={{ fontSize: 15, fontWeight: 800, color: "#f8fafc", letterSpacing: "-0.01em" }}>{title}</h2>
               {subtitle && <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>{subtitle}</div>}
             </div>
           </div>
@@ -130,18 +101,7 @@ export function ModalShell({
         </div>
 
         {/* Scrollable Content */}
-        <div
-          className="hud-scroll"
-          style={{
-            padding: 18,
-            display: "flex",
-            flexDirection: "column",
-            gap: 14,
-            flex: 1,
-          }}
-        >
-          {children}
-        </div>
+        <div className="hud-scroll modal-body">{children}</div>
       </div>
     </div>
   );

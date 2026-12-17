@@ -144,6 +144,7 @@ export function GameLauncherOverlay() {
     const pct = Math.round(progress);
     return (
       <div
+        className="hud-scroll"
         style={{
           position: "fixed",
           inset: 0,
@@ -155,7 +156,8 @@ export function GameLauncherOverlay() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          padding: "36px clamp(24px, 5vw, 64px)",
+          gap: 16,
+          padding: "max(24px, env(safe-area-inset-top)) clamp(16px, 5vw, 64px) max(24px, env(safe-area-inset-bottom))",
         }}
       >
         {/* Top Engine Brand Strip */}
@@ -307,18 +309,21 @@ export function GameLauncherOverlay() {
             bottom: 72,
             left: "50%",
             transform: "translateX(-50%)",
-            padding: "10px 22px",
+            padding: "9px 16px",
             borderRadius: 999,
             background: "rgba(4, 7, 18, 0.78)",
             border: "1px solid rgba(56, 189, 248, 0.45)",
             backdropFilter: "blur(14px)",
             display: "flex",
             alignItems: "center",
-            gap: 10,
-            fontSize: 13,
+            gap: 8,
+            fontSize: 12,
             fontWeight: 700,
             color: "#f8fafc",
             whiteSpace: "nowrap",
+            maxWidth: "calc(100vw - 24px)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
           }}
         >
           <Compass size={15} color="#38bdf8" className="spin-icon" />
@@ -336,6 +341,7 @@ export function GameLauncherOverlay() {
 
   return (
     <div
+      className="hud-scroll"
       style={{
         position: "fixed",
         inset: 0,
@@ -345,7 +351,8 @@ export function GameLauncherOverlay() {
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        padding: "28px clamp(22px, 4.5vw, 56px)",
+        gap: 18,
+        padding: "max(18px, env(safe-area-inset-top)) clamp(16px, 4.5vw, 56px) max(20px, env(safe-area-inset-bottom))",
       }}
     >
       {/* Top Status Bar */}

@@ -369,21 +369,8 @@ export function AgentInspector() {
     lifeSummary.motiveTone === "good" ? "#34d399" : lifeSummary.motiveTone === "warn" ? "#facc15" : "#fb7185";
 
   return (
-    <aside
-      className="hud-glass-strong animate-in"
-      style={{
-        position: "fixed",
-        right: 14,
-        top: 72,
-        bottom: 84,
-        width: "min(384px, calc(100vw - 28px))",
-        zIndex: 20,
-        borderRadius: 16,
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-      }}
-    >
+    <aside className="hud-glass-strong animate-in drawer-panel-right">
+      <div className="sheet-drag-handle" onClick={() => selectAgent(null, false)} />
       {/* Top Switcher & Camera Follow Bar */}
       <div
         style={{

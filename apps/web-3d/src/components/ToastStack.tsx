@@ -45,21 +45,7 @@ export function ToastStack() {
   if (toasts.length === 0) return null;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        bottom: 84,
-        left: "50%",
-        transform: "translateX(-50%)",
-        zIndex: 65,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 7,
-        pointerEvents: "none",
-        maxWidth: "min(620px, 90vw)",
-      }}
-    >
+    <div className="toast-stack-shell">
       {toasts.map((item) => {
         const meta = TONE_STYLE[item.tone];
         return (

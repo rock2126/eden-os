@@ -49,22 +49,17 @@ export function BottomDock() {
   };
 
   return (
-    <nav
-      className="hud-glass"
-      style={{
-        position: "fixed",
-        bottom: 14,
-        left: "50%",
-        transform: "translateX(-50%)",
-        zIndex: 26,
-        borderRadius: 18,
-        padding: "5px 8px",
-        display: "flex",
-        alignItems: "center",
-        gap: 3,
-        maxWidth: "calc(100vw - 24px)",
-      }}
-    >
+    <nav className="hud-glass dock-shell hud-scroll-x">
+      {/* Compact Citizens button for mobile & tablet where portrait strip is collapsed */}
+      <button
+        onClick={() => toggleDrawerGroup("citizens", ["citizens"])}
+        title="AI 居民名册与财富排行"
+        className={`dock-item dock-citizens-compact ${leftDrawerOpen && leftTab === "citizens" ? "active" : ""}`}
+      >
+        <Users size={16} color="#a78bfa" />
+        <span>居民 ({agents.length})</span>
+      </button>
+
       {/* World Feed & Social */}
       <button
         onClick={() => toggleDrawerGroup("events", ["events", "moments"])}
@@ -136,18 +131,8 @@ export function BottomDock() {
         <span>社会大盘</span>
       </button>
 
-      <Divider />
-
-      {/* Sims / inZOI Quick Resident Portrait Switcher */}
-      <div
-        className="dock-portrait-strip"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 5,
-          padding: "0 4px",
-        }}
-      >
+      <div className="dock-portrait-strip" style={{ display: "flex", alignItems: "center", gap: 5, padding: "0 4px" }}>
+        <Divider />
         {quickPortraits.map((agent) => {
           const isSelected = selectedAgentId === agent.id;
           const moodDot =

@@ -273,19 +273,20 @@ export function CommandPalette() {
         zIndex: 70,
         background: "rgba(2, 6, 23, 0.72)",
         backdropFilter: "blur(8px)",
+        WebkitBackdropFilter: "blur(8px)",
         display: "flex",
         alignItems: "flex-start",
         justifyContent: "center",
-        paddingTop: "11vh",
-        paddingInline: 16,
+        paddingTop: "max(16px, min(10dvh, 84px))",
+        paddingInline: 10,
       }}
       onClick={() => setOpen(false)}
     >
       <div
         className="hud-glass-strong animate-in"
         style={{
-          width: "min(600px, 94vw)",
-          maxHeight: "70vh",
+          width: "min(600px, calc(100vw - 20px))",
+          maxHeight: "min(74dvh, calc(100dvh - 48px))",
           borderRadius: 16,
           display: "flex",
           flexDirection: "column",

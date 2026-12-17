@@ -201,18 +201,29 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
   setSnapshot: (snapshot) => set({ snapshot }),
   setWsConnected: (wsConnected) => set({ wsConnected }),
   selectAgent: (selectedAgentId, follow = false) =>
-    set((state) => ({
-      selectedAgentId,
-      cameraMode:
-        state.cameraMode === "first_person"
-          ? "first_person"
-          : selectedAgentId && follow
-            ? "follow"
-            : state.cameraMode === "follow" && !selectedAgentId
-              ? "orbit"
-              : state.cameraMode,
-    })),
-  setLeftDrawerOpen: (leftDrawerOpen) => set({ leftDrawerOpen }),
+    set((state) => {
+      const isNarrow = typeof window !== "undefined" && window.innerWidth <= 820;
+      return {
+        selectedAgentId,
+        leftDrawerOpen: isNarrow && selectedAgentId ? false : state.leftDrawerOpen,
+        cameraMode:
+          state.cameraMode === "first_person"
+            ? "first_person"
+            : selectedAgentId && follow
+              ? "follow"
+              : state.cameraMode === "follow" && !selectedAgentId
+                ? "orbit"
+                : state.cameraMode,
+      };
+    }),
+  setLeftDrawerOpen: (leftDrawerOpen) =>
+    set((state) => {
+      const isNarrow = typeof window !== "undefined" && window.innerWidth <= 820;
+      return {
+        leftDrawerOpen,
+        selectedAgentId: isNarrow && leftDrawerOpen ? null : state.selectedAgentId,
+      };
+    }),
   setCameraMode: (cameraMode) => set({ cameraMode, pointerLocked: false }),
   flyToPreset: (cameraPreset) =>
     set((state) => {
@@ -236,13 +247,25 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
     })),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   setPlayerPose: (playerPose) => set({ playerPose }),
-  setLeftTab: (leftTab) => set({ leftTab, leftDrawerOpen: true }),
+  setLeftTab: (leftTab) =>
+    set((state) => {
+      const isNarrow = typeof window !== "undefined" && window.innerWidth <= 820;
+      return {
+        leftTab,
+        leftDrawerOpen: true,
+        selectedAgentId: isNarrow ? null : state.selectedAgentId,
+      };
+    }),
   setDayNightMode: (dayNightMode) => set({ dayNightMode }),
   setShowLabels: (showLabels) => set({ showLabels }),
   setActiveModal: (activeModal) =>
-    set({
-      activeModal,
-      commandPaletteOpen: false,
+    set((state) => {
+      const isNarrow = typeof window !== "undefined" && window.innerWidth <= 820;
+      return {
+        activeModal,
+        commandPaletteOpen: false,
+        leftDrawerOpen: isNarrow && activeModal ? false : state.leftDrawerOpen,
+      };
     }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setSimSpeed: (simSpeed) => set({ simSpeed }),

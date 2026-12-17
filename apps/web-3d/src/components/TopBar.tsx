@@ -133,17 +133,20 @@ export function TopBar() {
     setToast(`光照模式已切换：${MODE_LABEL[next]}`, "info");
   };
 
+  const activeModal = useEdenStore((s) => s.activeModal);
+
   return (
+    <>
     <header className="hud-glass topbar-shell">
       {/* Left: Brand, World Clock, Schedule Phase & Core KPI */}
-      <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         <button
           onClick={returnToTitle}
           title="返回游戏主菜单首页"
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 7,
+            gap: 6,
             flexShrink: 0,
             background: "transparent",
             padding: 0,
@@ -165,7 +168,10 @@ export function TopBar() {
           >
             E
           </div>
-          <span style={{ fontWeight: 800, fontSize: 13, letterSpacing: "0.02em", color: "#f8fafc" }}>
+          <span
+            className="hide-on-xs"
+            style={{ fontWeight: 800, fontSize: 13, letterSpacing: "0.02em", color: "#f8fafc" }}
+          >
             EDEN<span style={{ color: "#38bdf8" }}>OS</span>
           </span>
           <span
@@ -175,7 +181,10 @@ export function TopBar() {
           />
         </button>
 
-        <div style={{ height: 18, width: 1, background: "rgba(255,255,255,0.1)", flexShrink: 0 }} />
+        <div
+          className="hide-on-xs"
+          style={{ height: 18, width: 1, background: "rgba(255,255,255,0.1)", flexShrink: 0 }}
+        />
 
         {/* Sims-Style World Clock & Circadian Schedule Pill */}
         <div
@@ -183,8 +192,8 @@ export function TopBar() {
           style={{
             display: "inline-flex",
             alignItems: "center",
-            gap: 6,
-            padding: "3px 9px",
+            gap: 5,
+            padding: "3px 8px",
             borderRadius: 999,
             background: "rgba(15, 23, 42, 0.72)",
             border: "1px solid rgba(255,255,255,0.08)",
@@ -195,7 +204,9 @@ export function TopBar() {
         >
           <Clock size={11} color={phase.accent} />
           <strong style={{ color: "#f8fafc", fontFamily: "var(--font-mono)" }}>{formatWorldClock(worldHour)}</strong>
-          <span style={{ color: phase.accent, fontWeight: 700 }}>{phase.zhLabel}</span>
+          <span className="hide-on-xs" style={{ color: phase.accent, fontWeight: 700 }}>
+            {phase.zhLabel}
+          </span>
           <span style={{ color: "#cbd5e1" }}>{weatherBadge}</span>
         </div>
 
@@ -218,6 +229,7 @@ export function TopBar() {
 
         {busy && (
           <div
+            className="hide-on-xs"
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -297,7 +309,7 @@ export function TopBar() {
         <button
           onClick={() => {
             setCameraMode("first_person");
-            setToast("👁️ 第一人称沉浸观察模式 · WASD 漫步 · 拖拽环顾 · 按 V / ESC 退出", "info");
+            setToast("👁️ 第一人称沉浸观察模式 · WASD / 虚拟摇杆漫步 · 拖拽环顾", "info");
           }}
           title="进入第一视角街头漫步 (快捷键 V)"
           className="pill-btn accent-pink"
@@ -312,19 +324,31 @@ export function TopBar() {
       {/* Right: Command Palette, Environment Utilities & Sims Time-Speed Controls */}
       <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
         <button
+          onClick={() => {
+            setCameraMode("first_person");
+            setToast("👁️ 第一视角漫步 · 左手摇杆行走 · 滑屏环顾 · 右手跳跃/冲刺", "info");
+          }}
+          title="进入第一视角触控漫步"
+          className="pill-btn accent-pink mobile-only"
+          style={{ padding: "0 8px" }}
+        >
+          <Eye size={13} />
+        </button>
+
+        <button
           onClick={() => setCommandPaletteOpen(true)}
           title="快速搜索居民、地标与指令 (⌘K / Ctrl+K)"
           className="pill-btn"
-          style={{ padding: "0 9px", gap: 6 }}
+          style={{ padding: "0 8px", gap: 6 }}
         >
-          <Search size={12} color="#94a3b8" />
+          <Search size={13} color="#94a3b8" />
           <span className="kbd-hint">⌘K</span>
         </button>
 
         <button
           onClick={cycleDayNight}
           title={`光照：${MODE_LABEL[dayNightMode]}（点击切换）`}
-          className="pill-btn"
+          className="pill-btn hide-on-mobile"
           style={{ padding: "0 8px" }}
         >
           {dayNightMode === "day" ? <Sun size={13} /> : dayNightMode === "sunset" ? <Sunset size={13} /> : <Moon size={13} />}
@@ -333,7 +357,7 @@ export function TopBar() {
         <button
           onClick={() => setShowLabels(!showLabels)}
           title="显示/隐藏 3D 地标与居民名牌 (快捷键 L)"
-          className={`pill-btn ${showLabels ? "active" : ""}`}
+          className={`pill-btn hide-on-mobile ${showLabels ? "active" : ""}`}
           style={{ padding: "0 8px" }}
         >
           <Tag size={12} />
@@ -346,14 +370,14 @@ export function TopBar() {
             if (next) speakCyberVoice("EdenOS 空间语音播报已开启");
           }}
           title="空间语音新闻播报开关"
-          className={`pill-btn ${voiceEnabled ? "active" : ""}`}
+          className={`pill-btn hide-on-mobile ${voiceEnabled ? "active" : ""}`}
           style={{ padding: "0 8px" }}
         >
           {voiceEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
         </button>
 
         {/* Sims-Style Playback Speed Controls */}
-        <div className="segmented-group" title="模拟演进倍速控制">
+        <div className="segmented-group hide-on-mobile" title="模拟演进倍速控制">
           <button
             onClick={() => {
               setSimSpeed(0);
@@ -394,9 +418,11 @@ export function TopBar() {
           onClick={triggerExpandFrontier}
           title="立即自主开拓并程序化生成全新连通地图板块"
           className="pill-btn accent-emerald"
-          style={{ height: 28, padding: "0 10px" }}
+          style={{ height: 28, padding: "0 9px" }}
         >
-          <Compass size={12} /> 开拓 ({snapshot?.mapSectors?.length ?? 0})
+          <Compass size={12} />
+          <span className="hide-on-xs">开拓</span>
+          <span>({snapshot?.mapSectors?.length ?? 0})</span>
         </button>
 
         <button
@@ -408,7 +434,7 @@ export function TopBar() {
             alignItems: "center",
             gap: 4,
             height: 28,
-            padding: "0 12px",
+            padding: "0 10px",
             borderRadius: 999,
             fontSize: 11,
             fontWeight: 700,
@@ -418,9 +444,128 @@ export function TopBar() {
             whiteSpace: "nowrap",
           }}
         >
-          <StepForward size={12} /> 推演
+          <StepForward size={12} />
+          <span>推演</span>
         </button>
       </div>
     </header>
+
+    {/* Mobile Scrollable Quick Camera & Environment Pill Strip (<= 820px) */}
+    {!activeModal && (
+      <div className="hud-glass topbar-mobile-subbar hud-scroll-x">
+        {followedAgent && (
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              height: 26,
+              padding: "0 6px 0 9px",
+              borderRadius: 999,
+              background: "rgba(56, 189, 248, 0.22)",
+              border: "1px solid rgba(56, 189, 248, 0.55)",
+              fontSize: 11,
+              fontWeight: 700,
+              color: "#e0f2fe",
+              flexShrink: 0,
+            }}
+          >
+            <Crosshair size={11} color="#38bdf8" />
+            <span>跟随 {followedAgent.name}</span>
+            <button
+              onClick={() => setCameraMode("orbit")}
+              style={{
+                background: "rgba(2, 6, 23, 0.45)",
+                color: "#7dd3fc",
+                borderRadius: 999,
+                width: 17,
+                height: 17,
+                display: "grid",
+                placeItems: "center",
+              }}
+            >
+              <X size={10} />
+            </button>
+          </div>
+        )}
+
+        {PRESET_ORDER.map((id) => {
+          const preset = CAMERA_PRESETS[id];
+          const isActive = cameraMode === "orbit" && cameraPreset === id;
+          return (
+            <button
+              key={id}
+              onClick={() => flyToPreset(id)}
+              className={`pill-btn ${isActive ? "active" : ""}`}
+              style={{ height: 26, padding: "0 10px", flexShrink: 0 }}
+            >
+              {preset.shortLabel}
+            </button>
+          );
+        })}
+
+        <div style={{ width: 1, height: 16, background: "rgba(255,255,255,0.12)", flexShrink: 0 }} />
+
+        <button
+          onClick={cycleDayNight}
+          className="pill-btn"
+          style={{ height: 26, padding: "0 9px", flexShrink: 0 }}
+        >
+          {dayNightMode === "day" ? <Sun size={12} /> : dayNightMode === "sunset" ? <Sunset size={12} /> : <Moon size={12} />}
+          <span>{MODE_LABEL[dayNightMode]}</span>
+        </button>
+
+        <button
+          onClick={() => setShowLabels(!showLabels)}
+          className={`pill-btn ${showLabels ? "active" : ""}`}
+          style={{ height: 26, padding: "0 9px", flexShrink: 0 }}
+        >
+          <Tag size={11} /> 名牌
+        </button>
+
+        <button
+          onClick={() => {
+            const next = !voiceEnabled;
+            setVoiceEnabled(next);
+            if (next) speakCyberVoice("EdenOS 空间语音播报已开启");
+          }}
+          className={`pill-btn ${voiceEnabled ? "active" : ""}`}
+          style={{ height: 26, padding: "0 9px", flexShrink: 0 }}
+        >
+          {voiceEnabled ? <Volume2 size={12} /> : <VolumeX size={12} />} 语音
+        </button>
+
+        <button
+          onClick={() => {
+            const next = simSpeed === 0 ? 1 : simSpeed === 1 ? 2 : 0;
+            setSimSpeed(next);
+            setToast(next === 0 ? "⏸️ 已暂停自动演进" : `▶️ 自动演进 ${next}x 已开启`, "info");
+          }}
+          className={`pill-btn ${simSpeed > 0 ? "active" : ""}`}
+          style={{ height: 26, padding: "0 9px", flexShrink: 0 }}
+        >
+          {simSpeed === 0 ? <Pause size={11} /> : simSpeed === 2 ? <FastForward size={11} /> : <Play size={11} />}
+          <span>{simSpeed === 0 ? "已暂停" : `${simSpeed}x`}</span>
+        </button>
+
+        {busy && (
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              fontSize: 10,
+              color: "#7dd3fc",
+              fontWeight: 700,
+              padding: "0 6px",
+              flexShrink: 0,
+            }}
+          >
+            <Loader2 size={11} className="spin-icon" /> {busyLabel ?? "同步中"}
+          </span>
+        )}
+      </div>
+    )}
+    </>
   );
 }

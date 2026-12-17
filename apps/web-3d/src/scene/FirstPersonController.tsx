@@ -8,6 +8,7 @@ import {
   getGroundHeight,
   resolveHorizontalCollision,
 } from "./worldPhysics";
+import { mobileTouchInput, resetMobileTouchInput } from "./mobileInput";
 
 const EYE_HEIGHT = 1.72;
 const PLAYER_RADIUS = 0.48;
@@ -40,6 +41,11 @@ export function FirstPersonController() {
     lastX: 0,
     lastY: 0,
   });
+  const touchLook = useRef<{ id: number | null; lastX: number; lastY: number }>({
+    id: null,
+    lastX: 0,
+    lastY: 0,
+  });
 
   const forward = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
@@ -52,6 +58,7 @@ export function FirstPersonController() {
       if (document.pointerLockElement) {
         document.exitPointerLock();
       }
+      resetMobileTouchInput();
       setPointerLocked(false);
       return;
     }
@@ -171,12 +178,53 @@ export function FirstPersonController() {
     };
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
 
+    // Multi-touch look on the 3D canvas (allows simultaneous left-thumb virtual joystick + right-thumb camera swipe)
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.target !== dom || touchLook.current.id !== null) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      touchLook.current = { id: t.identifier, lastX: t.clientX, lastY: t.clientY };
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchLook.current.id === null) return;
+      for (let i = 0; i < e.touches.length; i++) {
+        const t = e.touches[i];
+        if (t.identifier === touchLook.current.id) {
+          const dx = t.clientX - touchLook.current.lastX;
+          const dy = t.clientY - touchLook.current.lastY;
+          touchLook.current.lastX = t.clientX;
+          touchLook.current.lastY = t.clientY;
+          targetLook.current.yaw -= dx * 0.0055;
+          targetLook.current.pitch = Math.max(
+            -Math.PI / 2.3,
+            Math.min(Math.PI / 2.3, targetLook.current.pitch - dy * 0.005)
+          );
+          break;
+        }
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (touchLook.current.id === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === touchLook.current.id) {
+          touchLook.current.id = null;
+          break;
+        }
+      }
+    };
+
     document.addEventListener("pointerlockchange", onPointerLockChange);
     dom.addEventListener("mousedown", onMouseDown);
     dom.addEventListener("dblclick", onDblClick);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     dom.addEventListener("contextmenu", onContextMenu);
+    dom.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
     return () => {
       document.removeEventListener("pointerlockchange", onPointerLockChange);
       dom.removeEventListener("mousedown", onMouseDown);
@@ -184,6 +232,10 @@ export function FirstPersonController() {
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
       dom.removeEventListener("contextmenu", onContextMenu);
+      dom.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
     };
   }, [gamePhase, cameraMode, camera, gl, setPointerLocked]);
 
@@ -193,10 +245,20 @@ export function FirstPersonController() {
     const dt = Math.min(0.05, delta);
     const state = useEdenStore.getState();
     const k = keys.current;
-    const fInput = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-    const rInput = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
-    const sprinting = k.ShiftLeft || k.ShiftRight;
+    const keyForward = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+    const keyRight = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    const fInput = Math.max(-1, Math.min(1, keyForward + mobileTouchInput.moveY));
+    const rInput = Math.max(-1, Math.min(1, keyRight + mobileTouchInput.moveX));
+    const sprinting = Boolean(k.ShiftLeft || k.ShiftRight || mobileTouchInput.sprint);
     const speed = sprinting ? SPRINT_SPEED : WALK_SPEED;
+
+    if (mobileTouchInput.jumpQueued) {
+      mobileTouchInput.jumpQueued = false;
+      if (grounded.current) {
+        verticalVel.current = JUMP_VELOCITY;
+        grounded.current = false;
+      }
+    }
 
     camera.rotation.order = "YXZ";
     camera.rotation.y = THREE.MathUtils.damp(camera.rotation.y, targetLook.current.yaw, 18, dt);
