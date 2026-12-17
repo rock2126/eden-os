@@ -6,7 +6,7 @@
 
 ## 1. Cloudflare 全家桶 15 项能力真实落地审计（v0.5 Live）
 
-> **正式访问地址**：https://eden.vtstrade.com （Version `cc1f9de2-35d2-4fc5-9de0-c3c86baa59d7` · Account `cv`）
+> **正式访问地址**：https://eden.vtstrade.com （Version `65aa1867-43f8-4461-b68c-f6f0a2f6f922` · Account `cv`）
 
 | # | Cloudflare 产品 | 真实状态 | 线上资源 / 实测验证结果 |
 | :-: | :--- | :--- | :--- |
@@ -22,21 +22,14 @@
 | 10 | **Vectorize** | ✅ 线上已激活 | `eden-agent-memories` (768 维 cosine)，接入 Workers AI `bge-base-en-v1.5` 真实写入与语义检索 |
 | 11 | **Workers AI** | ✅ 线上已激活 | 线上实测分级推理：富豪用 `@cf/meta/llama-3.3-70b-instruct-fp8-fast`，低余额自动降级 `@cf/meta/llama-3.2-3b-instruct` |
 | 12 | **Workers Analytics Engine** | ✅ 线上已激活 | `eden_economy_metrics` 实时打点交易、税费与 Queue 社会事件 |
-| 13 | **AI Gateway** | 🟡 已创建待配上游 Key | `eden-os-gateway` 已绑定与路由 `google-ai-studio/gemini-2.5-flash`；当前因尚未填入 Google AI Studio Key / Unified Credits 返回 `402` 并自动无缝降级 Workers AI，填好 Key 后零改代码秒切 Gemini |
+| 13 | **AI Gateway** | ✅ 线上已激活 | `eden-os-gateway` 已绑定 **OpenRouter BYOK (`eden-os-gateway_openrouter_default`)** + `postpaid` Workers AI；实测三级真模型全通：`premium` 走 `deepseek/deepseek-v4.1-flash` (`200 OK`)、`standard` 走 `qwen/qwen3.8-flash` / Workers AI 8B、`economy` 走 Workers AI 3B |
 | 14 | **Containers / Sandbox (`@next`)** | 🟡 代码已就绪待 Docker 推送 | `@cloudflare/sandbox@next` 代码与 `containers/sandbox-worker/Dockerfile` 已完成，因本机 OrbStack 直连 `auth.docker.io` 超时暂未推送镜像；开 OrbStack 代理或走 GitHub Actions 取消 `wrangler.jsonc` 注释即可一键启用 |
 | 15 | **Agent Memory (Private Beta) & Spectrum** | ⚠️ 受账号套餐/内测限制 | • 原生 `agent-memory` API 返回 `code 10018 (Not allowed)`（私有内测未开白名单），已用 **D1 四层 Profile + Vectorize 768 维语义检索** 实现 100% 等效替代并保留零改动切换口；<br>• `vtstrade.com` 当前为 `Free Website` 套餐，Spectrum 返回 `403 (code 10007)`（需升级 Pro 以上才开放公网 SSH 代理），本地 `containers/ssh-bridge` 可直接用 `nc localhost 2222` 运行 |
 
-### 1.1 AI Gateway 配置 Gemini 旗舰大脑（两种方式）
+### 1.1 AI Gateway 模型路由配置（已启用 OpenRouter BYOK）
 
-- **方式 A（推荐，使用官方内置 Google AI Studio，不需要点“添加自定义提供商”）**：
-  1. 打开 Cloudflare 控制台 → **AI** → **AI Gateway** → **`eden-os-gateway`** → **Provider Keys (BYOK)**；
-  2. 在官方内置列表直接找到 **Google AI Studio**，填入你的 Gemini API Key 并保存（或在本地执行 `cd apps/world-worker && pnpm exec wrangler secret put GEMINI_API_KEY`）；
-  3. 无需改代码、无需重部署，所有余额 ≥ 1500¢ 的居民会自动切换为真 `gemini-2.5-flash`。
-- **方式 B（如果你想接入自己的第三方 OpenAI 兼容中转站，才用「添加自定义提供商」弹窗）**：
-  - 提供商名称：例如 `MyGeminiProxy`
-  - Provider Slug：例如 `custom-gemini-proxy`
-  - Base URL：填入你的中转站根地址（例如 `https://your-proxy.example.com/v1`）
-  - 填完后把 Slug 告诉我，我帮你把 `ai-gateway.ts` 的 `provider` 指到你的自定义提供商即可。
+- 当前 `eden-os-gateway` 已激活 `eden-os-gateway_openrouter_default`，Worker 零明文密钥运行，由 Cloudflare 边缘自动注入 OpenRouter BYOK 凭证。
+- 因靠近香港边缘节点时 OpenRouter 对 `google/*` 存在地理限制 (`403 Geo Restrictions`)，默认配置为全球无地理限制的 `deepseek/deepseek-v4.1-flash`（富豪）与 `qwen/qwen3.8-flash` / Workers AI 8B（中阶），低余额降级 Workers AI 3B。如需切回其他 OpenRouter 模型，修改 `wrangler.jsonc` 中的 `DEFAULT_GEMINI_MODEL` 重新部署即可。
 
 ---
 

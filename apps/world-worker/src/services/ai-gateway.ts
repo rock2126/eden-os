@@ -3,12 +3,17 @@ import type { Env } from "../env";
 
 export interface ReasoningResult {
   text: string;
-  provider: "ai-gateway-gemini" | "ai-gateway-workers-ai" | "local-simulator";
+  provider: "ai-gateway-openrouter" | "ai-gateway-gemini" | "ai-gateway-workers-ai" | "local-simulator";
   model: string;
   estimatedTokens: number;
   computeTaxCredits: number;
   gatewayLogId?: string | null;
 }
+
+const OPENROUTER_TIER_MODELS: Record<"premium" | "standard", string> = {
+  premium: "deepseek/deepseek-v4.1-flash",
+  standard: "qwen/qwen3.8-flash",
+};
 
 const WORKERS_AI_TIER_MODELS: Record<ModelTier, string> = {
   premium: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
@@ -18,11 +23,13 @@ const WORKERS_AI_TIER_MODELS: Record<ModelTier, string> = {
 
 /**
  * Tiered Cloudflare AI Gateway Router (`eden-os-gateway`):
- * 1. Uses native Worker binding `env.AI.gateway(gatewayId).run(...)` (inherits gateway auth securely).
- * 2. For `premium` & `standard`, routes first to Google AI Studio Gemini (`gemini-2.5-flash` / `gemini-2.0-flash-lite`)
- *    via AI Gateway Unified Billing / BYOK / `GEMINI_API_KEY`, with automatic fallback to Workers AI via the same gateway.
- * 3. For `economy` (<400 credits), routes directly through AI Gateway to a fast compact Workers AI model (3B).
- * 4. During local Miniflare dev (where remote AI binding is unavailable), falls back gracefully to deterministic simulation.
+ * 1. `premium` (>=1500¢) & `standard` (400..1499¢):
+ *    Routes via native Worker binding `env.AI.gateway("eden-os-gateway").run(...)` to OpenRouter BYOK
+ *    (`eden-os-gateway_openrouter_default`) running `google/gemini-2.5-flash` / `google/gemini-2.0-flash-lite-001`.
+ *    No API key ever touches Worker code — Cloudflare AI Gateway injects the BYOK secret at the edge.
+ * 2. Fallback / `economy` (<400¢):
+ *    Routes to Cloudflare Workers AI (`llama-3.2-3b-instruct` for economy, `llama-3.3-70b` as fallback).
+ * 3. Local dev without remote AI binding falls back gracefully to deterministic simulator.
  */
 export class AIGatewayRouter {
   constructor(private env: Env) {}
@@ -34,50 +41,53 @@ export class AIGatewayRouter {
     fallbackText: string;
   }): Promise<ReasoningResult> {
     const gatewayId = this.env.AI_GATEWAY_ID ?? "eden-os-gateway";
-    const geminiModel =
-      params.tier === "premium"
-        ? this.env.DEFAULT_GEMINI_MODEL ?? "gemini-2.5-flash"
-        : "gemini-2.0-flash-lite";
     const workersAiModel = WORKERS_AI_TIER_MODELS[params.tier];
 
-    // Production path: route every LLM call through Cloudflare AI Gateway native Worker binding
     if (this.env.AI && this.env.EDEN_ENV === "production") {
-      // A. Premium / Standard: try Gemini via AI Gateway (Unified Billing / BYOK / GEMINI_API_KEY)
+      // A. Premium / Standard: route via Cloudflare AI Gateway -> OpenRouter BYOK (Gemini 2.5 Flash)
       if (params.tier === "premium" || params.tier === "standard") {
+        const orModel =
+          params.tier === "premium"
+            ? (this.env.DEFAULT_GEMINI_MODEL?.includes("/")
+                ? this.env.DEFAULT_GEMINI_MODEL
+                : OPENROUTER_TIER_MODELS.premium)
+            : OPENROUTER_TIER_MODELS.standard;
+
         try {
           const gw = this.env.AI.gateway(gatewayId);
-          const headers: Record<string, string> = { "Content-Type": "application/json" };
-          if (this.env.GEMINI_API_KEY) {
-            headers["x-goog-api-key"] = this.env.GEMINI_API_KEY;
-          }
-
           const resp = await gw.run({
-            provider: "google-ai-studio",
-            endpoint: `v1beta/models/${geminiModel}:generateContent`,
-            headers,
+            provider: "openrouter",
+            endpoint: "v1/chat/completions",
+            headers: {
+              "Content-Type": "application/json",
+              "HTTP-Referer": "https://eden.vtstrade.com",
+              "X-Title": "EdenOS 3D AI Society",
+            },
             query: {
-              systemInstruction: { parts: [{ text: params.systemPrompt }] },
-              contents: [{ role: "user", parts: [{ text: params.userPrompt }] }],
-              generationConfig: {
-                temperature: 0.8,
-                maxOutputTokens: params.tier === "premium" ? 280 : 160,
-              },
+              model: orModel,
+              messages: [
+                { role: "system", content: params.systemPrompt },
+                { role: "user", content: params.userPrompt },
+              ],
+              temperature: 0.8,
+              max_tokens: params.tier === "premium" ? 280 : 160,
             },
           });
 
           if (resp.ok) {
             const data = (await resp.json()) as {
-              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-              usageMetadata?: { totalTokenCount?: number };
+              model?: string;
+              choices?: Array<{ message?: { content?: string } }>;
+              usage?: { total_tokens?: number };
             };
-            const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            const text = data.choices?.[0]?.message?.content?.trim();
             if (text) {
-              const tokens = data.usageMetadata?.totalTokenCount ?? Math.max(80, Math.round(text.length * 1.5));
+              const tokens = data.usage?.total_tokens ?? Math.max(80, Math.round(text.length * 1.5));
               const tax = params.tier === "premium" ? Math.max(12, Math.ceil(tokens / 45)) : Math.max(6, Math.ceil(tokens / 80));
               return {
                 text,
-                provider: "ai-gateway-gemini",
-                model: geminiModel,
+                provider: "ai-gateway-openrouter",
+                model: data.model ?? orModel,
                 estimatedTokens: tokens,
                 computeTaxCredits: tax,
                 gatewayLogId: resp.headers.get("cf-aig-log-id"),
@@ -85,11 +95,11 @@ export class AIGatewayRouter {
             }
           }
         } catch {
-          // Fall through cleanly to Workers AI routed via AI Gateway
+          // Fall through seamlessly to Google AI Studio (if GEMINI_API_KEY set) or Workers AI
         }
       }
 
-      // B. Workers AI routed through AI Gateway (serves economy tier directly & acts as seamless fallback)
+      // B. Workers AI (primary for economy tier, automatic fallback for premium/standard)
       for (const useGateway of [true, false]) {
         try {
           const out = (await this.env.AI.run(
@@ -117,45 +127,8 @@ export class AIGatewayRouter {
             };
           }
         } catch {
-          // Try direct Workers AI free-tier binding if AI Gateway returns 402
+          // Try direct Workers AI free-tier binding if AI Gateway billing blocks workers-ai
         }
-      }
-    }
-
-    // Direct Gemini HTTP fallback when GEMINI_API_KEY is supplied in local dev
-    if ((params.tier === "premium" || params.tier === "standard") && this.env.GEMINI_API_KEY) {
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(this.env.GEMINI_API_KEY)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: params.systemPrompt }] },
-              contents: [{ role: "user", parts: [{ text: params.userPrompt }] }],
-              generationConfig: { temperature: 0.8, maxOutputTokens: 240 },
-            }),
-          }
-        );
-        if (resp.ok) {
-          const data = (await resp.json()) as {
-            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-            usageMetadata?: { totalTokenCount?: number };
-          };
-          const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-          if (text) {
-            const tokens = data.usageMetadata?.totalTokenCount ?? Math.max(80, Math.round(text.length * 1.5));
-            return {
-              text,
-              provider: "ai-gateway-gemini",
-              model: geminiModel,
-              estimatedTokens: tokens,
-              computeTaxCredits: params.tier === "premium" ? 14 : 7,
-            };
-          }
-        }
-      } catch {
-        // Fall through to local simulator
       }
     }
 

@@ -42,6 +42,16 @@ const app = new Hono<{ Bindings: Env }>();
 
 app.use("/api/*", cors());
 
+app.onError((err, c) => {
+  console.error("API error:", err);
+  return c.json(
+    {
+      error: err instanceof Error ? err.message : String(err),
+    },
+    500
+  );
+});
+
 async function broadcastWorld(env: Env): Promise<void> {
   try {
     const hub = env.DISTRICT_DO.getByName("global-hub");
@@ -68,6 +78,37 @@ app.get("/api/health", (c) =>
     },
   })
 );
+
+app.get("/api/health/ai", async (c) => {
+  if (!c.env.AI) return c.json({ ok: false, reason: "AI binding missing" });
+  const gwId = c.env.AI_GATEWAY_ID ?? "eden-os-gateway";
+  try {
+    const resp = await c.env.AI.gateway(gwId).run({
+      provider: "openrouter",
+      endpoint: "v1/chat/completions",
+      headers: {
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://eden.vtstrade.com",
+        "X-Title": "EdenOS",
+      },
+      query: {
+        model: c.env.DEFAULT_GEMINI_MODEL ?? "google/gemini-3.8-flash",
+        messages: [{ role: "user", content: "Reply OK" }],
+        max_tokens: 16,
+      },
+    });
+    const bodyText = await resp.text();
+    return c.json({
+      gatewayId: gwId,
+      status: resp.status,
+      ok: resp.ok,
+      logId: resp.headers.get("cf-aig-log-id"),
+      bodyPreview: bodyText.slice(0, 400),
+    });
+  } catch (err) {
+    return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+  }
+});
 
 app.get("/api/world/snapshot", async (c) => {
   const snapshot = await getWorldSnapshot(c.env);

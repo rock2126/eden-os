@@ -166,8 +166,13 @@ export class EdenMemoryService {
       }
     }
 
-    const q = query.trim();
-    const stmt = q
+    // Keep SQLite LIKE pattern compact (< 12 chars, escaped) to avoid D1 "pattern too complex"
+    const q = query
+      .replace(/[%_\\]/g, " ")
+      .trim()
+      .split(/\s+/)[0]
+      ?.slice(0, 12) ?? "";
+    const stmt = q.length >= 2
       ? this.env.DB.prepare(
           `SELECT id, profile_id, scope, category, content, created_at
            FROM agent_memories_fallback
