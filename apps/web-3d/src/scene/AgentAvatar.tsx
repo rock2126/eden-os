@@ -4,6 +4,7 @@ import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import type { AgentProfile } from "@eden/shared";
 import { useEdenStore } from "../store";
+import { getGroundHeight, resolveHorizontalCollision } from "./worldPhysics";
 
 interface AgentAvatarProps {
   agent: AgentProfile;
@@ -46,9 +47,21 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
 
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
+    const state = useEdenStore.getState();
     const prevX = currentPos.current.x;
     const prevZ = currentPos.current.z;
     currentPos.current.lerp(targetVec, Math.min(1, delta * 2.4));
+
+    // Resolve physical wall collision so walking AI residents never clip through skyscrapers or custom houses
+    const safe = resolveHorizontalCollision(
+      currentPos.current.x,
+      currentPos.current.z,
+      0.42,
+      state.snapshot?.builtStructures,
+      state.snapshot?.mapSectors
+    );
+    currentPos.current.x = safe.x;
+    currentPos.current.z = safe.z;
 
     const dx = currentPos.current.x - prevX;
     const dz = currentPos.current.z - prevZ;
@@ -64,8 +77,14 @@ export function AgentAvatar({ agent, isSelected, onSelect }: AgentAvatarProps) {
     }
 
     if (groupRef.current) {
+      const groundY = getGroundHeight(
+        currentPos.current.x,
+        currentPos.current.z,
+        state.snapshot?.farmPlots,
+        state.snapshot?.mapSectors
+      );
       const bob = agent.status === "hibernated" ? 0.3 : isMoving ? Math.abs(Math.sin(t * 9)) * 0.08 : 0;
-      groupRef.current.position.set(currentPos.current.x, bob, currentPos.current.z);
+      groupRef.current.position.set(currentPos.current.x, groundY + bob, currentPos.current.z);
       groupRef.current.rotation.y = facingYaw.current;
     }
 

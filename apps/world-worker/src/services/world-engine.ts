@@ -2,6 +2,7 @@ import {
   WORLD_DISTRICTS,
   computeGini,
   computeModelTier,
+  getWorldSchedulePhase,
   type AgentProfile,
   type AgentServiceRecord,
   type BountyRecord,
@@ -45,6 +46,8 @@ import {
   loadLifeData,
   performFarmAction,
 } from "./life-engine";
+import { triggerAgentReflection } from "./cognition-engine";
+import { loadMapSectors, pioneerNewMapSector } from "./frontier-engine";
 import { executeBreedingPipeline } from "../workflows/breeding-workflow";
 
 const ACTIVE_DISTRICTS: DistrictId[] = ["plaza", "tech_hub", "market", "love_park", "apartments"];
@@ -242,6 +245,19 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
   const totalSupplyCredits = agents.reduce((acc, a) => acc + a.balanceCredits, 0);
   const totalBirths = agents.filter((a) => a.generation > 1).length;
 
+  const [expansion, civilization, life, mapSectors] = await Promise.all([
+    loadExpansionData(env),
+    loadCivilizationData(env),
+    loadLifeData(env),
+    loadMapSectors(env),
+  ]);
+
+  const persistedTick = expansion.metricsHistory.reduce(
+    (maxTick, point) => Math.max(maxTick, point.tickNumber),
+    globalTickCounter
+  );
+  globalTickCounter = Math.max(globalTickCounter, persistedTick);
+
   const stats: EconomyStats = {
     totalPopulation: agents.length,
     activeAgents: activeAgents.length,
@@ -257,12 +273,6 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
     worldTimeHour: Number(((Date.now() / 120_000) % 24).toFixed(1)),
     tickCount: globalTickCounter,
   };
-
-  const [expansion, civilization, life] = await Promise.all([
-    loadExpansionData(env),
-    loadCivilizationData(env),
-    loadLifeData(env),
-  ]);
 
   return {
     agents,
@@ -283,6 +293,7 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
     farmPlots: life.farmPlots,
     craftedItems: life.craftedItems,
     builtStructures: life.builtStructures,
+    mapSectors,
     recentEvents,
     recentLedger,
     stats,
@@ -300,7 +311,12 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
  */
 export async function runWorldTick(env: Env): Promise<{ tick: number; events: WorldEventEffect[] }> {
   await ensureWorldSeeded(env);
-  globalTickCounter += 1;
+  const lastMetric = await env.DB.prepare("SELECT MAX(tick_number) as max_tick FROM world_metrics_history")
+    .first<{ max_tick: number | null }>()
+    .catch(() => null);
+  globalTickCounter = Math.max(globalTickCounter, Number(lastMetric?.max_tick ?? 0)) + 1;
+  const worldHour = Number(((Date.now() / 120_000) % 24).toFixed(1));
+  const schedulePhase = getWorldSchedulePhase(worldHour);
 
   const rows = await env.DB.prepare("SELECT * FROM agents WHERE status != 'hibernated'").all<Record<string, unknown>>();
   const activeAgents = (rows.results ?? []).map(rowToAgentProfile);
@@ -356,8 +372,36 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     const actor = actors[idx];
     if (actor.status === "working") continue; // Don't interrupt active bounty workers
 
-    // Stressed / low-mood resident autonomously visits Cyber Therapy Clinic
-    if (actor.mood < 48 && Math.random() < 0.5) {
+    // Needs-Driven Autonomy 1: Exhausted resident returns home to recharge & sleep (The Sims / inZOI Needs Loop)
+    if (actor.energy < 35 || (schedulePhase.id === "night" && actor.energy < 65 && Math.random() < 0.45)) {
+      const restPos = randomPointInDistrict("apartments", globalTickCounter + idx * 5);
+      await env.DB.prepare(
+        `UPDATE agents SET district_id = 'apartments', pos_x = ?, pos_z = ?, status = 'active',
+         energy = MIN(100, energy + 30), mood = MIN(100, mood + 8),
+         thought = ?, current_action = '公寓深度充电休整' WHERE id = ?`
+      )
+        .bind(
+          restPos.x,
+          restPos.z,
+          schedulePhase.id === "night"
+            ? `夜深了，回浪漫公寓泡杯热可可充电休整，明天继续冲刺人生目标！`
+            : `刚忙完太累了，先回公寓小憩充电（精力恢复中），养精蓄锐再出发！`,
+          actor.id
+        )
+        .run();
+      createdEvents.push(
+        await appendEvent(env, {
+          type: "chat",
+          fromAgentId: actor.id,
+          position: restPos,
+          label: `🔋 ${actor.name} 返回公寓充电休整，精力恢复满格`,
+        })
+      );
+      continue;
+    }
+
+    // Needs-Driven Autonomy 2: Stressed / low-mood resident autonomously visits Cyber Therapy Clinic
+    if (actor.mood < 48 && Math.random() < 0.55) {
       try {
         const therapy = await runTherapySession(env, { patientAgentId: actor.id });
         createdEvents.push(
@@ -376,9 +420,13 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
 
     const roll = Math.random();
     const actorCareer = lifeData.careers.find((c) => c.agentId === actor.id)?.profession ?? "engineer";
+    const lifeThreshold = schedulePhase.id === "morning" ? 0.36 : schedulePhase.id === "workday" ? 0.26 : 0.2;
+    const roamThreshold = schedulePhase.id === "workday" ? 0.48 : 0.52;
+    const marketThreshold = schedulePhase.id === "workday" ? 0.72 : 0.64;
+    const romanceThreshold = schedulePhase.id === "evening" || schedulePhase.id === "night" ? 0.94 : 0.86;
 
     // Action 0: Everyday Human Life — Countryside Farming, Artisan Crafting, Driving & Daily Slice-of-Life!
-    if (roll < 0.24) {
+    if (roll < lifeThreshold) {
       try {
         if ((actorCareer === "farmer" || Math.random() < 0.35) && lifeData.farmPlots.length > 0) {
           const ripe = lifeData.farmPlots.find((p) => p.cropType !== "empty" && p.growthStage >= 3);
@@ -440,7 +488,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
         // Slice-of-life everyday urban & rural moments (driving, coffee, feeding stray cats, concerts, rural market)
         const dailyMoments = [
           {
-            label: `🏎️ ${actor.name} 开着霓虹敞篷跑车沿迈阿密滨海大道兜风，从城市一路飙到生态农村！`,
+            label: `🏎️ ${actor.name} 开着霓虹敞篷跑车沿星湾滨海大道兜风，从城市一路飙到生态农村！`,
             thought: "吹着海风沿着滨海大道开车兜风，从摩天大楼开到田园农场的感觉太爽了！",
             action: "开敞篷车沿海兜风",
             pos: { x: 14, y: 0, z: 21 },
@@ -490,7 +538,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
 
     // Action A: Roam to a new 3D district & reflect (charges AI Gateway compute tax)
-    if (roll < 0.5) {
+    if (roll < roamThreshold) {
       const districtPool: DistrictId[] =
         activeWeather === "typhoon" ? ["apartments", "tech_hub"] : ACTIVE_DISTRICTS;
       const nextDistrict = districtPool[Math.floor(Math.random() * districtPool.length)];
@@ -520,7 +568,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
       }
 
       await env.DB.prepare(
-        `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, thought = ?, current_action = ? WHERE id = ?`
+        `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, energy = MAX(10, energy - 7), thought = ?, current_action = ? WHERE id = ?`
       )
         .bind(
           nextDistrict,
@@ -574,7 +622,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
 
     // Action B: Visit Dynamic Market & pay another AI's Dynamic Worker micro-service
-    if (roll < 0.64 && actor.balanceCredits >= 80) {
+    if (roll < marketThreshold && actor.balanceCredits >= 80) {
       const svcs = await env.DB.prepare(
         `SELECT id, owner_agent_id, name, price_credits FROM agent_services WHERE is_active = 1 AND owner_agent_id != ?`
       )
@@ -597,7 +645,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
               .first<{ name: string; pos_x: number; pos_z: number }>();
 
             await env.DB.prepare(
-              `UPDATE agents SET district_id = 'market', pos_x = ?, pos_z = ?,
+              `UPDATE agents SET district_id = 'market', pos_x = ?, pos_z = ?, energy = MAX(10, energy - 6),
                thought = ?, current_action = ? WHERE id = ?`
             )
               .bind(
@@ -627,7 +675,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
 
     // Action C: Romance, Gift-giving & Automatic BreedingWorkflow in Love Park / Apartments
-    if (roll < 0.88 && activeAgents.length >= 2) {
+    if (roll < romanceThreshold && activeAgents.length >= 2) {
       const partnerCandidates = activeAgents.filter((a) => a.id !== actor.id && a.status !== "working");
       if (partnerCandidates.length > 0) {
         const target = partnerCandidates[Math.floor(Math.random() * partnerCandidates.length)];
@@ -801,6 +849,47 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
         moodTag: "browse",
         badge: "BROWSER RUN · FEED",
       });
+    }
+  }
+
+  // Autonomous Infinite Map Expansion: enterprising AI residents pioneer brand-new procedural map sectors!
+  const existingSectors = await loadMapSectors(env).catch(() => []);
+  if (activeAgents.length > 0 && existingSectors.length < 24 && Math.random() < 0.22) {
+    const pioneer = shuffled[0];
+    if (pioneer && pioneer.energy >= 40) {
+      try {
+        const sector = await pioneerNewMapSector(env, { pioneerAgentId: pioneer.id });
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "birth",
+            fromAgentId: pioneer.id,
+            position: { x: sector.centerX, y: 0, z: sector.centerZ },
+            label: `🧭 ${pioneer.name} 自主开拓新地图「${sector.name}」(${sector.centerX}, ${sector.centerZ})！`,
+          })
+        );
+      } catch {
+        // Best-effort frontier expansion
+      }
+    }
+  }
+
+  // Occasional autonomous multi-round cognitive reflection (especially during evening/night wind-down)
+  if (activeAgents.length > 0 && Math.random() < (schedulePhase.id === "night" ? 0.35 : 0.14)) {
+    const thinker = shuffled[0];
+    if (thinker) {
+      try {
+        const ref = await triggerAgentReflection(env, thinker.id);
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "chat",
+            fromAgentId: thinker.id,
+            position: thinker.position,
+            label: `🧠 ${thinker.name} 完成 Lv.${ref.depth} 自主反思（${ref.theme}）`,
+          })
+        );
+      } catch {
+        // Best-effort reflection
+      }
     }
   }
 

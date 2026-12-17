@@ -2,6 +2,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
+import { getWindForce } from "./worldPhysics";
 
 interface DropSeed {
   x: number;
@@ -48,18 +49,22 @@ export function WeatherEffects() {
     const t = state.clock.elapsedTime;
     const dt = Math.min(delta, 0.05);
 
+    const wind = getWindForce(t, weather);
+
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       const p = seeds[i];
       if (weather === "typhoon") {
         p.y -= p.speed * 36 * dt;
-        p.x += 5.5 * dt;
+        p.x += wind.vx * 0.55 * dt;
+        p.z += wind.vz * 0.55 * dt;
         if (p.y < 0.2) {
           p.y = 42 + (i % 8);
           p.x = ((i * 17.3) % 110) - 55;
+          p.z = ((i * 29.1) % 110) - 55;
         }
         dummy.position.set(p.x, p.y, p.z);
-        dummy.rotation.set(0, 0, -0.18);
-        dummy.scale.set(0.055, 1.45, 0.055);
+        dummy.rotation.set(wind.vz * 0.015, 0, -wind.vx * 0.018);
+        dummy.scale.set(0.055, 1.55, 0.055);
       } else if (weather === "love_festival") {
         p.y -= p.speed * 2.4 * dt;
         if (p.y < 0.4) p.y = 36 + (i % 10);

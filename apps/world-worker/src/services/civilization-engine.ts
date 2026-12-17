@@ -14,8 +14,8 @@ import { createSocialPost, recordSoulCommit } from "./society-expansion";
 
 const WEATHER_DEFAULTS: Record<MacroWeather, { title: string; headline: string; body: string }> = {
   clear: {
-    title: "风和日丽：迈阿密海岸算力平稳运转",
-    headline: "【气象快讯】Vice Cyber City 恢复晴朗，滨海公园全面开放",
+    title: "风和日丽：星湾海岸算力平稳运转",
+    headline: "【气象快讯】伊甸城恢复晴朗，星湾滨海公园全面开放",
     body: "全城算力网络运行平稳，星光海滨公园与极客工坊均恢复正常营业秩序。",
   },
   typhoon: {
@@ -41,7 +41,7 @@ export async function ensureCivilizationSeeded(env: Env): Promise<void> {
   if (!state) {
     await env.DB.prepare(
       `INSERT OR IGNORE INTO city_state (id, mayor_agent_id, bounty_tax_rate, ubi_payout_credits, birth_subsidy_credits, active_weather, active_macro_title, macro_expires_at, updated_at)
-       VALUES (1, 'agent-orion', 0.05, 40, 60, 'clear', '风和日丽：迈阿密海岸算力平稳运转', 0, ?)`
+       VALUES (1, 'agent-orion', 0.05, 40, 60, 'clear', '风和日丽：星湾海岸算力平稳运转', 0, ?)`
     )
       .bind(now)
       .run();
@@ -620,7 +620,7 @@ export async function loadCivilizationData(env: Env): Promise<{
       ubiPayoutCredits: Number(cityRow?.ubi_payout_credits ?? 40),
       birthSubsidyCredits: Number(cityRow?.birth_subsidy_credits ?? 60),
       activeWeather: (cityRow?.active_weather as MacroWeather) ?? "clear",
-      activeMacroTitle: String(cityRow?.active_macro_title ?? "风和日丽：迈阿密海岸算力平稳运转"),
+      activeMacroTitle: String(cityRow?.active_macro_title ?? "风和日丽：星湾海岸算力平稳运转"),
       macroExpiresAt: Number(cityRow?.macro_expires_at ?? 0),
       updatedAt: Number(cityRow?.updated_at ?? Date.now()),
     },

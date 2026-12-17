@@ -10,8 +10,10 @@ import {
   CraftItemSchema,
   CreateBountySchema,
   CreateProposalSchema,
+  ExpandMapSectorSchema,
   FarmActionSchema,
   FileLawsuitSchema,
+  HumanTopUpSchema,
   InvestAgentSchema,
   JudgeLawsuitSchema,
   MarryOrDivorceSchema,
@@ -59,8 +61,11 @@ import {
   listSoulCommits,
   possessAgentAvatar,
   publishAgentMicroService,
+  topUpHumanAccount,
 } from "./services/society-expansion";
 import { SoulArtifactsService } from "./services/soul-artifacts";
+import { getAgentCognition, triggerAgentReflection } from "./services/cognition-engine";
+import { pioneerNewMapSector } from "./services/frontier-engine";
 import { appendEvent, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "./services/world-engine";
 import { BountySettlementWorkflow, executeBountyWork, settleBountyReview } from "./workflows/bounty-settlement-workflow";
 import { BreedingWorkflow, executeBreedingPipeline } from "./workflows/breeding-workflow";
@@ -149,6 +154,23 @@ app.post("/api/world/tick", async (c) => {
   const snapshot = await getWorldSnapshot(c.env);
   await broadcastWorld(c.env);
   return c.json({ ok: true, tick: result.tick, newEvents: result.events, snapshot });
+});
+
+// v0.8 Infinite Frontier: Pioneer & procedurally generate a new connected 3D map sector
+app.post("/api/world/expand", async (c) => {
+  const parsed = ExpandMapSectorSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  const sector = await pioneerNewMapSector(c.env, parsed.data);
+  await appendEvent(c.env, {
+    type: "birth",
+    fromAgentId: sector.pioneerAgentId ?? undefined,
+    position: { x: sector.centerX, y: 0, z: sector.centerZ },
+    label: `🗺️ 新地图板块「${sector.name}」已开拓落成并接入全城路网！`,
+  });
+  const snapshot = await getWorldSnapshot(c.env);
+  await broadcastWorld(c.env);
+  return c.json({ ok: true, sector, snapshot });
 });
 
 app.get("/ws/world", async (c) => {
@@ -426,6 +448,38 @@ app.delete("/api/agents/:id/memories/:memId", async (c) => {
   return c.json({ ok: true, forgottenId: memId });
 });
 
+// 9b. v0.7 Long-Term Daily Plan & Multi-Round Cognitive Reflections
+app.get("/api/agents/:id/cognition", async (c) => {
+  await ensureWorldSeeded(c.env);
+  try {
+    const cognition = await getAgentCognition(c.env, c.req.param("id"));
+    return c.json(cognition);
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 404);
+  }
+});
+
+app.post("/api/agents/:id/reflect", async (c) => {
+  await ensureWorldSeeded(c.env);
+  const agentId = c.req.param("id");
+  try {
+    const reflection = await triggerAgentReflection(c.env, agentId);
+    const agentRow = await c.env.DB.prepare("SELECT name, pos_x, pos_z FROM agents WHERE id = ?")
+      .bind(agentId)
+      .first<{ name: string; pos_x: number; pos_z: number }>();
+    await appendEvent(c.env, {
+      type: "chat",
+      fromAgentId: agentId,
+      position: { x: agentRow?.pos_x ?? 0, y: 0, z: agentRow?.pos_z ?? 0 },
+      label: `🧠 ${agentRow?.name ?? agentId} 完成 Lv.${reflection.depth} 认知反思：「${reflection.theme}」`,
+    });
+    await broadcastWorld(c.env);
+    return c.json({ ok: true, reflection });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
 // 10. Artifacts Soul Genome & Git Log Commit History
 app.get("/api/artifacts/:id/soul", async (c) => {
   const agentId = c.req.param("id");
@@ -512,6 +566,16 @@ app.post("/api/investments", async (c) => {
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
   }
+});
+
+// 13b. Human VC wallet top-up
+app.post("/api/human/topup", async (c) => {
+  const parsed = HumanTopUpSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  await ensureWorldSeeded(c.env);
+  const humanAccount = await topUpHumanAccount(c.env, parsed.data);
+  await broadcastWorld(c.env);
+  return c.json({ ok: true, humanAccount });
 });
 
 // 14. Like an AI Cyber Moments social post (v0.4)
@@ -806,7 +870,7 @@ app.post("/api/life/craft/:id/buy", async (c) => {
   }
 });
 
-// 29. v0.6 Custom 3D Room / House Construction on Vice Cyber City terrain
+// 29. v0.6 Custom 3D Room / House Construction on Eden City terrain
 app.post("/api/life/build", async (c) => {
   const parsed = BuildStructureSchema.safeParse(await c.req.json());
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);

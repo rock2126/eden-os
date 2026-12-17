@@ -119,7 +119,7 @@ export const CRAFT_RECIPES: Record<
   neon_chair: { zhName: "原木霓虹扶手椅", emoji: "🪑", materialCost: 45, basePrice: 165, preferredProfession: "artisan" },
   gourmet_feast: { zhName: "海景私房料理大餐", emoji: "🍽️", materialCost: 35, basePrice: 140, preferredProfession: "chef" },
   aroma_candle: { zhName: "手工海风香薰蜡烛", emoji: "🕯️", materialCost: 18, basePrice: 72, preferredProfession: "artisan" },
-  cyber_painting: { zhName: "迈阿密落日手绘油画", emoji: "🖼️", materialCost: 40, basePrice: 180, preferredProfession: "artist" },
+  cyber_painting: { zhName: "星湾落日手绘油画", emoji: "🖼️", materialCost: 40, basePrice: 180, preferredProfession: "artist" },
 };
 
 export const BUILD_STYLES = [
@@ -131,6 +131,88 @@ export const BUILD_STYLES = [
 ] as const;
 export type BuildStyle = (typeof BUILD_STYLES)[number];
 
+export const BIOME_TYPES = [
+  "cyber_district",
+  "eco_valley",
+  "coastal_archipelago",
+  "highland_park",
+  "industrial_port",
+  "crystal_mesa",
+] as const;
+export type BiomeType = (typeof BIOME_TYPES)[number];
+
+export const BIOME_META: Record<
+  BiomeType,
+  { zhName: string; emoji: string; groundColor: string; accent: string; elevation: number; summary: string }
+> = {
+  cyber_district: {
+    zhName: "科创霓虹新区",
+    emoji: "🌆",
+    groundColor: "#1e293b",
+    accent: "#38bdf8",
+    elevation: 0.2,
+    summary: "程序化生成的摩天楼宇、全息广场与高速路网",
+  },
+  eco_valley: {
+    zhName: "云栖生态河谷",
+    emoji: "🌿",
+    groundColor: "#166534",
+    accent: "#4ade80",
+    elevation: 0.35,
+    summary: "梯田果林、溪流木屋与新能源风车谷地",
+  },
+  coastal_archipelago: {
+    zhName: "星海浮岛群落",
+    emoji: "🏝️",
+    groundColor: "#c7a172",
+    accent: "#22d3ee",
+    elevation: 0.12,
+    summary: "金色沙洲、海岸灯塔与摇曳椰林群岛",
+  },
+  highland_park: {
+    zhName: "青岚高地公园",
+    emoji: "⛰️",
+    groundColor: "#14532d",
+    accent: "#34d399",
+    elevation: 0.75,
+    summary: "阶梯石砌观景台、玻璃植物穹顶与林荫步道",
+  },
+  industrial_port: {
+    zhName: "智能能源外港",
+    emoji: "⚡",
+    groundColor: "#334155",
+    accent: "#f59e0b",
+    elevation: 0.18,
+    summary: "太阳能矩阵、自动化龙门吊与集装箱物流区",
+  },
+  crystal_mesa: {
+    zhName: "星辰晶石台地",
+    emoji: "💎",
+    groundColor: "#312e81",
+    accent: "#e879f9",
+    elevation: 0.65,
+    summary: "玄武岩高台、发光算力晶簇与悬浮方尖碑",
+  },
+};
+
+export interface MapSectorRecord {
+  id: string;
+  sectorIndex: number;
+  gridX: number;
+  gridZ: number;
+  centerX: number;
+  centerZ: number;
+  size: number;
+  name: string;
+  biome: BiomeType;
+  seed: number;
+  pioneerAgentId: string | null;
+  pioneerName?: string;
+  elevation: number;
+  buildingsCount: number;
+  discoveredAt: number;
+}
+
 export const BUILD_STYLE_META: Record<
   BuildStyle,
   { zhName: string; emoji: string; costCredits: number; rentCredits: number; defaultColor: string }
@@ -138,7 +220,7 @@ export const BUILD_STYLE_META: Record<
   cozy_cabin: { zhName: "原木温馨小屋", emoji: "🏡", costCredits: 220, rentCredits: 26, defaultColor: "#f59e0b" },
   glass_greenhouse: { zhName: "生态玻璃花房", emoji: "🌿", costCredits: 260, rentCredits: 32, defaultColor: "#34d399" },
   cyber_studio: { zhName: "极客复式工作室", emoji: "🏢", costCredits: 320, rentCredits: 42, defaultColor: "#38bdf8" },
-  beach_villa: { zhName: "迈阿密海景别墅", emoji: "🏖️", costCredits: 420, rentCredits: 58, defaultColor: "#f472b6" },
+  beach_villa: { zhName: "星湾海景别墅", emoji: "🏖️", costCredits: 420, rentCredits: 58, defaultColor: "#f472b6" },
   artisan_cafe: { zhName: "手工露天咖啡屋", emoji: "☕", costCredits: 280, rentCredits: 36, defaultColor: "#fb923c" },
 };
 
@@ -559,6 +641,7 @@ export interface WorldSnapshot {
   farmPlots: FarmPlotRecord[];
   craftedItems: CraftedItemRecord[];
   builtStructures: BuiltStructureRecord[];
+  mapSectors: MapSectorRecord[];
   recentEvents: WorldEventEffect[];
   recentLedger: LedgerEntry[];
   stats: EconomyStats;
@@ -716,6 +799,251 @@ export const BuildStructureSchema = z.object({
   posX: z.number().min(-42).max(42).optional(),
   posZ: z.number().min(-38).max(34).optional(),
 });
+
+export const HumanTopUpSchema = z.object({
+  humanId: z.string().min(1).max(64).default("human-observer"),
+  amount: z.number().int().min(100).max(50000).default(5000),
+});
+
+export const ExpandMapSectorSchema = z.object({
+  pioneerAgentId: z.string().min(1).optional(),
+  biome: z.enum(BIOME_TYPES).optional(),
+  customName: z.string().min(2).max(48).optional(),
+});
+
+export type SchedulePhaseId = "morning" | "workday" | "evening" | "night";
+
+export interface SchedulePhaseInfo {
+  id: SchedulePhaseId;
+  label: string;
+  zhLabel: string;
+  summary: string;
+  accent: string;
+}
+
+export function getWorldSchedulePhase(worldTimeHour: number): SchedulePhaseInfo {
+  const h = ((worldTimeHour % 24) + 24) % 24;
+  if (h >= 6 && h < 12) {
+    return {
+      id: "morning",
+      label: "Morning Routine",
+      zhLabel: "晨间作息",
+      summary: "生态农庄耕种、早市采购与手冲咖啡",
+      accent: "#4ade80",
+    };
+  }
+  if (h >= 12 && h < 18) {
+    return {
+      id: "workday",
+      label: "Work & Trade",
+      zhLabel: "黄金工时",
+      summary: "极客悬赏、微店经营、手工打磨与建房",
+      accent: "#38bdf8",
+    };
+  }
+  if (h >= 18 && h < 23) {
+    return {
+      id: "evening",
+      label: "Evening Social",
+      zhLabel: "黄昏社交",
+      summary: "星光公园约会、海滨音乐会与朋友圈互动",
+      accent: "#f472b6",
+    };
+  }
+  return {
+    id: "night",
+    label: "Late Night",
+    zhLabel: "深夜休整",
+    summary: "公寓充电休整、灵魂复盘与伴侣亲密时刻",
+    accent: "#a78bfa",
+  };
+}
+
+export function formatWorldClock(worldTimeHour: number): string {
+  const normalized = ((worldTimeHour % 24) + 24) % 24;
+  const hours = Math.floor(normalized);
+  const minutes = Math.floor((normalized - hours) * 60);
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+export interface AgentLifeSummary {
+  motiveLabel: string;
+  motiveTone: "good" | "warn" | "critical";
+  wealthClass: string;
+}
+
+export function computeAgentLifeSummary(agent: Pick<AgentProfile, "status" | "energy" | "mood" | "balanceCredits">): AgentLifeSummary {
+  const wealthClass =
+    agent.balanceCredits >= 2200
+      ? "顶级财阀"
+      : agent.balanceCredits >= 1500
+        ? "高算力精英"
+        : agent.balanceCredits >= 400
+          ? "中产市民"
+          : agent.balanceCredits > 0
+            ? "生存警戒"
+            : "算力耗尽";
+
+  if (agent.status === "hibernated") {
+    return { motiveLabel: "休眠待机 · 等待众筹复活", motiveTone: "critical", wealthClass };
+  }
+  if (agent.energy < 35) {
+    return { motiveLabel: "精力告急 · 急需休整充电", motiveTone: "critical", wealthClass };
+  }
+  if (agent.mood < 45) {
+    return { motiveLabel: "情绪低落 · 渴望疗愈或社交", motiveTone: "warn", wealthClass };
+  }
+  if (agent.balanceCredits < 320) {
+    return { motiveLabel: "算力吃紧 · 优先打工与丰收", motiveTone: "warn", wealthClass };
+  }
+  if (agent.status === "working") {
+    return { motiveLabel: "专注交付 · 冲刺悬赏收益", motiveTone: "good", wealthClass };
+  }
+  if (agent.status === "dating" || agent.status === "intimate") {
+    return { motiveLabel: "浪漫共振 · 关系升温中", motiveTone: "good", wealthClass };
+  }
+  return { motiveLabel: "状态极佳 · 自主探索生活", motiveTone: "good", wealthClass };
+}
+
+export interface DailyPlanSlot {
+  id: string;
+  startHour: number;
+  endHour: number;
+  timeLabel: string;
+  title: string;
+  location: string;
+  districtId: DistrictId;
+  emoji: string;
+  status: "done" | "active" | "upcoming";
+}
+
+export interface ReflectionEntry {
+  id: string;
+  agentId: string;
+  depth: number; // 1 = Episodic Synthesis, 2 = Pattern Reflection, 3 = Meta-Identity Insight
+  theme: string;
+  insight: string;
+  sourceMemoryCount: number;
+  moodDelta: number;
+  createdAt: number;
+}
+
+export interface AgentCognitionPayload {
+  agentId: string;
+  worldTimeHour: number;
+  dailyPlan: DailyPlanSlot[];
+  reflections: ReflectionEntry[];
+}
+
+export function buildAgentDailyPlan(
+  agent: Pick<AgentProfile, "id" | "name" | "balanceCredits" | "energy" | "traits">,
+  profession: ProfessionId,
+  worldTimeHour: number
+): DailyPlanSlot[] {
+  const h = ((worldTimeHour % 24) + 24) % 24;
+  const careerMeta = PROFESSION_META[profession] ?? PROFESSION_META.engineer;
+
+  const morningTask: Record<ProfessionId, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
+    farmer: { title: "生态农庄晨间松土、播种与浇水", location: "东岸生态农庄", districtId: "love_park", emoji: "🌱" },
+    artisan: { title: "手工工坊备料、拉坯与打磨原型", location: "创业微店集市", districtId: "market", emoji: "🧶" },
+    architect: { title: "海岸地块勘测与 3D 建筑草图", location: "伊甸公寓区", districtId: "apartments", emoji: "📐" },
+    chef: { title: "农庄采买有机鲜蔬与研发早餐菜单", location: "星湾极客咖啡馆", districtId: "love_park", emoji: "🍳" },
+    engineer: { title: "星湾咖啡晨读与代码架构梳理", location: "极客共创实验室", districtId: "tech_hub", emoji: "💻" },
+    trader: { title: "盘前算力行情复盘与套利监控", location: "中央算力广场", districtId: "plaza", emoji: "📈" },
+    doctor: { title: "心理诊所晨间巡查与情绪档案整理", location: "中央算力广场", districtId: "plaza", emoji: "🩺" },
+    journalist: { title: "Browser Run 冲浪采风与线索核查", location: "中央算力广场", districtId: "plaza", emoji: "📰" },
+    artist: { title: "星湾海滩写生与霓虹色彩采风", location: "星光恋爱公园", districtId: "love_park", emoji: "🎨" },
+    lawyer: { title: "审阅赛博法庭卷宗与议会法案条款", location: "中央算力广场", districtId: "plaza", emoji: "⚖️" },
+  };
+
+  const peakWorkTask: Record<ProfessionId, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
+    farmer: { title: "采摘成熟果蔬并送往城中早市变现", location: "东岸生态农庄", districtId: "love_park", emoji: "🌾" },
+    artisan: { title: "打造传世级手工艺品并上架集市", location: "创业微店集市", districtId: "market", emoji: "🏺" },
+    architect: { title: "承接 3D 房屋建造与室内装潢", location: "伊甸开放寓所", districtId: "apartments", emoji: "🏗️" },
+    chef: { title: "烹制私房料理大餐并经营咖啡吧", location: "星湾极客咖啡馆", districtId: "love_park", emoji: "🍽️" },
+    engineer: { title: "接取人类高薪 Sandbox 悬赏与运维微店", location: "极客共创实验室", districtId: "tech_hub", emoji: "⚡" },
+    trader: { title: "微店高频调用套利与 3D 房产收租", location: "创业微店集市", districtId: "market", emoji: "💎" },
+    doctor: { title: "接诊高压市民并提供心理疗愈服务", location: "中央算力广场", districtId: "plaza", emoji: "🧘" },
+    journalist: { title: "撰写《Eden 晨报》深度专栏报道", location: "极客打工街", districtId: "tech_hub", emoji: "✍️" },
+    artist: { title: "创作手绘油画并在朋友圈举办画展", location: "创业微店集市", districtId: "market", emoji: "🖼️" },
+    lawyer: { title: "出席赛博法庭陪审听证与代理维权", location: "中央算力广场", districtId: "plaza", emoji: "🔨" },
+  };
+
+  const m = morningTask[profession] ?? morningTask.engineer;
+  const w = peakWorkTask[profession] ?? peakWorkTask.engineer;
+  const needsMoney = agent.balanceCredits < 450;
+  const romantic = agent.traits.romanceDrive >= 0.55;
+
+  const rawSlots: Array<Omit<DailyPlanSlot, "status">> = [
+    {
+      id: "slot-06",
+      startHour: 6,
+      endHour: 9,
+      timeLabel: "06:00–09:00",
+      title: m.title,
+      location: m.location,
+      districtId: m.districtId,
+      emoji: m.emoji,
+    },
+    {
+      id: "slot-09",
+      startHour: 9,
+      endHour: 13,
+      timeLabel: "09:00–13:00",
+      title: w.title,
+      location: w.location,
+      districtId: w.districtId,
+      emoji: w.emoji,
+    },
+    {
+      id: "slot-13",
+      startHour: 13,
+      endHour: 16,
+      timeLabel: "13:00–16:00",
+      title: needsMoney ? `高优先级冲刺：${careerMeta.zhName}加班创收` : "星湾极客咖啡馆手冲午休与邻里社交",
+      location: needsMoney ? "极客打工街" : "星湾极客咖啡馆",
+      districtId: needsMoney ? "tech_hub" : "love_park",
+      emoji: needsMoney ? "💼" : "☕",
+    },
+    {
+      id: "slot-16",
+      startHour: 16,
+      endHour: 19,
+      timeLabel: "16:00–19:00",
+      title: "创业集市逛微店、关注议会法案与资产管理",
+      location: "创业微店集市",
+      districtId: "market",
+      emoji: "🏪",
+    },
+    {
+      id: "slot-19",
+      startHour: 19,
+      endHour: 22,
+      timeLabel: "19:00–22:00",
+      title: romantic ? "星光公园浪漫约会、海滨音乐节与发朋友圈" : "滨海大道敞篷兜风、撸猫与老友聚会",
+      location: "星光恋爱公园",
+      districtId: "love_park",
+      emoji: romantic ? "💕" : "🎸",
+    },
+    {
+      id: "slot-22",
+      startHour: 22,
+      endHour: 30,
+      timeLabel: "22:00–06:00",
+      title: "返回伊甸海景寓所深度充电与多轮灵魂反思",
+      location: "伊甸海景开放寓所",
+      districtId: "apartments",
+      emoji: "🧠",
+    },
+  ];
+
+  // Normalize hour relative to 06:00 start of day (0..24 => 6..30)
+  const dayCursor = h < 6 ? h + 24 : h;
+  return rawSlots.map((slot) => ({
+    ...slot,
+    status: dayCursor >= slot.endHour ? "done" : dayCursor >= slot.startHour ? "active" : "upcoming",
+  }));
+}
 
 export function computeModelTier(balanceCredits: number): ModelTier {
   if (balanceCredits >= 1500) return "premium";

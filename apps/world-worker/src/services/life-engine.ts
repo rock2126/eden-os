@@ -44,7 +44,7 @@ const FARM_PLOT_COORDS: Array<{ index: number; x: number; z: number; initCrop: C
   { index: 8, x: 34, z: 16, initCrop: "empty", initStage: 0, initOwner: null },
 ];
 
-// Scenic buildable 3D lots along the perimeter of Vice Cyber City (no road/building overlaps)
+// Scenic buildable 3D lots along the perimeter of Eden City (no road/building overlaps)
 const BUILDABLE_LOTS: Array<{ x: number; z: number; districtId: DistrictId }> = [
   { x: -30, z: 22, districtId: "apartments" },
   { x: -22, z: 25, districtId: "apartments" },
@@ -118,7 +118,7 @@ export async function ensureLifeSeeded(env: Env): Promise<void> {
     ]);
   }
 
-  // Seed 2 starter custom 3D rooms/buildings so players see them right away in Vice Cyber City
+  // Seed 2 starter custom 3D rooms/buildings so players see them right away in Eden City
   const buildCnt = await env.DB.prepare("SELECT COUNT(*) as cnt FROM built_structures").first<{ cnt: number }>();
   if (!buildCnt || buildCnt.cnt === 0) {
     await env.DB.batch([
@@ -230,20 +230,21 @@ export async function performFarmAction(
   if (params.action === "plant") {
     const crop = params.cropType ?? "strawberry";
     const meta = CROP_META[crop];
-    if (agent.balanceCredits >= meta.seedCost) {
-      await ledger.chargeComputeTax({
-        agentId: agent.id,
-        taxAmount: meta.seedCost,
-        reason: `farm_seed:${crop}`,
-      });
+    if (agent.balanceCredits < meta.seedCost) {
+      throw new Error(`${agent.name} 余额不足，购买${meta.zhName}种子需要 ${meta.seedCost}¢（当前 ${agent.balanceCredits}¢）`);
     }
+    await ledger.chargeComputeTax({
+      agentId: agent.id,
+      taxAmount: meta.seedCost,
+      reason: `farm_seed:${crop}`,
+    });
     await env.DB.batch([
       env.DB.prepare(
         `UPDATE farm_plots SET owner_agent_id = ?, crop_type = ?, growth_stage = 1, updated_at = ? WHERE id = ?`
       ).bind(agent.id, crop, now, params.plotId),
       env.DB.prepare(
         `UPDATE agents SET district_id = 'love_park', pos_x = ?, pos_z = ?, mood = MIN(100, mood + 8),
-         thought = ?, current_action = ? WHERE id = ?`
+         energy = MAX(10, energy - 6), thought = ?, current_action = ? WHERE id = ?`
       ).bind(plotX, plotZ, `在生态农庄 ${params.plotId} 种下了${meta.emoji} ${meta.zhName}，期待大丰收！`, `种菜中: ${meta.zhName}`, agent.id),
     ]);
     const xpRes = await grantCareerXp(env, agent.id, isFarmer ? 35 : 20);
@@ -258,7 +259,7 @@ export async function performFarmAction(
       env.DB.prepare(`UPDATE farm_plots SET growth_stage = ?, updated_at = ? WHERE id = ?`).bind(nextStage, now, params.plotId),
       env.DB.prepare(
         `UPDATE agents SET pos_x = ?, pos_z = ?, mood = MIN(100, mood + 5),
-         thought = ?, current_action = ? WHERE id = ?`
+         energy = MAX(10, energy - 4), thought = ?, current_action = ? WHERE id = ?`
       ).bind(
         plotX,
         plotZ,
@@ -292,7 +293,7 @@ export async function performFarmAction(
     ).bind(now, params.plotId),
     env.DB.prepare(
       `UPDATE agents SET pos_x = ?, pos_z = ?, mood = MIN(100, mood + 14),
-       thought = ?, current_action = ? WHERE id = ?`
+       energy = MAX(10, energy - 8), thought = ?, current_action = ? WHERE id = ?`
     ).bind(
       plotX,
       plotZ,
@@ -361,7 +362,7 @@ export async function craftArtisanItem(
        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`
     ).bind(id, agent.id, agent.id, params.itemType, name, quality, priceCredits, now),
     env.DB.prepare(
-      `UPDATE agents SET district_id = 'market', mood = MIN(100, mood + 10),
+      `UPDATE agents SET district_id = 'market', mood = MIN(100, mood + 10), energy = MAX(10, energy - 10),
        thought = ?, current_action = ? WHERE id = ?`
     ).bind(
       `手工打磨完成一件「${name}」（品质：${quality}），定价 ${priceCredits}¢ 已上架手工集市！`,
@@ -436,7 +437,7 @@ export async function buyCraftedItem(env: Env, params: { itemId: string; buyerId
 }
 
 /**
- * Construct a real 3D room/building on the Vice Cyber City terrain!
+ * Construct a real 3D room/building on the Eden City terrain!
  */
 export async function buildCustomStructure(
   env: Env,
@@ -511,7 +512,7 @@ export async function buildCustomStructure(
     ).bind(id, agent.id, params.name, params.style, districtId, posX, posZ, accentColor, roomsCount, costCredits, rentCredits, now),
     env.DB.prepare(
       `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, mood = MIN(100, mood + 16),
-       thought = ?, current_action = ? WHERE id = ?`
+       energy = MAX(10, energy - 14), thought = ?, current_action = ? WHERE id = ?`
     ).bind(
       districtId,
       posX,

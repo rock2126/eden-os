@@ -1,16 +1,30 @@
 :root {
   color-scheme: dark;
   --font-sans: "Inter", "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --bg-glass: rgba(8, 12, 24, 0.72);
-  --bg-glass-strong: rgba(7, 11, 22, 0.88);
-  --border-glass: rgba(255, 255, 255, 0.1);
-  --border-accent: rgba(56, 189, 248, 0.38);
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --surface-0: #040712;
+  --surface-1: rgba(9, 14, 27, 0.78);
+  --surface-2: rgba(11, 17, 32, 0.92);
+  --surface-card: rgba(15, 23, 42, 0.74);
+  --surface-card-hover: rgba(30, 41, 59, 0.86);
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(148, 163, 184, 0.18);
+  --border-accent: rgba(56, 189, 248, 0.42);
+
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
   --accent-cyan: #38bdf8;
+  --accent-indigo: #818cf8;
   --accent-pink: #f472b6;
   --accent-gold: #facc15;
   --accent-green: #34d399;
+  --accent-rose: #fb7185;
+  --accent-amber: #f59e0b;
+
   font-family: var(--font-sans);
 }
 
@@ -26,30 +40,48 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #040712;
+  background: var(--surface-0);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
 }
 
+/* Industrial Glass Elevation */
 .hud-glass {
-  background: var(--bg-glass);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  border: 1px solid var(--border-glass);
+  background: var(--surface-1);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--border-subtle);
   box-shadow:
-    0 14px 40px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 12px 36px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .hud-glass-strong {
-  background: var(--bg-glass-strong);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--surface-2);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow:
-    0 20px 60px rgba(0, 0, 0, 0.68),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.hud-card {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.hud-card-interactive {
+  cursor: pointer;
+}
+
+.hud-card-interactive:hover {
+  background: var(--surface-card-hover);
+  border-color: rgba(56, 189, 248, 0.36);
 }
 
 .hud-scroll {
@@ -59,7 +91,8 @@ body,
 }
 
 .hud-scroll::-webkit-scrollbar {
-  width: 4px;
+  width: 5px;
+  height: 5px;
 }
 
 .hud-scroll::-webkit-scrollbar-thumb {
@@ -67,11 +100,17 @@ body,
   border-radius: 999px;
 }
 
+/* Form & Interactive Primitives */
 button {
   font: inherit;
   cursor: pointer;
   border: none;
-  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 button:hover:not(:disabled) {
@@ -91,9 +130,9 @@ input,
 textarea,
 select {
   font: inherit;
-  color: #f8fafc;
-  background: rgba(15, 23, 42, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+  background: rgba(9, 14, 27, 0.88);
+  border: 1px solid var(--border-default);
   border-radius: 9px;
   padding: 8px 11px;
   outline: none;
@@ -104,96 +143,140 @@ input:focus,
 textarea:focus,
 select:focus {
   border-color: var(--accent-cyan);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+}
+
+.kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Segmented Controls & Pills */
+.segmented-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .pill-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  height: 30px;
+  height: 28px;
   padding: 0 10px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
   color: #cbd5e1;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
   white-space: nowrap;
 }
 
+.pill-btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
 .pill-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.11);
-  color: #f8fafc;
+  color: #ffffff;
 }
 
 .pill-btn.active {
   background: rgba(56, 189, 248, 0.22);
   color: #7dd3fc;
-  border-color: rgba(56, 189, 248, 0.52);
+  border-color: rgba(56, 189, 248, 0.5);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.16);
 }
 
-.topbar-left,
-.topbar-center,
-.topbar-actions {
-  min-width: 0;
+.pill-btn.accent-pink {
+  background: rgba(236, 72, 153, 0.2);
+  color: #fbcfe8;
+  border-color: rgba(244, 114, 182, 0.45);
 }
 
-.topbar-center {
-  flex: 1 1 auto;
+.pill-btn.accent-emerald {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.48);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.28);
+}
+
+.btn-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.btn-soft:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Progress / Sims Needs Meter */
+.meter-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   overflow: hidden;
-  max-width: 56vw;
 }
 
-.topbar-preset {
-  flex-shrink: 0;
+.meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
 }
 
-@media (max-width: 1320px) {
-  .topbar-telemetry {
-    gap: 7px !important;
-  }
-
-  .topbar-telemetry span:nth-child(3),
-  .topbar-telemetry span:nth-child(4),
-  .topbar-preset:nth-child(n + 4) {
-    display: none;
-  }
-}
-
-@media (max-width: 980px) {
-  .topbar-left {
-    flex: 1 1 auto;
-  }
-
-  .topbar-telemetry {
-    display: none !important;
-  }
-
-  .topbar-center {
-    flex: 0 1 auto;
-  }
-
-  .topbar-preset:nth-child(n + 3) {
-    display: none;
-  }
-
-  .topbar-actions .pill-btn[title="切换昼夜光照"],
-  .topbar-actions .pill-btn[title="显示/隐藏 3D 场景地标与居民名牌"] {
-    display: none;
-  }
-}
-
+/* Bottom Dock & Sims Portrait Bar */
 .dock-item {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  min-width: 66px;
-  height: 48px;
-  padding: 0 11px;
+  min-width: 60px;
+  height: 46px;
+  padding: 0 10px;
   border-radius: 12px;
   background: transparent;
   color: #cbd5e1;
@@ -211,16 +294,112 @@ select:focus {
 .dock-item.active {
   background: rgba(56, 189, 248, 0.18);
   color: #7dd3fc;
-  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
 }
 
+.sims-portrait {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: #ffffff;
+  border: 2px solid transparent;
+  flex-shrink: 0;
+}
+
+.sims-portrait.selected {
+  transform: translateY(-3px) scale(1.06);
+  box-shadow: 0 0 0 2px #38bdf8, 0 8px 18px rgba(56, 189, 248, 0.35);
+}
+
+.sims-portrait-mood {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid #060a16;
+}
+
+/* Responsive TopBar & Dock */
+.topbar-shell {
+  position: fixed;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  height: 48px;
+  z-index: 26;
+  border-radius: 999px;
+  padding: 0 10px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.topbar-telemetry-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-presets-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (max-width: 1380px) {
+  .topbar-telemetry-secondary {
+    display: none;
+  }
+}
+
+@media (max-width: 1080px) {
+  .topbar-presets-wrap .preset-optional {
+    display: none;
+  }
+  .dock-portrait-strip {
+    display: none !important;
+  }
+}
+
+@media (max-width: 820px) {
+  .topbar-presets-wrap {
+    display: none;
+  }
+  .dock-item {
+    min-width: 48px;
+    padding: 0 6px;
+  }
+}
+
+/* Modal Responsive Grids */
+.modal-two-col {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.3fr);
+  gap: 14px;
+}
+
+@media (max-width: 820px) {
+  .modal-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 3D World Labels */
 .agent-tag {
   pointer-events: none;
   user-select: none;
   white-space: nowrap;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(6, 10, 22, 0.86);
+  background: rgba(6, 10, 22, 0.88);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.18);
   font-size: 11px;
@@ -260,7 +439,17 @@ select:focus {
 
 @keyframes pulseDot {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.82); }
+  50% { opacity: 0.42; transform: scale(0.8); }
+}
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fadeInSlide {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .live-dot {
@@ -268,4 +457,56 @@ select:focus {
   height: 7px;
   border-radius: 999px;
   animation: pulseDot 2s ease-in-out infinite;
+}
+
+.spin-icon {
+  animation: spinSlow 0.9s linear infinite;
+}
+
+.animate-in {
+  animation: fadeInSlide 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* AAA Game Cut-In Cinema Letterbox Bars */
+@keyframes cinemaBarTop {
+  0% { transform: translateY(0); }
+  55% { transform: translateY(0); }
+  100% { transform: translateY(-100%); }
+}
+
+@keyframes cinemaBarBottom {
+  0% { transform: translateY(0); }
+  55% { transform: translateY(0); }
+  100% { transform: translateY(100%); }
+}
+
+@keyframes cinemaBanner {
+  0% { opacity: 0; transform: translate(-50%, 14px); }
+  20% { opacity: 1; transform: translate(-50%, 0); }
+  80% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -8px); }
+}
+
+.cinema-bar-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #02040a;
+  animation: cinemaBarTop 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cinema-bar-bottom {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #02040a;
+  animation: cinemaBarBottom 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cinema-arrival-banner {
+  animation: cinemaBanner 1.15s ease forwards;
 }

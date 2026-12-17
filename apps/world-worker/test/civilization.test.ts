@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BIOME_META,
+  BIOME_TYPES,
   BUILD_STYLE_META,
   BuildStructureSchema,
   CRAFT_RECIPES,
@@ -7,10 +9,15 @@ import {
   FarmActionSchema,
   PROFESSION_META,
   PROFESSIONS,
+  buildAgentDailyPlan,
+  computeAgentLifeSummary,
+  formatWorldClock,
+  getWorldSchedulePhase,
   type AgentProfile,
 } from "@eden/shared";
 import { evaluateAgentPolicyVote } from "../src/services/civilization-engine";
 import { computeCareerLevel } from "../src/services/life-engine";
+import { computeFrontierSpiralCoords } from "../src/services/frontier-engine";
 import { GENESIS_AGENTS } from "../src/seed";
 
 function makeProfile(idx: number, balanceCredits: number): AgentProfile {
@@ -77,5 +84,39 @@ describe("Human Society Civilization Voting Heuristics", () => {
         roomsCount: 3,
       }).success
     ).toBe(true);
+  });
+
+  it("computes circadian schedule phases, clock formatting, and Sims life motives accurately", () => {
+    expect(getWorldSchedulePhase(8.5).id).toBe("morning");
+    expect(getWorldSchedulePhase(14.0).id).toBe("workday");
+    expect(getWorldSchedulePhase(20.0).id).toBe("evening");
+    expect(getWorldSchedulePhase(2.0).id).toBe("night");
+    expect(formatWorldClock(18.5)).toBe("18:30");
+
+    const tired = computeAgentLifeSummary({ status: "active", energy: 22, mood: 80, balanceCredits: 900 });
+    expect(tired.motiveTone).toBe("critical");
+    const thriving = computeAgentLifeSummary({ status: "active", energy: 88, mood: 92, balanceCredits: 2500 });
+    expect(thriving.motiveTone).toBe("good");
+    expect(thriving.wealthClass).toBe("顶级财阀");
+
+    const farmer = makeProfile(9, 600);
+    const plan = buildAgentDailyPlan(farmer, "farmer", 10.5);
+    expect(plan).toHaveLength(6);
+    expect(plan[0].status).toBe("done");
+    expect(plan[1].status).toBe("active");
+    expect(plan[2].status).toBe("upcoming");
+  });
+
+  it("generates non-overlapping outward frontier map sectors across infinite spiral rings", () => {
+    expect(Object.keys(BIOME_META).length).toBe(BIOME_TYPES.length);
+    const seen = new Set<string>();
+    for (let i = 0; i < 24; i++) {
+      const c = computeFrontierSpiralCoords(i);
+      const key = `${c.gridX},${c.gridZ}`;
+      expect(seen.has(key)).toBe(false);
+      seen.add(key);
+      // Every frontier sector sits strictly outside the core city grid [-1..1, -1..1]
+      expect(Math.max(Math.abs(c.gridX), Math.abs(c.gridZ))).toBeGreaterThanOrEqual(2);
+    }
   });
 });

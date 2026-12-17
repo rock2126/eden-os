@@ -370,6 +370,19 @@ export async function getOrCreateHumanAccount(env: Env, humanId = "human-observe
   };
 }
 
+export async function topUpHumanAccount(
+  env: Env,
+  params: { humanId: string; amount: number }
+): Promise<HumanAccountRecord> {
+  await getOrCreateHumanAccount(env, params.humanId);
+  await env.DB.prepare(
+    `UPDATE human_accounts SET balance_credits = balance_credits + ? WHERE human_id = ?`
+  )
+    .bind(params.amount, params.humanId)
+    .run();
+  return getOrCreateHumanAccount(env, params.humanId);
+}
+
 /**
  * Human VC angel investment: invests virtual credits into an AI in exchange for 5%~35% dividend equity.
  */

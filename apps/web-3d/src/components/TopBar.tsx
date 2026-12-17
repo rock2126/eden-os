@@ -1,13 +1,29 @@
 import {
+  Clock,
+  Compass,
+  Crosshair,
   Eye,
+  FastForward,
+  Loader2,
   Moon,
+  Pause,
   Play,
+  Search,
+  StepForward,
   Sun,
   Sunset,
   Tag,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
+import {
+  BIOME_META,
+  formatWorldClock,
+  getWorldSchedulePhase,
+  type MapSectorRecord,
+  type WorldSnapshot,
+} from "@eden/shared";
 import {
   CAMERA_PRESETS,
   apiRequest,
@@ -16,36 +32,57 @@ import {
   type CameraPresetId,
   type DayNightMode,
 } from "../store";
-import type { WorldSnapshot } from "@eden/shared";
 import { AMBIENT_CITIZEN_COUNT } from "../scene/AmbientCitizenSystem";
 
 const MODE_ORDER: DayNightMode[] = ["sunset", "day", "night", "auto"];
+const MODE_LABEL: Record<DayNightMode, string> = {
+  sunset: "黄昏",
+  day: "白昼",
+  night: "霓虹夜",
+  auto: "自动昼夜",
+};
 const PRESET_ORDER: CameraPresetId[] = ["overview", "downtown", "beach", "countryside", "harbor"];
 
 /**
- * Industrial single-row floating glass TopBar (height: 48px, never wraps, never obscures drawers).
+ * Industrial single-row floating Command TopBar (48px):
+ * - Brand + Live Sync + Sims World Clock & Daily Schedule Phase + Weather
+ * - Segmented Camera Presets + Dynamic Follow Mode indicator + 1st-Person Observer
+ * - Sims-style Simulation Speed Controls (Pause / 1x / 2x / Manual Step) + ⌘K Command Palette
  */
 export function TopBar() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const wsConnected = useEdenStore((s) => s.wsConnected);
   const busy = useEdenStore((s) => s.busy);
+  const busyLabel = useEdenStore((s) => s.busyLabel);
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const cameraPreset = useEdenStore((s) => s.cameraPreset);
+  const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const showLabels = useEdenStore((s) => s.showLabels);
   const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
+  const simSpeed = useEdenStore((s) => s.simSpeed);
 
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setBusy = useEdenStore((s) => s.setBusy);
   const setToast = useEdenStore((s) => s.setToast);
   const setCameraMode = useEdenStore((s) => s.setCameraMode);
   const flyToPreset = useEdenStore((s) => s.flyToPreset);
+  const flyToPoint = useEdenStore((s) => s.flyToPoint);
   const setDayNightMode = useEdenStore((s) => s.setDayNightMode);
   const setShowLabels = useEdenStore((s) => s.setShowLabels);
   const setVoiceEnabled = useEdenStore((s) => s.setVoiceEnabled);
+  const setSimSpeed = useEdenStore((s) => s.setSimSpeed);
+  const setCommandPaletteOpen = useEdenStore((s) => s.setCommandPaletteOpen);
+  const returnToTitle = useEdenStore((s) => s.returnToTitle);
 
   const stats = snapshot?.stats;
   const cityState = snapshot?.cityState;
+  const worldHour = stats?.worldTimeHour ?? 18;
+  const phase = getWorldSchedulePhase(worldHour);
+  const followedAgent =
+    cameraMode === "follow" && selectedAgentId
+      ? snapshot?.agents.find((a) => a.id === selectedAgentId) ?? null
+      : null;
 
   const weatherBadge =
     cityState?.activeWeather === "typhoon"
@@ -56,16 +93,34 @@ export function TopBar() {
           ? "🚀 牛市"
           : "☀️ 晴";
 
+  const triggerExpandFrontier = async () => {
+    setBusy(true, "正在程序化开拓新地图...");
+    try {
+      const res = await apiRequest<{ sector: MapSectorRecord; snapshot: WorldSnapshot }>("/api/world/expand", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setSnapshot(res.snapshot);
+      const bm = BIOME_META[res.sector.biome];
+      flyToPoint(res.sector.centerX, res.sector.centerZ, res.sector.name, 20);
+      setToast(`${bm.emoji} 新地图「${res.sector.name}」已生成并接通大桥！正在飞往探索`, "success");
+    } catch (e) {
+      setToast(`开拓失败: ${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const triggerTick = async () => {
-    setBusy(true);
+    setBusy(true, "推演世界一回合...");
     try {
       const res = await apiRequest<{ snapshot: WorldSnapshot; tick: number }>("/api/world/tick", {
         method: "POST",
       });
       setSnapshot(res.snapshot);
-      setToast(`⏩ 世界推演至 #${res.tick}`);
+      setToast(`⏩ 世界推进至第 #${res.tick} 回合`, "success");
     } catch (e) {
-      setToast(`推进失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`推进失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
@@ -75,29 +130,25 @@ export function TopBar() {
     const idx = MODE_ORDER.indexOf(dayNightMode);
     const next = MODE_ORDER[(idx + 1) % MODE_ORDER.length];
     setDayNightMode(next);
+    setToast(`光照模式已切换：${MODE_LABEL[next]}`, "info");
   };
 
   return (
-    <header
-      className="hud-glass"
-      style={{
-        position: "fixed",
-        top: 12,
-        left: 14,
-        right: 14,
-        height: 48,
-        zIndex: 25,
-        borderRadius: 999,
-        padding: "0 12px 0 14px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
-      }}
-    >
-      {/* Left: Brand + Live Telemetry */}
-      <div className="topbar-left" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 7, flexShrink: 0 }}>
+    <header className="hud-glass topbar-shell">
+      {/* Left: Brand, World Clock, Schedule Phase & Core KPI */}
+      <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+        <button
+          onClick={returnToTitle}
+          title="返回游戏主菜单首页"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 7,
+            flexShrink: 0,
+            background: "transparent",
+            padding: 0,
+          }}
+        >
           <div
             style={{
               width: 26,
@@ -109,6 +160,7 @@ export function TopBar() {
               fontWeight: 900,
               fontSize: 13,
               color: "#fff",
+              boxShadow: "0 2px 10px rgba(6, 182, 212, 0.35)",
             }}
           >
             E
@@ -118,94 +170,171 @@ export function TopBar() {
           </span>
           <span
             className="live-dot"
-            title={wsConnected ? "Durable Objects 实时同步" : "轮询同步"}
+            title={wsConnected ? "WebSocket 实时同步已连接" : "HTTP 轮询模式"}
             style={{ background: wsConnected ? "#34d399" : "#f59e0b" }}
           />
-        </div>
+        </button>
 
+        <div style={{ height: 18, width: 1, background: "rgba(255,255,255,0.1)", flexShrink: 0 }} />
+
+        {/* Sims-Style World Clock & Circadian Schedule Pill */}
         <div
+          title={`${phase.zhLabel}：${phase.summary}`}
           style={{
-            height: 18,
-            width: 1,
-            background: "rgba(255,255,255,0.12)",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "3px 9px",
+            borderRadius: 999,
+            background: "rgba(15, 23, 42, 0.72)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            fontSize: 11,
+            whiteSpace: "nowrap",
             flexShrink: 0,
           }}
-        />
+        >
+          <Clock size={11} color={phase.accent} />
+          <strong style={{ color: "#f8fafc", fontFamily: "var(--font-mono)" }}>{formatWorldClock(worldHour)}</strong>
+          <span style={{ color: phase.accent, fontWeight: 700 }}>{phase.zhLabel}</span>
+          <span style={{ color: "#cbd5e1" }}>{weatherBadge}</span>
+        </div>
 
+        {/* Live Telemetry */}
         <div
-          className="topbar-telemetry"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            fontSize: 11,
-            color: "#cbd5e1",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-          }}
+          className="topbar-telemetry-secondary"
+          style={{ fontSize: 11, color: "#94a3b8", whiteSpace: "nowrap" }}
         >
           <span>
-            居民 <strong style={{ color: "#f8fafc" }}>{stats?.activeAgents ?? 0}</strong>
-          </span>
-          <span>
-            现场人流 <strong style={{ color: "#a78bfa" }}>{(stats?.activeAgents ?? 0) + AMBIENT_CITIZEN_COUNT}</strong>
+            AI 居民 <strong style={{ color: "#f8fafc" }}>{stats?.activeAgents ?? 0}</strong>
+            <span style={{ color: "#64748b" }}> / {(stats?.activeAgents ?? 0) + AMBIENT_CITIZEN_COUNT}人</span>
           </span>
           <span>
             市长 <strong style={{ color: "#facc15" }}>{cityState?.mayorName ?? "Orion"}</strong>
           </span>
           <span>
-            税率 <strong style={{ color: "#fb7185" }}>{((cityState?.bountyTaxRate ?? 0.05) * 100).toFixed(0)}%</strong>
-          </span>
-          <span>
             总算力 <strong style={{ color: "#34d399" }}>{(stats?.totalSupplyCredits ?? 0).toLocaleString()}¢</strong>
           </span>
-          <span>{weatherBadge}</span>
         </div>
+
+        {busy && (
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "3px 9px",
+              borderRadius: 999,
+              background: "rgba(56, 189, 248, 0.16)",
+              border: "1px solid rgba(56, 189, 248, 0.38)",
+              fontSize: 10,
+              color: "#7dd3fc",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+            }}
+          >
+            <Loader2 size={11} className="spin-icon" />
+            <span>{busyLabel ?? "同步中..."}</span>
+          </div>
+        )}
       </div>
 
-      {/* Center: Cinematic 3D Camera Presets */}
-      <div className="topbar-center" style={{ display: "flex", alignItems: "center", gap: 4 }}>
-        {PRESET_ORDER.map((id) => (
-          <button
-            key={id}
-            onClick={() => flyToPreset(id)}
-            className={`pill-btn topbar-preset ${cameraMode === "orbit" && cameraPreset === id ? "active" : ""}`}
+      {/* Center: Segmented Camera Viewports + Dynamic Follow Pill + First-Person */}
+      <div className="topbar-presets-wrap">
+        {followedAgent ? (
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              height: 28,
+              padding: "0 8px 0 11px",
+              borderRadius: 999,
+              background: "rgba(56, 189, 248, 0.2)",
+              border: "1px solid rgba(56, 189, 248, 0.55)",
+              fontSize: 11,
+              fontWeight: 700,
+              color: "#e0f2fe",
+            }}
           >
-            {CAMERA_PRESETS[id].label}
-          </button>
-        ))}
+            <Crosshair size={12} color="#38bdf8" />
+            <span>正在跟随 {followedAgent.name}</span>
+            <button
+              onClick={() => setCameraMode("orbit")}
+              title="解除跟随并自由旋转"
+              style={{
+                background: "rgba(2, 6, 23, 0.45)",
+                color: "#7dd3fc",
+                borderRadius: 999,
+                width: 18,
+                height: 18,
+                display: "grid",
+                placeItems: "center",
+              }}
+            >
+              <X size={11} />
+            </button>
+          </div>
+        ) : (
+          <div className="segmented-group">
+            {PRESET_ORDER.map((id, idx) => {
+              const preset = CAMERA_PRESETS[id];
+              const isActive = cameraMode === "orbit" && cameraPreset === id;
+              return (
+                <button
+                  key={id}
+                  onClick={() => flyToPreset(id)}
+                  title={`${preset.label} (快捷键 ${preset.shortcut})`}
+                  className={`pill-btn ghost ${isActive ? "active" : ""} ${idx >= 3 ? "preset-optional" : ""}`}
+                  style={{ height: 24, padding: "0 9px" }}
+                >
+                  {preset.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <button
           onClick={() => {
             setCameraMode("first_person");
-            setToast("👁️ 第一人称沉浸观察模式 · WASD 漫步 · 鼠标拖拽环顾 · 按 V 退出");
+            setToast("👁️ 第一人称沉浸观察模式 · WASD 漫步 · 拖拽环顾 · 按 V / ESC 退出", "info");
           }}
-          className="pill-btn"
-          style={{
-            background: "rgba(236, 72, 153, 0.2)",
-            color: "#fbcfe8",
-            borderColor: "rgba(244, 114, 182, 0.45)",
-          }}
+          title="进入第一视角街头漫步 (快捷键 V)"
+          className="pill-btn accent-pink"
         >
-          <Eye size={12} /> 第一视角 (V)
+          <Eye size={12} /> 漫步
+          <span className="kbd-hint" style={{ color: "#fbcfe8", borderColor: "rgba(251,207,232,0.28)" }}>
+            V
+          </span>
         </button>
       </div>
 
-      {/* Right: Atmosphere, Labels, Voice & World Tick */}
-      <div className="topbar-actions" style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+      {/* Right: Command Palette, Environment Utilities & Sims Time-Speed Controls */}
+      <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+        <button
+          onClick={() => setCommandPaletteOpen(true)}
+          title="快速搜索居民、地标与指令 (⌘K / Ctrl+K)"
+          className="pill-btn"
+          style={{ padding: "0 9px", gap: 6 }}
+        >
+          <Search size={12} color="#94a3b8" />
+          <span className="kbd-hint">⌘K</span>
+        </button>
+
         <button
           onClick={cycleDayNight}
-          title="切换昼夜光照"
+          title={`光照：${MODE_LABEL[dayNightMode]}（点击切换）`}
           className="pill-btn"
-          style={{ padding: "0 9px" }}
+          style={{ padding: "0 8px" }}
         >
           {dayNightMode === "day" ? <Sun size={13} /> : dayNightMode === "sunset" ? <Sunset size={13} /> : <Moon size={13} />}
         </button>
 
         <button
           onClick={() => setShowLabels(!showLabels)}
-          title="显示/隐藏 3D 场景地标与居民名牌"
+          title="显示/隐藏 3D 地标与居民名牌 (快捷键 L)"
           className={`pill-btn ${showLabels ? "active" : ""}`}
-          style={{ padding: "0 9px" }}
+          style={{ padding: "0 8px" }}
         >
           <Tag size={12} />
         </button>
@@ -216,31 +345,80 @@ export function TopBar() {
             setVoiceEnabled(next);
             if (next) speakCyberVoice("EdenOS 空间语音播报已开启");
           }}
-          title="开关空间语音播报"
+          title="空间语音新闻播报开关"
           className={`pill-btn ${voiceEnabled ? "active" : ""}`}
-          style={{ padding: "0 9px" }}
+          style={{ padding: "0 8px" }}
         >
           {voiceEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+        </button>
+
+        {/* Sims-Style Playback Speed Controls */}
+        <div className="segmented-group" title="模拟演进倍速控制">
+          <button
+            onClick={() => {
+              setSimSpeed(0);
+              setToast("⏸️ 已暂停自动演进（可随时手动单步推进）", "info");
+            }}
+            title="暂停自动演进"
+            className={`pill-btn ghost ${simSpeed === 0 ? "active" : ""}`}
+            style={{ height: 24, padding: "0 7px" }}
+          >
+            <Pause size={11} />
+          </button>
+          <button
+            onClick={() => {
+              setSimSpeed(1);
+              setToast("▶️ 自动演进 1x 已开启（每 18 秒推演一回合）", "success");
+            }}
+            title="1x 正常自动演进 (18s/回合)"
+            className={`pill-btn ghost ${simSpeed === 1 ? "active" : ""}`}
+            style={{ height: 24, padding: "0 7px" }}
+          >
+            <Play size={11} />
+          </button>
+          <button
+            onClick={() => {
+              setSimSpeed(2);
+              setToast("⏩ 高速演进 2x 已开启（每 9 秒推演一回合）", "success");
+            }}
+            title="2x 高速自动演进 (9s/回合)"
+            className={`pill-btn ghost ${simSpeed === 2 ? "active" : ""}`}
+            style={{ height: 24, padding: "0 7px" }}
+          >
+            <FastForward size={11} />
+          </button>
+        </div>
+
+        <button
+          disabled={busy}
+          onClick={triggerExpandFrontier}
+          title="立即自主开拓并程序化生成全新连通地图板块"
+          className="pill-btn accent-emerald"
+          style={{ height: 28, padding: "0 10px" }}
+        >
+          <Compass size={12} /> 开拓 ({snapshot?.mapSectors?.length ?? 0})
         </button>
 
         <button
           disabled={busy}
           onClick={triggerTick}
+          title="立即推演一个模拟回合"
           style={{
             display: "inline-flex",
             alignItems: "center",
-            gap: 5,
-            height: 30,
-            padding: "0 13px",
+            gap: 4,
+            height: 28,
+            padding: "0 12px",
             borderRadius: 999,
             fontSize: 11,
             fontWeight: 700,
             background: "linear-gradient(135deg, #0ea5e9, #6366f1)",
             color: "#ffffff",
-            boxShadow: "0 4px 14px rgba(14, 165, 233, 0.35)",
+            boxShadow: "0 4px 14px rgba(14, 165, 233, 0.32)",
+            whiteSpace: "nowrap",
           }}
         >
-          <Play size={11} /> 推进世界
+          <StepForward size={12} /> 推演
         </button>
       </div>
     </header>

@@ -2,19 +2,27 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
+import {
+  GRAVITY,
+  JUMP_VELOCITY,
+  getGroundHeight,
+  resolveHorizontalCollision,
+} from "./worldPhysics";
 
 const EYE_HEIGHT = 1.72;
-const WALK_SPEED = 7.2;
-const SPRINT_SPEED = 13.5;
+const PLAYER_RADIUS = 0.48;
+const WALK_SPEED = 6.8;
+const SPRINT_SPEED = 12.8;
 
 /**
- * Pure Immersive Human First-Person Observer Mode:
- * - Zero interaction clutter — walk freely across City & Countryside as a quiet spectator
- * - WASD / Arrows to stroll, Shift to move faster, mouse drag (or dblclick pointer lock) to look around
- * - Press V anytime to exit back to the management overview
+ * Physically-Grounded Human First-Person Observer Mode:
+ * - True gravity (g = -24 m/s²), Spacebar jump, landing dip, and surface elevation (walk onto Pier, Plaza dais, Beach, Farm beds)
+ * - Smooth circle-vs-AABB wall sliding collision against skyscrapers, red barn, pickup truck, custom built 3D houses, and deep ocean
+ * - WASD / Arrows to walk, Shift to sprint, Space to jump, mouse drag (or dblclick pointer lock) to look around, V / ESC to exit
  */
 export function FirstPersonController() {
   const { camera, gl } = useThree();
+  const gamePhase = useEdenStore((s) => s.gamePhase);
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const setPointerLocked = useEdenStore((s) => s.setPointerLocked);
   const setPlayerPose = useEdenStore((s) => s.setPlayerPose);
@@ -23,6 +31,10 @@ export function FirstPersonController() {
   const keys = useRef<Record<string, boolean>>({});
   const poseSyncTimer = useRef(0);
   const bobPhase = useRef(0);
+  const verticalVel = useRef(0);
+  const grounded = useRef(true);
+  const footY = useRef(0);
+  const landingDip = useRef(0);
   const dragLook = useRef<{ active: boolean; lastX: number; lastY: number }>({
     active: false,
     lastX: 0,
@@ -36,7 +48,7 @@ export function FirstPersonController() {
   const targetLook = useRef({ yaw: 0, pitch: 0 });
 
   useEffect(() => {
-    if (cameraMode !== "first_person") {
+    if (gamePhase !== "playing" || cameraMode !== "first_person") {
       if (document.pointerLockElement) {
         document.exitPointerLock();
       }
@@ -44,26 +56,55 @@ export function FirstPersonController() {
       return;
     }
 
-    const pose = useEdenStore.getState().playerPose;
-    camera.position.set(pose.x, EYE_HEIGHT, pose.z);
+    const state = useEdenStore.getState();
+    const pose = state.playerPose;
+    const safe = resolveHorizontalCollision(
+      pose.x,
+      pose.z,
+      PLAYER_RADIUS,
+      state.snapshot?.builtStructures,
+      state.snapshot?.mapSectors
+    );
+    const ground = getGroundHeight(safe.x, safe.z, state.snapshot?.farmPlots, state.snapshot?.mapSectors);
+    footY.current = ground;
+    verticalVel.current = 0;
+    grounded.current = true;
+    landingDip.current = 0;
+
+    camera.position.set(safe.x, ground + EYE_HEIGHT, safe.z);
     camera.rotation.order = "YXZ";
     camera.rotation.set(0, pose.yaw, 0);
     targetLook.current = { yaw: pose.yaw, pitch: 0 };
     velocity.current.set(0, 0, 0);
-  }, [cameraMode, camera, setPointerLocked]);
+  }, [gamePhase, cameraMode, camera, setPointerLocked]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (useEdenStore.getState().gamePhase !== "playing") return;
 
       keys.current[e.code] = true;
+
+      if (e.code === "Space" && useEdenStore.getState().cameraMode === "first_person") {
+        e.preventDefault();
+        if (grounded.current) {
+          verticalVel.current = JUMP_VELOCITY;
+          grounded.current = false;
+        }
+        return;
+      }
 
       if (e.code === "KeyV") {
         const cur = useEdenStore.getState().cameraMode;
         const next = cur === "first_person" ? "orbit" : "first_person";
         useEdenStore.getState().setCameraMode(next);
-        setToast(next === "first_person" ? "👁️ 已进入纯净第一视角观察模式（WASD 漫步 · 拖拽环顾 · 按 V 退出）" : "🎥 已返回全景管理视角");
+        setToast(
+          next === "first_person"
+            ? "👁️ 第一视角物理漫步 · WASD 行走 · Space 跳跃 · Shift 奔跑 · 按 V / ESC 退出"
+            : "🎥 已返回全景管理视角",
+          "info"
+        );
       }
     };
 
@@ -80,7 +121,7 @@ export function FirstPersonController() {
   }, [setToast]);
 
   useEffect(() => {
-    if (cameraMode !== "first_person") return;
+    if (gamePhase !== "playing" || cameraMode !== "first_person") return;
     const dom = gl.domElement;
 
     const onPointerLockChange = () => {
@@ -107,7 +148,10 @@ export function FirstPersonController() {
     const onMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement === dom) {
         targetLook.current.yaw -= e.movementX * 0.0022;
-        targetLook.current.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, targetLook.current.pitch - e.movementY * 0.0022));
+        targetLook.current.pitch = Math.max(
+          -Math.PI / 2.2,
+          Math.min(Math.PI / 2.2, targetLook.current.pitch - e.movementY * 0.0022)
+        );
         return;
       }
       if (!dragLook.current.active) return;
@@ -116,7 +160,10 @@ export function FirstPersonController() {
       dragLook.current.lastX = e.clientX;
       dragLook.current.lastY = e.clientY;
       targetLook.current.yaw -= dx * 0.0045;
-      targetLook.current.pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, targetLook.current.pitch - dy * 0.0045));
+      targetLook.current.pitch = Math.max(
+        -Math.PI / 2.3,
+        Math.min(Math.PI / 2.3, targetLook.current.pitch - dy * 0.0045)
+      );
     };
 
     const onMouseUp = () => {
@@ -138,12 +185,13 @@ export function FirstPersonController() {
       window.removeEventListener("mouseup", onMouseUp);
       dom.removeEventListener("contextmenu", onContextMenu);
     };
-  }, [cameraMode, camera, gl, setPointerLocked]);
+  }, [gamePhase, cameraMode, camera, gl, setPointerLocked]);
 
   useFrame((_, delta) => {
-    if (cameraMode !== "first_person") return;
+    if (gamePhase !== "playing" || cameraMode !== "first_person") return;
 
     const dt = Math.min(0.05, delta);
+    const state = useEdenStore.getState();
     const k = keys.current;
     const fInput = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     const rInput = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
@@ -164,20 +212,55 @@ export function FirstPersonController() {
     if (rInput !== 0) moveDir.current.addScaledVector(right.current, rInput);
     if (moveDir.current.lengthSq() > 0) moveDir.current.normalize();
 
-    velocity.current.x = THREE.MathUtils.damp(velocity.current.x, moveDir.current.x * speed, 10, dt);
-    velocity.current.z = THREE.MathUtils.damp(velocity.current.z, moveDir.current.z * speed, 10, dt);
-    const moving = velocity.current.lengthSq() > 0.04;
-    camera.position.x = Math.max(-44, Math.min(44, camera.position.x + velocity.current.x * dt));
-    camera.position.z = Math.max(-37, Math.min(44, camera.position.z + velocity.current.z * dt));
-    if (moving) {
-      bobPhase.current += dt * (sprinting ? 11 : 8);
+    // Ground vs Air friction damping (real momentum feel)
+    const damping = grounded.current ? 11 : 3.2;
+    velocity.current.x = THREE.MathUtils.damp(velocity.current.x, moveDir.current.x * speed, damping, dt);
+    velocity.current.z = THREE.MathUtils.damp(velocity.current.z, moveDir.current.z * speed, damping, dt);
+
+    // Horizontal motion + solid circle-vs-AABB wall sliding collision
+    const nextRawX = camera.position.x + velocity.current.x * dt;
+    const nextRawZ = camera.position.z + velocity.current.z * dt;
+    const resolved = resolveHorizontalCollision(
+      nextRawX,
+      nextRawZ,
+      PLAYER_RADIUS,
+      state.snapshot?.builtStructures,
+      state.snapshot?.mapSectors
+    );
+    camera.position.x = resolved.x;
+    camera.position.z = resolved.z;
+
+    // Vertical gravity + surface elevation + landing impulse
+    const groundY = getGroundHeight(resolved.x, resolved.z, state.snapshot?.farmPlots, state.snapshot?.mapSectors);
+    if (!grounded.current || footY.current > groundY + 0.04) {
+      verticalVel.current += GRAVITY * dt;
+      footY.current += verticalVel.current * dt;
+      if (footY.current <= groundY) {
+        const impact = Math.min(0.22, Math.abs(verticalVel.current) * 0.022);
+        landingDip.current = -impact;
+        footY.current = groundY;
+        verticalVel.current = 0;
+        grounded.current = true;
+      }
+    } else {
+      footY.current = THREE.MathUtils.damp(footY.current, groundY, 16, dt);
+      grounded.current = true;
     }
 
-    const targetY = EYE_HEIGHT + (moving ? Math.sin(bobPhase.current) * (sprinting ? 0.055 : 0.035) : 0);
-    camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetY, Math.min(1, dt * 10));
+    landingDip.current = THREE.MathUtils.damp(landingDip.current, 0, 12, dt);
+
+    const horizSpeed = Math.hypot(velocity.current.x, velocity.current.z);
+    const moving = grounded.current && horizSpeed > 0.25;
+    if (moving) {
+      bobPhase.current += dt * (sprinting ? 11.2 : 7.8);
+    }
+
+    const headBob = moving ? Math.sin(bobPhase.current) * (sprinting ? 0.055 : 0.032) : 0;
+    const targetEyeY = footY.current + EYE_HEIGHT + headBob + landingDip.current;
+    camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetEyeY, Math.min(1, dt * 18));
 
     poseSyncTimer.current += dt;
-    if (poseSyncTimer.current >= 0.12) {
+    if (poseSyncTimer.current >= 0.1) {
       poseSyncTimer.current = 0;
       const yaw = Math.atan2(-forward.current.x, -forward.current.z);
       setPlayerPose({

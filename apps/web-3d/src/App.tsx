@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { WorldSnapshot } from "@eden/shared";
-import { apiRequest, speakCyberVoice, useEdenStore } from "./store";
+import { apiRequest, speakCyberVoice, useEdenStore, type CameraPresetId } from "./store";
 import { EdenWorldCanvas } from "./scene/EdenWorldCanvas";
 import { TopBar } from "./components/TopBar";
 import { BottomDock } from "./components/BottomDock";
@@ -11,26 +11,33 @@ import { SociologyDashboardModal } from "./components/SociologyDashboardModal";
 import { CityHallModal } from "./components/CityHallModal";
 import { LifeWorkshopModal } from "./components/LifeWorkshopModal";
 import { FirstPersonHUD } from "./components/FirstPersonHUD";
+import { CommandPalette } from "./components/CommandPalette";
+import { ToastStack } from "./components/ToastStack";
+import { GameLauncherOverlay } from "./components/GameLauncherOverlay";
+
+const PRESET_SHORTCUTS: Record<string, CameraPresetId> = {
+  Digit1: "overview",
+  Digit2: "downtown",
+  Digit3: "beach",
+  Digit4: "countryside",
+  Digit5: "harbor",
+};
 
 export function App() {
+  const gamePhase = useEdenStore((s) => s.gamePhase);
   const snapshot = useEdenStore((s) => s.snapshot);
+  const wsConnected = useEdenStore((s) => s.wsConnected);
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setWsConnected = useEdenStore((s) => s.setWsConnected);
-  const toast = useEdenStore((s) => s.toast);
-  const setToast = useEdenStore((s) => s.setToast);
-  const showFamilyTree = useEdenStore((s) => s.showFamilyTree);
-  const setShowFamilyTree = useEdenStore((s) => s.setShowFamilyTree);
-  const showSociology = useEdenStore((s) => s.showSociology);
-  const setShowSociology = useEdenStore((s) => s.setShowSociology);
-  const showCityHall = useEdenStore((s) => s.showCityHall);
-  const setShowCityHall = useEdenStore((s) => s.setShowCityHall);
-  const showLifeWorkshop = useEdenStore((s) => s.showLifeWorkshop);
-  const setShowLifeWorkshop = useEdenStore((s) => s.setShowLifeWorkshop);
+  const activeModal = useEdenStore((s) => s.activeModal);
+  const setActiveModal = useEdenStore((s) => s.setActiveModal);
+  const simSpeed = useEdenStore((s) => s.simSpeed);
   const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const isObserverFps = cameraMode === "first_person";
   const lastSpokenNewsId = useRef<string | null>(null);
 
+  // WebSocket real-time subscription + adaptive fallback polling
   useEffect(() => {
     let active = true;
     let ws: WebSocket | null = null;
@@ -41,7 +48,7 @@ export function App() {
         const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
         if (active) setSnapshot(snap);
       } catch {
-        // Retry via WS or polling
+        // Retry via WS or fallback interval
       }
     };
 
@@ -81,22 +88,90 @@ export function App() {
     loadInitial();
     connectWs();
 
-    const pollTimer = window.setInterval(loadInitial, 10_000);
-
     return () => {
       active = false;
-      window.clearInterval(pollTimer);
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       ws?.close();
     };
   }, [setSnapshot, setWsConnected]);
 
+  // Adaptive polling: slow 30s heartbeat when WS is healthy, faster 8s when disconnected
   useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 4800);
-    return () => window.clearTimeout(t);
-  }, [toast, setToast]);
+    let active = true;
+    const intervalMs = wsConnected ? 30_000 : 8_000;
+    const pollTimer = window.setInterval(async () => {
+      try {
+        const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
+        if (active) setSnapshot(snap);
+      } catch {
+        // Ignore transient network hiccup
+      }
+    }, intervalMs);
+    return () => {
+      active = false;
+      window.clearInterval(pollTimer);
+    };
+  }, [wsConnected, setSnapshot]);
 
+  // Sims-style auto-simulation playback engine (simSpeed: 0=paused, 1=18s, 2=9s)
+  useEffect(() => {
+    if (simSpeed === 0 || gamePhase !== "playing") return;
+    let active = true;
+    const intervalMs = simSpeed === 2 ? 9_000 : 18_000;
+    const timer = window.setInterval(async () => {
+      const state = useEdenStore.getState();
+      if (state.busy) return;
+      try {
+        const res = await apiRequest<{ snapshot: WorldSnapshot }>("/api/world/tick", { method: "POST" });
+        if (active && res.snapshot) {
+          setSnapshot(res.snapshot);
+        }
+      } catch {
+        // Silently skip auto-tick error
+      }
+    }, intervalMs);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [simSpeed, gamePhase, setSnapshot]);
+
+  // Global Industrial Keyboard Shortcuts (⌘K / Esc / 1-5 Camera Presets / L Labels)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (useEdenStore.getState().gamePhase !== "playing") return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        const cur = useEdenStore.getState().commandPaletteOpen;
+        useEdenStore.getState().setCommandPaletteOpen(!cur);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        useEdenStore.getState().closeTopOverlay();
+        return;
+      }
+
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const state = useEdenStore.getState();
+      if (state.cameraMode === "first_person" || state.commandPaletteOpen || state.activeModal) return;
+
+      const preset = PRESET_SHORTCUTS[e.code];
+      if (preset) {
+        state.flyToPreset(preset);
+        return;
+      }
+      if (e.code === "KeyL") {
+        state.setShowLabels(!state.showLabels);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Spatial Voice News Broadcast
   useEffect(() => {
     const latestNews = snapshot?.newsArticles?.[0];
     if (!latestNews) return;
@@ -112,41 +187,32 @@ export function App() {
     }
   }, [snapshot?.newsArticles, voiceEnabled]);
 
+  const isPlaying = gamePhase === "playing";
+
   return (
     <div style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden" }}>
       <EdenWorldCanvas />
-      {!isObserverFps && <TopBar />}
-      {!isObserverFps && <LeftDrawer />}
-      {!isObserverFps && <AgentInspector />}
-      {!isObserverFps && <BottomDock />}
-      <FirstPersonHUD />
-      <FamilyTreeModal open={showFamilyTree} onClose={() => setShowFamilyTree(false)} />
-      <SociologyDashboardModal open={showSociology} onClose={() => setShowSociology(false)} />
-      <CityHallModal open={showCityHall} onClose={() => setShowCityHall(false)} />
-      <LifeWorkshopModal open={showLifeWorkshop} onClose={() => setShowLifeWorkshop(false)} />
 
-      {toast && (
-        <div
-          className="hud-glass-strong"
-          style={{
-            position: "fixed",
-            bottom: 84,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 45,
-            padding: "9px 18px",
-            borderRadius: 999,
-            fontSize: 12,
-            fontWeight: 600,
-            color: "#f8fafc",
-            borderColor: "rgba(56, 189, 248, 0.55)",
-            maxWidth: "70vw",
-            textAlign: "center",
-          }}
-        >
-          {toast}
-        </div>
+      <GameLauncherOverlay />
+
+      {isPlaying && !isObserverFps && <TopBar />}
+      {isPlaying && !isObserverFps && <LeftDrawer />}
+      {isPlaying && !isObserverFps && <AgentInspector />}
+      {isPlaying && !isObserverFps && <BottomDock />}
+
+      {isPlaying && <FirstPersonHUD />}
+      {isPlaying && <CommandPalette />}
+
+      {isPlaying && (
+        <>
+          <FamilyTreeModal open={activeModal === "family"} onClose={() => setActiveModal(null)} />
+          <SociologyDashboardModal open={activeModal === "sociology"} onClose={() => setActiveModal(null)} />
+          <CityHallModal open={activeModal === "city_hall"} onClose={() => setActiveModal(null)} />
+          <LifeWorkshopModal open={activeModal === "workshop"} onClose={() => setActiveModal(null)} />
+        </>
       )}
+
+      <ToastStack />
     </div>
   );
 }

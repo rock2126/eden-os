@@ -1,10 +1,26 @@
 import { create } from "zustand";
 import type { MemoryItem, SoulCommitEntry, WorldSnapshot } from "@eden/shared";
 
-export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "lineage";
+export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "citizens";
 export type DayNightMode = "auto" | "day" | "sunset" | "night";
 export type CameraMode = "orbit" | "first_person" | "follow";
 export type CameraPresetId = "overview" | "downtown" | "beach" | "countryside" | "harbor";
+export type ActiveModal = null | "family" | "sociology" | "city_hall" | "workshop";
+export type SimSpeed = 0 | 1 | 2;
+export type ToastTone = "info" | "success" | "warn" | "error";
+export type GamePhase = "booting" | "title" | "entering" | "playing";
+export type WorldEntryMode =
+  | { kind: "overview" }
+  | { kind: "countryside" }
+  | { kind: "first_person" }
+  | { kind: "follow"; agentId: string };
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  tone: ToastTone;
+  createdAt: number;
+}
 
 export interface PlayerPose {
   x: number;
@@ -13,85 +29,175 @@ export interface PlayerPose {
   yaw: number;
 }
 
+export interface CameraFlyTarget {
+  pos: [number, number, number];
+  target: [number, number, number];
+  label?: string;
+}
+
 export const CAMERA_PRESETS: Record<
   CameraPresetId,
-  { label: string; pos: [number, number, number]; target: [number, number, number] }
+  { label: string; shortLabel: string; shortcut: string; pos: [number, number, number]; target: [number, number, number] }
 > = {
-  overview: { label: "全城鸟瞰", pos: [34, 34, 62], target: [2, 4, 2] },
-  downtown: { label: "都市 CBD", pos: [-16, 22, 16], target: [-6, 10, -18] },
-  beach: { label: "迈阿密海滩", pos: [14, 14, 52], target: [0, 3, 28] },
-  countryside: { label: "东岸农村", pos: [52, 16, 26], target: [36, 2, 10] },
-  harbor: { label: "跨海港口", pos: [-56, 18, 52], target: [-36, 4, 28] },
+  overview: { label: "全城鸟瞰", shortLabel: "全景", shortcut: "1", pos: [34, 34, 62], target: [2, 4, 2] },
+  downtown: { label: "都市 CBD", shortLabel: "CBD", shortcut: "2", pos: [-16, 22, 16], target: [-6, 10, -18] },
+  beach: { label: "星湾海滩", shortLabel: "海滩", shortcut: "3", pos: [14, 14, 52], target: [0, 3, 28] },
+  countryside: { label: "东岸农村", shortLabel: "农庄", shortcut: "4", pos: [52, 16, 26], target: [36, 2, 10] },
+  harbor: { label: "跨海港口", shortLabel: "港口", shortcut: "5", pos: [-56, 18, 52], target: [-36, 4, 28] },
 };
 
+function inferToastTone(message: string): ToastTone {
+  if (/失败|拒绝|不足|不能|未满足|错误|Error/i.test(message)) return "error";
+  if (/成功|放款|通过|丰收|落成|复活|喜讯|完成|收藏|开启|注资/i.test(message)) return "success";
+  if (/退单|离婚|起诉|警告|台风|休眠/i.test(message)) return "warn";
+  return "info";
+}
+
 interface EdenUIStore {
+  gamePhase: GamePhase;
+  pendingEntryMode: WorldEntryMode;
   snapshot: WorldSnapshot | null;
   wsConnected: boolean;
   selectedAgentId: string | null;
   leftDrawerOpen: boolean;
   cameraMode: CameraMode;
   cameraPreset: CameraPresetId;
+  cameraFlyTarget: CameraFlyTarget | null;
   cameraFlyNonce: number;
   pointerLocked: boolean;
   playerPose: PlayerPose;
   leftTab: LeftTab;
   dayNightMode: DayNightMode;
   showLabels: boolean;
-  showFamilyTree: boolean;
-  showSociology: boolean;
-  showCityHall: boolean;
-  showLifeWorkshop: boolean;
+  activeModal: ActiveModal;
+  commandPaletteOpen: boolean;
+  simSpeed: SimSpeed;
   voiceEnabled: boolean;
-  toast: string | null;
+  toasts: ToastItem[];
   busy: boolean;
+  busyLabel: string | null;
   agentMemories: MemoryItem[];
   soulMarkdown: string | null;
   soulCommits: SoulCommitEntry[];
+
+  setGamePhase: (phase: GamePhase) => void;
+  enterWorld: (mode?: WorldEntryMode) => void;
+  returnToTitle: () => void;
   setSnapshot: (snapshot: WorldSnapshot) => void;
   setWsConnected: (connected: boolean) => void;
   selectAgent: (agentId: string | null, follow?: boolean) => void;
   setLeftDrawerOpen: (open: boolean) => void;
   setCameraMode: (mode: CameraMode) => void;
   flyToPreset: (preset: CameraPresetId) => void;
+  flyToPoint: (x: number, z: number, label?: string, height?: number) => void;
   setPointerLocked: (locked: boolean) => void;
   setPlayerPose: (pose: PlayerPose) => void;
   setLeftTab: (tab: LeftTab) => void;
   setDayNightMode: (mode: DayNightMode) => void;
   setShowLabels: (show: boolean) => void;
-  setShowFamilyTree: (open: boolean) => void;
-  setShowSociology: (open: boolean) => void;
-  setShowCityHall: (open: boolean) => void;
-  setShowLifeWorkshop: (open: boolean) => void;
+  setActiveModal: (modal: ActiveModal) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setSimSpeed: (speed: SimSpeed) => void;
   setVoiceEnabled: (enabled: boolean) => void;
-  setToast: (msg: string | null) => void;
-  setBusy: (busy: boolean) => void;
+  pushToast: (msg: string, tone?: ToastTone) => void;
+  dismissToast: (id: string) => void;
+  setToast: (msg: string | null, tone?: ToastTone) => void;
+  setBusy: (busy: boolean, label?: string | null) => void;
   setAgentMemories: (items: MemoryItem[]) => void;
   setSoulData: (md: string | null, commits: SoulCommitEntry[]) => void;
+  closeTopOverlay: () => void;
 }
 
 export const useEdenStore = create<EdenUIStore>((set) => ({
+  gamePhase: "booting",
+  pendingEntryMode: { kind: "overview" },
   snapshot: null,
   wsConnected: false,
-  selectedAgentId: null, // Default closed so 95% of the screen is pure immersive 3D open world
-  leftDrawerOpen: false, // Opened on demand via the bottom Dock
+  selectedAgentId: null,
+  leftDrawerOpen: false,
   cameraMode: "orbit",
   cameraPreset: "overview",
+  cameraFlyTarget: null,
   cameraFlyNonce: 0,
   pointerLocked: false,
   playerPose: { x: 0, y: 1.72, z: 22, yaw: 0 },
   leftTab: "events",
   dayNightMode: "sunset",
-  showLabels: false, // Clean uncluttered 3D world by default
-  showFamilyTree: false,
-  showSociology: false,
-  showCityHall: false,
-  showLifeWorkshop: false,
+  showLabels: false,
+  activeModal: null,
+  commandPaletteOpen: false,
+  simSpeed: 1,
   voiceEnabled: false,
-  toast: null,
+  toasts: [],
   busy: false,
+  busyLabel: null,
   agentMemories: [],
   soulMarkdown: null,
   soulCommits: [],
+
+  setGamePhase: (gamePhase) => set({ gamePhase }),
+  enterWorld: (mode = { kind: "overview" }) =>
+    set((state) => {
+      if (mode.kind === "countryside") {
+        const preset = CAMERA_PRESETS.countryside;
+        return {
+          gamePhase: "entering",
+          pendingEntryMode: mode,
+          cameraMode: "orbit",
+          cameraPreset: "countryside",
+          cameraFlyTarget: { pos: preset.pos, target: preset.target, label: preset.label },
+          cameraFlyNonce: state.cameraFlyNonce + 1,
+          activeModal: null,
+          commandPaletteOpen: false,
+        };
+      }
+      if (mode.kind === "follow") {
+        return {
+          gamePhase: "entering",
+          pendingEntryMode: mode,
+          selectedAgentId: mode.agentId,
+          cameraMode: "follow",
+          cameraFlyTarget: null,
+          activeModal: null,
+          commandPaletteOpen: false,
+        };
+      }
+      if (mode.kind === "first_person") {
+        return {
+          gamePhase: "entering",
+          pendingEntryMode: mode,
+          selectedAgentId: null,
+          leftDrawerOpen: false,
+          cameraMode: "orbit",
+          cameraFlyTarget: { pos: [0, 2.2, 24], target: [0, 1.8, 12], label: "街头降落" },
+          cameraFlyNonce: state.cameraFlyNonce + 1,
+          playerPose: { x: 0, y: 1.72, z: 22, yaw: 0 },
+          activeModal: null,
+          commandPaletteOpen: false,
+        };
+      }
+      const preset = CAMERA_PRESETS.overview;
+      return {
+        gamePhase: "entering",
+        pendingEntryMode: mode,
+        cameraMode: "orbit",
+        cameraPreset: "overview",
+        cameraFlyTarget: { pos: preset.pos, target: preset.target, label: preset.label },
+        cameraFlyNonce: state.cameraFlyNonce + 1,
+        activeModal: null,
+        commandPaletteOpen: false,
+      };
+    }),
+  returnToTitle: () =>
+    set({
+      gamePhase: "title",
+      cameraMode: "orbit",
+      pointerLocked: false,
+      activeModal: null,
+      commandPaletteOpen: false,
+      leftDrawerOpen: false,
+      selectedAgentId: null,
+    }),
   setSnapshot: (snapshot) => set({ snapshot }),
   setWsConnected: (wsConnected) => set({ wsConnected }),
   selectAgent: (selectedAgentId, follow = false) =>
@@ -109,9 +215,23 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
   setLeftDrawerOpen: (leftDrawerOpen) => set({ leftDrawerOpen }),
   setCameraMode: (cameraMode) => set({ cameraMode, pointerLocked: false }),
   flyToPreset: (cameraPreset) =>
+    set((state) => {
+      const preset = CAMERA_PRESETS[cameraPreset];
+      return {
+        cameraMode: "orbit",
+        cameraPreset,
+        cameraFlyTarget: { pos: preset.pos, target: preset.target, label: preset.label },
+        cameraFlyNonce: state.cameraFlyNonce + 1,
+      };
+    }),
+  flyToPoint: (x, z, label, height = 10) =>
     set((state) => ({
       cameraMode: "orbit",
-      cameraPreset,
+      cameraFlyTarget: {
+        pos: [x + 12, height, z + 15],
+        target: [x, 1.8, z],
+        label,
+      },
       cameraFlyNonce: state.cameraFlyNonce + 1,
     })),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
@@ -119,15 +239,58 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
   setLeftTab: (leftTab) => set({ leftTab, leftDrawerOpen: true }),
   setDayNightMode: (dayNightMode) => set({ dayNightMode }),
   setShowLabels: (showLabels) => set({ showLabels }),
-  setShowFamilyTree: (showFamilyTree) => set({ showFamilyTree }),
-  setShowSociology: (showSociology) => set({ showSociology }),
-  setShowCityHall: (showCityHall) => set({ showCityHall }),
-  setShowLifeWorkshop: (showLifeWorkshop) => set({ showLifeWorkshop }),
+  setActiveModal: (activeModal) =>
+    set({
+      activeModal,
+      commandPaletteOpen: false,
+    }),
+  setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
+  setSimSpeed: (simSpeed) => set({ simSpeed }),
   setVoiceEnabled: (voiceEnabled) => set({ voiceEnabled }),
-  setToast: (toast) => set({ toast }),
-  setBusy: (busy) => set({ busy }),
+  pushToast: (msg, tone) =>
+    set((state) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const nextItem: ToastItem = {
+        id,
+        message: msg,
+        tone: tone ?? inferToastTone(msg),
+        createdAt: Date.now(),
+      };
+      return { toasts: [...state.toasts.slice(-2), nextItem] };
+    }),
+  dismissToast: (id) =>
+    set((state) => ({
+      toasts: state.toasts.filter((t) => t.id !== id),
+    })),
+  setToast: (msg, tone) =>
+    set((state) => {
+      if (!msg) return { toasts: [] };
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const nextItem: ToastItem = {
+        id,
+        message: msg,
+        tone: tone ?? inferToastTone(msg),
+        createdAt: Date.now(),
+      };
+      return { toasts: [...state.toasts.slice(-2), nextItem] };
+    }),
+  setBusy: (busy, label = null) => set({ busy, busyLabel: busy ? label : null }),
   setAgentMemories: (agentMemories) => set({ agentMemories }),
   setSoulData: (soulMarkdown, soulCommits) => set({ soulMarkdown, soulCommits }),
+  closeTopOverlay: () =>
+    set((state) => {
+      if (state.commandPaletteOpen) return { commandPaletteOpen: false };
+      if (state.activeModal) return { activeModal: null };
+      if (state.cameraMode === "first_person") return { cameraMode: "orbit", pointerLocked: false };
+      if (state.selectedAgentId) {
+        return {
+          selectedAgentId: null,
+          cameraMode: state.cameraMode === "follow" ? "orbit" : state.cameraMode,
+        };
+      }
+      if (state.leftDrawerOpen) return { leftDrawerOpen: false };
+      return state;
+    }),
 }));
 
 export function speakCyberVoice(text: string, pitch = 1.05): void {
@@ -135,7 +298,7 @@ export function speakCyberVoice(text: string, pitch = 1.05): void {
   try {
     const synth = window.speechSynthesis;
     if (synth.speaking) synth.cancel();
-    const clean = text.replace(/[【】\[\]「」🔥💎⚡💕💍💔⚖️🏛️🧘🌦️🧬💼💬🌐⏩]/g, " ").trim();
+    const clean = text.replace(/[【】\[\]「」🔥💎⚡💕💍💔⚖️🏛️🧘🌦️🧬💼💬🌐⏩🌱🌾🧶🏗️👁️🔋]/g, " ").trim();
     if (!clean) return;
     const utter = new SpeechSynthesisUtterance(clean.slice(0, 140));
     utter.lang = "zh-CN";
@@ -158,9 +321,29 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
       ...(init?.headers ?? {}),
     },
   });
-  const data = await resp.json();
+
+  const text = await resp.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}: ${text.slice(0, 120)}`);
+      }
+      throw new Error("服务器返回了无效的 JSON 响应");
+    }
+  }
+
   if (!resp.ok) {
-    throw new Error((data as { error?: string })?.error ?? `HTTP ${resp.status}`);
+    const errObj = data as { error?: unknown } | null;
+    const msg =
+      typeof errObj?.error === "string"
+        ? errObj.error
+        : errObj?.error
+          ? JSON.stringify(errObj.error).slice(0, 140)
+          : `HTTP ${resp.status}`;
+    throw new Error(msg);
   }
   return data as T;
 }

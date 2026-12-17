@@ -29,6 +29,7 @@ export default defineConfig({
             "@react-three/postprocessing",
             "postprocessing",
           ],
+          "physics-vendor": ["@react-three/rapier"],
           "ui-vendor": ["react", "react-dom", "zustand", "lucide-react"],
         },
       },

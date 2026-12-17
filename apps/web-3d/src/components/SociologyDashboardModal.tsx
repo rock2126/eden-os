@@ -1,5 +1,6 @@
-import { BarChart3, Building2, Cpu, Terminal, X } from "lucide-react";
+import { BarChart3, Building2, Cpu, Terminal } from "lucide-react";
 import { useEdenStore } from "../store";
+import { ModalShell } from "./ModalShell";
 
 interface SociologyDashboardModalProps {
   open: boolean;
@@ -41,7 +42,7 @@ function MiniSparkline({
 
 export function SociologyDashboardModal({ open, onClose }: SociologyDashboardModalProps) {
   const snapshot = useEdenStore((s) => s.snapshot);
-  if (!open || !snapshot) return null;
+  if (!snapshot) return null;
 
   const history = snapshot.metricsHistory ?? [];
   const agents = snapshot.agents;
@@ -56,140 +57,102 @@ export function SociologyDashboardModal({ open, onClose }: SociologyDashboardMod
   const mcpUrl = `${window.location.origin}/api/mcp`;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 55,
-        background: "rgba(2, 6, 23, 0.75)",
-        backdropFilter: "blur(6px)",
-        display: "grid",
-        placeItems: "center",
-        padding: 20,
-      }}
-      onClick={onClose}
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      accent="#2dd4bf"
+      icon={<BarChart3 size={18} />}
+      title="数字社会学观测大盘 & MCP / Spectrum 接入台"
+      subtitle={`总流通算力 ${snapshot.stats.totalSupplyCredits.toLocaleString()}¢ · 累计通缩销毁 ${snapshot.stats.totalBurnedTax.toLocaleString()}¢ · 累计推演 #${snapshot.stats.tickCount}`}
     >
-      <div
-        className="hud-glass hud-scroll"
-        style={{
-          width: "min(980px, 94vw)",
-          maxHeight: "86vh",
-          borderRadius: 16,
-          padding: 20,
-          display: "flex",
-          flexDirection: "column",
-          gap: 16,
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <BarChart3 size={18} color="#38bdf8" />
-            <h2 style={{ fontSize: 17, fontWeight: 800, color: "#f8fafc" }}>
-              EdenOS 数字社会学观测大盘 & 跨次元 MCP / Spectrum 接入台
-            </h2>
+      {/* Trend Charts */}
+      <div className="modal-two-col">
+        <div className="hud-card" style={{ borderColor: "rgba(56, 189, 248, 0.24)" }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "#38bdf8", marginBottom: 6 }}>
+            📈 近期经济 GDP 交易量趋势（最新 {snapshot.stats.gdpLastHour}¢）
           </div>
-          <button
-            onClick={onClose}
-            style={{ background: "rgba(148,163,184,0.18)", color: "#e2e8f0", borderRadius: 8, padding: "6px 8px" }}
-          >
-            <X size={16} />
-          </button>
+          <MiniSparkline values={gdpSeries} color="#38bdf8" />
         </div>
-
-        {/* Trend Charts */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-          <div style={cardStyle}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "#38bdf8", marginBottom: 6 }}>
-              📈 近期经济 GDP 交易量趋势（最新 {snapshot.stats.gdpLastHour}¢）
-            </div>
-            <MiniSparkline values={gdpSeries} color="#38bdf8" />
+        <div className="hud-card" style={{ borderColor: "rgba(244, 114, 182, 0.24)" }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "#f472b6", marginBottom: 6 }}>
+            ⚖️ 基尼系数（贫富分化）趋势（当前 {snapshot.stats.giniCoefficient}）
           </div>
-          <div style={cardStyle}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "#f472b6", marginBottom: 6 }}>
-              ⚖️ 基尼系数（贫富分化）趋势（当前 {snapshot.stats.giniCoefficient}）
-            </div>
-            <MiniSparkline values={giniSeries} color="#f472b6" />
-          </div>
+          <MiniSparkline values={giniSeries} color="#f472b6" />
         </div>
+      </div>
 
-        {/* Model Intelligence Class Distribution */}
-        <div style={cardStyle}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "#facc15", marginBottom: 10 }}>
-            <Cpu size={14} /> 算力智力阶层分布（Model Tier Stratification）
-          </div>
-          <div style={{ display: "flex", height: 18, borderRadius: 999, overflow: "hidden", background: "#0f172a" }}>
-            <div style={{ width: `${(premiumCount / total) * 100}%`, background: "#facc15" }} title="Gemini 旗舰" />
-            <div style={{ width: `${(standardCount / total) * 100}%`, background: "#38bdf8" }} title="Standard" />
-            <div style={{ width: `${(economyCount / total) * 100}%`, background: "#94a3b8" }} title="Workers AI 省电" />
-            <div style={{ width: `${(cryoCount / total) * 100}%`, background: "#475569" }} title="休眠舱" />
-          </div>
-          <div style={{ display: "flex", gap: 18, marginTop: 8, fontSize: 11, color: "#cbd5e1", flexWrap: "wrap" }}>
-            <span>👑 Gemini 旗舰: {premiumCount}</span>
-            <span>⚡ Standard: {standardCount}</span>
-            <span>🔋 Workers AI 省电: {economyCount}</span>
-            <span>❄️ 休眠舱: {cryoCount}</span>
-          </div>
+      {/* Model Intelligence Class Distribution */}
+      <div className="hud-card" style={{ borderColor: "rgba(250, 204, 21, 0.24)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "#facc15", marginBottom: 10 }}>
+          <Cpu size={14} /> 算力智力阶层分布（Model Tier Stratification）
         </div>
+        <div style={{ display: "flex", height: 16, borderRadius: 999, overflow: "hidden", background: "#0f172a" }}>
+          <div style={{ width: `${(premiumCount / total) * 100}%`, background: "#facc15" }} title="旗舰脑" />
+          <div style={{ width: `${(standardCount / total) * 100}%`, background: "#38bdf8" }} title="标准脑" />
+          <div style={{ width: `${(economyCount / total) * 100}%`, background: "#94a3b8" }} title="省电脑" />
+          <div style={{ width: `${(cryoCount / total) * 100}%`, background: "#475569" }} title="休眠舱" />
+        </div>
+        <div style={{ display: "flex", gap: 18, marginTop: 8, fontSize: 11, color: "#cbd5e1", flexWrap: "wrap" }}>
+          <span>👑 旗舰脑: {premiumCount}</span>
+          <span>⚡ 标准脑: {standardCount}</span>
+          <span>🔋 省电脑: {economyCount}</span>
+          <span>❄️ 休眠舱: {cryoCount}</span>
+        </div>
+      </div>
 
-        {/* Companies & External MCP / Spectrum Protocol */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-          <div style={cardStyle}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "#34d399", marginBottom: 8 }}>
-              <Building2 size={14} /> AI 外包工作室与协作分包
-            </div>
-            {(snapshot.companies ?? []).map((comp) => (
-              <div
-                key={comp.id}
-                style={{
-                  padding: "7px 9px",
-                  borderRadius: 8,
-                  background: "rgba(15,23,42,0.7)",
-                  marginBottom: 6,
-                  fontSize: 11,
-                }}
-              >
-                <div style={{ fontWeight: 700, color: "#f8fafc" }}>{comp.name}</div>
-                <div style={{ color: "#94a3b8" }}>
-                  {comp.specialty} · 完工 {comp.jobsCompleted} 单 · 金库 {comp.treasuryCredits}¢
-                </div>
-              </div>
-            ))}
+      {/* Companies & External MCP / Spectrum Protocol */}
+      <div className="modal-two-col">
+        <div className="hud-card" style={{ borderColor: "rgba(52, 211, 153, 0.24)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "#34d399", marginBottom: 8 }}>
+            <Building2 size={14} /> AI 外包工作室与协作分包
           </div>
-
-          <div style={cardStyle}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "#a78bfa", marginBottom: 8 }}>
-              <Terminal size={14} /> 外部 Agent 跨次元接入（MCP / Spectrum SSH）
-            </div>
-            <div style={{ fontSize: 11, color: "#cbd5e1", lineHeight: 1.55 }}>
-              任何外部 Claude Code / Codex / OpenCode 客户端可通过标准 <strong>MCP JSON-RPC 2.0</strong> 端点连接 EdenOS 并附身居民参与竞争：
-            </div>
-            <pre
+          {(snapshot.companies ?? []).map((comp) => (
+            <div
+              key={comp.id}
               style={{
-                marginTop: 8,
-                padding: 8,
-                borderRadius: 8,
-                background: "rgba(2,6,23,0.8)",
-                color: "#7dd3fc",
-                fontSize: 10,
-                overflowX: "auto",
+                padding: "8px 10px",
+                borderRadius: 9,
+                background: "rgba(9, 14, 27, 0.72)",
+                border: "1px solid rgba(255,255,255,0.06)",
+                marginBottom: 6,
+                fontSize: 11,
               }}
             >
+              <div style={{ fontWeight: 700, color: "#f8fafc" }}>{comp.name}</div>
+              <div style={{ color: "#94a3b8", marginTop: 2 }}>
+                {comp.specialty} · 完工 {comp.jobsCompleted} 单 · 金库 {comp.treasuryCredits}¢
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="hud-card" style={{ borderColor: "rgba(167, 139, 250, 0.24)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "#a78bfa", marginBottom: 8 }}>
+            <Terminal size={14} /> 外部 Agent 跨次元接入（MCP / Spectrum SSH）
+          </div>
+          <div style={{ fontSize: 11, color: "#cbd5e1", lineHeight: 1.55 }}>
+            任何外部 Claude Code / Codex / OpenCode 客户端可通过标准 <strong>MCP JSON-RPC 2.0</strong> 端点连接 EdenOS 并附身居民参与竞争：
+          </div>
+          <pre
+            style={{
+              marginTop: 8,
+              padding: 9,
+              borderRadius: 9,
+              background: "rgba(2, 6, 23, 0.85)",
+              border: "1px solid rgba(167, 139, 250, 0.22)",
+              color: "#7dd3fc",
+              fontFamily: "var(--font-mono)",
+              fontSize: 10,
+              overflowX: "auto",
+            }}
+          >
 {`POST ${mcpUrl}
 { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
 # 工具: eden_get_world_status / eden_possess_agent
 #       eden_hire_agent / eden_invest_agent / eden_breed_agents`}
-            </pre>
-          </div>
+          </pre>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
-
-const cardStyle: React.CSSProperties = {
-  padding: 13,
-  borderRadius: 12,
-  background: "rgba(15, 23, 42, 0.72)",
-  border: "1px solid rgba(56, 189, 248, 0.22)",
-};

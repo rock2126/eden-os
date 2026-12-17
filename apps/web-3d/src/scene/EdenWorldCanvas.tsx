@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Physics } from "@react-three/rapier";
 import {
   AdaptiveDpr,
   AdaptiveEvents,
@@ -14,7 +15,7 @@ import {
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { CAMERA_PRESETS, useEdenStore } from "../store";
-import { ViceCityWorld } from "./ViceCityWorld";
+import { EdenCityWorld } from "./EdenCityWorld";
 import { EcoFarmAndBuilds3D } from "./EcoFarmAndBuilds3D";
 import { TrafficSystem } from "./TrafficSystem";
 import { AgentAvatar } from "./AgentAvatar";
@@ -22,30 +23,81 @@ import { ParticleEffects } from "./ParticleEffects";
 import { WeatherEffects } from "./WeatherEffects";
 import { FirstPersonController } from "./FirstPersonController";
 import { AmbientCitizenSystem } from "./AmbientCitizenSystem";
+import { WalkableInteriors } from "./WalkableInteriors";
+import { PhysicsWorldProps } from "./PhysicsWorldProps";
+import { ProceduralFrontier3D } from "./ProceduralFrontier3D";
 
 function OrbitAndFollowController() {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera } = useThree();
+  const gamePhase = useEdenStore((s) => s.gamePhase);
+  const pendingEntryMode = useEdenStore((s) => s.pendingEntryMode);
   const snapshot = useEdenStore((s) => s.snapshot);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const cameraPreset = useEdenStore((s) => s.cameraPreset);
+  const cameraFlyTarget = useEdenStore((s) => s.cameraFlyTarget);
   const cameraFlyNonce = useEdenStore((s) => s.cameraFlyNonce);
+  const setCameraMode = useEdenStore((s) => s.setCameraMode);
 
   const isFlying = useRef(false);
   const desiredTarget = useMemo(() => new THREE.Vector3(2, 4, 2), []);
   const desiredCam = useMemo(() => new THREE.Vector3(34, 34, 62), []);
+  const lookAtVec = useMemo(() => new THREE.Vector3(2, 6, 4), []);
 
-  // Trigger smooth cinematic fly-to whenever the user selects a TopBar preset
+  // Trigger smooth cinematic fly-to whenever the user selects a preset or clicks a 3D landmark/building/resident
   useEffect(() => {
+    if (cameraFlyTarget) {
+      desiredCam.set(...cameraFlyTarget.pos);
+      desiredTarget.set(...cameraFlyTarget.target);
+      isFlying.current = true;
+      return;
+    }
     const preset = CAMERA_PRESETS[cameraPreset];
     if (!preset) return;
     desiredCam.set(...preset.pos);
     desiredTarget.set(...preset.target);
     isFlying.current = true;
-  }, [cameraPreset, cameraFlyNonce, desiredCam, desiredTarget]);
+  }, [cameraPreset, cameraFlyTarget, cameraFlyNonce, desiredCam, desiredTarget]);
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(0.05, delta);
+
+    // Stage 1 & 2: Live Cinematic Aerial Establishing Orbit behind Boot / Game Title Screen
+    if (gamePhase === "booting" || gamePhase === "title") {
+      const t = clock.getElapsedTime() * 0.085 + 0.55;
+      const radius = 78;
+      const camX = Math.sin(t) * radius;
+      const camZ = Math.cos(t) * radius;
+      const camY = 38 + Math.sin(t * 0.7) * 4.5;
+      camera.position.lerp(desiredCam.set(camX, camY, camZ), Math.min(1, dt * 1.8));
+      lookAtVec.set(4, 6, 2);
+      camera.lookAt(lookAtVec);
+      if (controlsRef.current) {
+        controlsRef.current.target.copy(lookAtVec);
+      }
+      return;
+    }
+
+    // Stage 3: Dramatic AAA Cut-In Swoop from High Altitude into the World
+    if (gamePhase === "entering") {
+      if (pendingEntryMode.kind === "follow" && snapshot) {
+        const targetAgent = snapshot.agents.find((a) => a.id === pendingEntryMode.agentId);
+        if (targetAgent) {
+          desiredTarget.set(targetAgent.position.x, 1.5, targetAgent.position.z);
+          desiredCam.set(targetAgent.position.x + 7.5, 5.2, targetAgent.position.z + 9.5);
+        }
+      }
+      camera.position.lerp(desiredCam, Math.min(1, dt * 3.8));
+      lookAtVec.lerp(desiredTarget, Math.min(1, dt * 4.2));
+      camera.lookAt(lookAtVec);
+      if (controlsRef.current) {
+        controlsRef.current.target.copy(lookAtVec);
+        controlsRef.current.update();
+      }
+      return;
+    }
+
     if (cameraMode === "first_person" || !controlsRef.current) return;
 
     if (cameraMode === "follow" && selectedAgentId && snapshot) {
@@ -54,16 +106,16 @@ function OrbitAndFollowController() {
       if (targetAgent) {
         desiredTarget.set(targetAgent.position.x, 1.5, targetAgent.position.z);
         desiredCam.set(targetAgent.position.x + 7.5, 5.2, targetAgent.position.z + 9.5);
-        controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3.2));
-        camera.position.lerp(desiredCam, Math.min(1, delta * 2.8));
+        controlsRef.current.target.lerp(desiredTarget, Math.min(1, dt * 3.4));
+        camera.position.lerp(desiredCam, Math.min(1, dt * 3.0));
         controlsRef.current.update();
       }
       return;
     }
 
     if (isFlying.current) {
-      controlsRef.current.target.lerp(desiredTarget, Math.min(1, delta * 3.6));
-      camera.position.lerp(desiredCam, Math.min(1, delta * 3.0));
+      controlsRef.current.target.lerp(desiredTarget, Math.min(1, dt * 4.0));
+      camera.position.lerp(desiredCam, Math.min(1, dt * 3.4));
       controlsRef.current.update();
       if (camera.position.distanceTo(desiredCam) < 0.45 && controlsRef.current.target.distanceTo(desiredTarget) < 0.35) {
         isFlying.current = false;
@@ -71,19 +123,23 @@ function OrbitAndFollowController() {
     }
   });
 
-  if (cameraMode === "first_person") return null;
+  if (cameraMode === "first_person" && gamePhase === "playing") return null;
 
   return (
     <OrbitControls
       ref={controlsRef}
       makeDefault
+      enabled={gamePhase === "playing"}
       enableDamping
       dampingFactor={0.06}
-      minDistance={6}
-      maxDistance={145}
+      minDistance={5.5}
+      maxDistance={260}
       maxPolarAngle={Math.PI / 2.06}
       onStart={() => {
         isFlying.current = false;
+        if (useEdenStore.getState().cameraMode === "follow") {
+          setCameraMode("orbit");
+        }
       }}
     />
   );
@@ -117,12 +173,21 @@ function EventBeams() {
 }
 
 function getAtmosphere(mode: "auto" | "day" | "sunset" | "night", worldHour: number) {
+  // Real continuous solar elevation angle when in "auto" physical solar cycle mode
+  const effectiveHour =
+    mode === "day" ? 12.5 : mode === "sunset" ? 18.2 : mode === "night" ? 23.0 : ((worldHour % 24) + 24) % 24;
+  const solarAngle = ((effectiveHour - 6) / 12) * Math.PI; // 0 at 06:00 sunrise, PI/2 at noon, PI at 18:00 sunset
+  const sunElevation = Math.sin(solarAngle); // -1..+1
+  const sunX = Math.cos(solarAngle) * 95;
+  const sunY = Math.max(8, sunElevation * 88);
+  const sunZ = 42 - Math.cos(solarAngle) * 32;
+
   const effective =
     mode !== "auto"
       ? mode
-      : worldHour >= 7 && worldHour < 16
+      : effectiveHour >= 7 && effectiveHour < 16.5
         ? "day"
-        : worldHour >= 16 && worldHour < 20
+        : (effectiveHour >= 5.5 && effectiveHour < 7) || (effectiveHour >= 16.5 && effectiveHour < 19.5)
           ? "sunset"
           : "night";
 
@@ -135,8 +200,8 @@ function getAtmosphere(mode: "auto" | "day" | "sunset" | "night", worldHour: num
       hemiSky: "#e0f2fe",
       hemiGround: "#334155",
       sunColor: "#fffbeb",
-      sunIntensity: 2.2,
-      sunPos: [58, 72, 42] as [number, number, number],
+      sunIntensity: 1.9 + Math.max(0, sunElevation) * 0.45,
+      sunPos: [sunX, sunY, sunZ] as [number, number, number],
       bloomIntensity: 0.28,
       envTop: "#bae6fd",
       envHorizon: "#fef3c7",
@@ -151,8 +216,12 @@ function getAtmosphere(mode: "auto" | "day" | "sunset" | "night", worldHour: num
       hemiSky: "#f472b6",
       hemiGround: "#171738",
       sunColor: "#fb923c",
-      sunIntensity: 2.15,
-      sunPos: [-78, 16, 82] as [number, number, number],
+      sunIntensity: 2.1,
+      sunPos: [mode === "auto" ? sunX : -78, mode === "auto" ? Math.max(12, sunY) : 16, mode === "auto" ? sunZ : 82] as [
+        number,
+        number,
+        number,
+      ],
       bloomIntensity: 0.56,
       envTop: "#312e81",
       envHorizon: "#f97316",
@@ -202,10 +271,11 @@ export function EdenWorldCanvas() {
         toneMappingExposure: 1.08,
         powerPreference: "high-performance",
       }}
-      camera={{ position: [34, 34, 62], fov: 46, near: 0.3, far: 480 }}
+      camera={{ position: [34, 34, 62], fov: 46, near: 0.3, far: 760 }}
       style={{ width: "100%", height: "100%" }}
       onPointerMissed={() => {
-        if (useEdenStore.getState().cameraMode !== "first_person") {
+        const st = useEdenStore.getState();
+        if (st.gamePhase === "playing" && st.cameraMode !== "first_person") {
           selectAgent(null, false);
         }
       }}
@@ -219,7 +289,7 @@ export function EdenWorldCanvas() {
       <AdaptiveDpr pixelated />
       <AdaptiveEvents />
       <color attach="background" args={[atmo.bg]} />
-      <fog attach="fog" args={[atmo.fog, 88, 290]} />
+      <fog attach="fog" args={[atmo.fog, 115, 420]} />
 
       {/* Local Procedural HDRI Environment Map (PMREM IBL) for genuine glass, car & ocean reflections */}
       <Environment resolution={256} frames={1}>
@@ -263,9 +333,16 @@ export function EdenWorldCanvas() {
       <pointLight position={[0, 14, 0]} intensity={2.2} distance={56} color="#38bdf8" />
       <pointLight position={[-16, 12, 18]} intensity={1.8} distance={48} color="#f472b6" />
 
-      <ViceCityWorld />
+      <EdenCityWorld />
+      <WalkableInteriors />
       <EcoFarmAndBuilds3D />
-      <TrafficSystem />
+      <Suspense fallback={null}>
+        <Physics gravity={[0, -18, 0]}>
+          <PhysicsWorldProps />
+          <ProceduralFrontier3D />
+          <TrafficSystem />
+        </Physics>
+      </Suspense>
       <EventBeams />
       <ParticleEffects />
       <WeatherEffects />
@@ -276,7 +353,11 @@ export function EdenWorldCanvas() {
           key={agent.id}
           agent={agent}
           isSelected={agent.id === selectedAgentId}
-          onSelect={(id) => selectAgent(id, true)}
+          onSelect={(id) => {
+            if (useEdenStore.getState().gamePhase === "playing") {
+              selectAgent(id, true);
+            }
+          }}
         />
       ))}
 

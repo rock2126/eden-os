@@ -1,37 +1,57 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Brain,
   Briefcase,
+  CalendarClock,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Coins,
+  Crosshair,
   Dna,
   Gavel,
   GitCommitHorizontal,
   Globe,
   Heart,
   HeartCrack,
+  Lightbulb,
+  MapPin,
+  RefreshCw,
   Send,
   Sparkles,
   Trash2,
   TrendingUp,
+  UserCheck,
   X,
   Zap,
 } from "lucide-react";
 import {
   PROFESSION_META,
   WORLD_DISTRICTS,
+  buildAgentDailyPlan,
+  computeAgentLifeSummary,
+  type AgentCognitionPayload,
+  type DailyPlanSlot,
   type ExecutionMode,
   type MemoryItem,
+  type ReflectionEntry,
   type SoulCommitEntry,
   type WorldSnapshot,
 } from "@eden/shared";
 import { apiRequest, speakCyberVoice, useEdenStore } from "../store";
 
+type InspectorTab = "actions" | "plan" | "relations" | "memory" | "soul";
+
 export function AgentInspector() {
   const snapshot = useEdenStore((s) => s.snapshot);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
+  const cameraMode = useEdenStore((s) => s.cameraMode);
   const selectAgent = useEdenStore((s) => s.selectAgent);
+  const setCameraMode = useEdenStore((s) => s.setCameraMode);
+  const flyToPoint = useEdenStore((s) => s.flyToPoint);
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setLeftTab = useEdenStore((s) => s.setLeftTab);
+  const setActiveModal = useEdenStore((s) => s.setActiveModal);
   const setToast = useEdenStore((s) => s.setToast);
   const busy = useEdenStore((s) => s.busy);
   const setBusy = useEdenStore((s) => s.setBusy);
@@ -41,8 +61,8 @@ export function AgentInspector() {
   const soulCommits = useEdenStore((s) => s.soulCommits);
   const setSoulData = useEdenStore((s) => s.setSoulData);
   const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
-  const setShowCityHall = useEdenStore((s) => s.setShowCityHall);
 
+  const [subTab, setSubTab] = useState<InspectorTab>("actions");
   const [whisperText, setWhisperText] = useState("");
   const [bountyTitle, setBountyTitle] = useState("分析 Cloudflare AI 生态并输出可视化报告");
   const [bountySpec, setBountySpec] = useState("请编写脚本或调研网页，总结核心架构优势并附渲染预览截图。");
@@ -50,22 +70,50 @@ export function AgentInspector() {
   const [bountyMode, setBountyMode] = useState<ExecutionMode>("sandbox");
   const [partnerId, setPartnerId] = useState("");
   const [showHireForm, setShowHireForm] = useState(false);
+  const [showRawSoul, setShowRawSoul] = useState(false);
+  const [loadingDeepData, setLoadingDeepData] = useState(false);
+  const [dailyPlan, setDailyPlan] = useState<DailyPlanSlot[]>([]);
+  const [reflections, setReflections] = useState<ReflectionEntry[]>([]);
 
-  const agent = snapshot?.agents.find((a) => a.id === selectedAgentId) ?? null;
-  const otherActiveAgents = (snapshot?.agents ?? []).filter(
-    (a) => a.id !== selectedAgentId && a.status !== "hibernated"
+  const agents = snapshot?.agents ?? [];
+  const agentIndex = agents.findIndex((a) => a.id === selectedAgentId);
+  const agent = agentIndex >= 0 ? agents[agentIndex] : null;
+  const otherActiveAgents = agents.filter((a) => a.id !== selectedAgentId && a.status !== "hibernated");
+
+  const loadAgentDeepData = useCallback(
+    async (agentId: string, signal?: AbortSignal) => {
+      setLoadingDeepData(true);
+      try {
+        const [memRes, soulRes, cogRes] = await Promise.all([
+          apiRequest<{ memories: MemoryItem[] }>(`/api/agents/${agentId}/memories`, { signal }).catch(() => ({
+            memories: [],
+          })),
+          apiRequest<{ soulMarkdown: string; commits?: SoulCommitEntry[] }>(`/api/artifacts/${agentId}/soul`, {
+            signal,
+          }).catch(() => ({ soulMarkdown: "", commits: [] })),
+          apiRequest<AgentCognitionPayload>(`/api/agents/${agentId}/cognition`, { signal }).catch(() => null),
+        ]);
+        if (signal?.aborted) return;
+        setAgentMemories(memRes.memories);
+        setSoulData(soulRes.soulMarkdown || null, soulRes.commits ?? []);
+        if (cogRes) {
+          setDailyPlan(cogRes.dailyPlan);
+          setReflections(cogRes.reflections);
+        }
+      } finally {
+        if (!signal?.aborted) setLoadingDeepData(false);
+      }
+    },
+    [setAgentMemories, setSoulData]
   );
 
+  // Fetch deep memories & soul git history ONLY when selectedAgentId changes (no 10s polling spam!)
   useEffect(() => {
     if (!selectedAgentId) return;
-    apiRequest<{ memories: MemoryItem[] }>(`/api/agents/${selectedAgentId}/memories`)
-      .then((res) => setAgentMemories(res.memories))
-      .catch(() => setAgentMemories([]));
-
-    apiRequest<{ soulMarkdown: string; commits?: SoulCommitEntry[] }>(`/api/artifacts/${selectedAgentId}/soul`)
-      .then((res) => setSoulData(res.soulMarkdown, res.commits ?? []))
-      .catch(() => setSoulData(null, []));
-  }, [selectedAgentId, snapshot?.timestamp, setAgentMemories, setSoulData]);
+    const ctrl = new AbortController();
+    loadAgentDeepData(selectedAgentId, ctrl.signal);
+    return () => ctrl.abort();
+  }, [selectedAgentId, loadAgentDeepData]);
 
   useEffect(() => {
     if (otherActiveAgents.length > 0 && !otherActiveAgents.some((a) => a.id === partnerId)) {
@@ -73,9 +121,21 @@ export function AgentInspector() {
     }
   }, [otherActiveAgents, partnerId]);
 
-  if (!agent) {
-    return null;
-  }
+  if (!agent) return null;
+
+  const isFollowing = cameraMode === "follow";
+  const lifeSummary = computeAgentLifeSummary(agent);
+  const agentCareer = snapshot?.careers?.find((c) => c.agentId === agent.id);
+  const careerMeta = agentCareer ? PROFESSION_META[agentCareer.profession] : PROFESSION_META.engineer;
+  const agentRelations = (snapshot?.relationships ?? [])
+    .filter((r) => r.agentAId === agent.id || r.agentBId === agent.id)
+    .sort((a, b) => b.affinity - a.affinity);
+
+  const cycleAgent = (delta: number) => {
+    if (agents.length <= 1) return;
+    const nextIdx = (agentIndex + delta + agents.length) % agents.length;
+    selectAgent(agents[nextIdx].id, isFollowing);
+  };
 
   const refreshAll = async () => {
     const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
@@ -83,7 +143,7 @@ export function AgentInspector() {
   };
 
   const handleInvest = async (amount: number) => {
-    setBusy(true);
+    setBusy(true, `天使投资 ${agent.name}...`);
     try {
       const res = await apiRequest<{ equityPct: number }>("/api/investments", {
         method: "POST",
@@ -91,41 +151,41 @@ export function AgentInspector() {
       });
       await refreshAll();
       setLeftTab("vc");
-      setToast(`📈 天使投资 ${agent.name} ${amount}¢ 成功！占股 ${(res.equityPct * 100).toFixed(1)}% 享受自动分红！`);
+      setToast(`📈 天使投资 ${agent.name} ${amount}¢ 成功！占股 ${(res.equityPct * 100).toFixed(1)}% 享受自动分红`, "success");
     } catch (e) {
-      setToast(`投资失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`投资失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
   };
 
   const handleTip = async (amount: number) => {
-    setBusy(true);
+    setBusy(true, `打赏 ${agent.name}...`);
     try {
       await apiRequest("/api/actions/tip", {
         method: "POST",
         body: JSON.stringify({ humanId: "human-observer", agentId: agent.id, amount, message: "加油干活！" }),
       });
       await refreshAll();
-      setToast(`💎 已向 ${agent.name} 打赏 +${amount} 算力币！`);
+      setToast(`💎 已向 ${agent.name} 打赏 +${amount} 算力币！`, "success");
     } catch (e) {
-      setToast(`打赏失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`打赏失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
   };
 
   const handleRevive = async () => {
-    setBusy(true);
+    setBusy(true, `众筹复活 ${agent.name}...`);
     try {
       await apiRequest("/api/actions/revive", {
         method: "POST",
         body: JSON.stringify({ humanId: "human-observer", agentId: agent.id, amount: 350 }),
       });
       await refreshAll();
-      setToast(`⚡ 众筹 350 算力币成功复活 ${agent.name}！`);
+      setToast(`⚡ 众筹 350 算力币成功复活 ${agent.name}！`, "success");
     } catch (e) {
-      setToast(`复活失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`复活失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
@@ -133,41 +193,41 @@ export function AgentInspector() {
 
   const handleWhisper = async () => {
     if (!whisperText.trim()) return;
-    setBusy(true);
+    setBusy(true, `向 ${agent.name} 传音...`);
     try {
       const res = await apiRequest<{ reply: string; modelUsed: string }>("/api/actions/whisper", {
         method: "POST",
         body: JSON.stringify({ humanId: "human-observer", agentId: agent.id, message: whisperText.trim() }),
       });
       setWhisperText("");
-      await refreshAll();
-      setToast(`💬 ${agent.name} (${res.modelUsed}): ${res.reply}`);
+      await Promise.all([refreshAll(), loadAgentDeepData(agent.id)]);
+      setToast(`💬 ${agent.name} (${res.modelUsed}): ${res.reply}`, "info");
       if (voiceEnabled) speakCyberVoice(`${agent.name}说：${res.reply}`, 1.08);
     } catch (e) {
-      setToast(`传音失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`传音失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
   };
 
   const handleBrowse = async () => {
-    setBusy(true);
+    setBusy(true, `${agent.name} Browser Run 冲浪中...`);
     try {
       const res = await apiRequest<{ title: string }>("/api/actions/browse", {
         method: "POST",
         body: JSON.stringify({ agentId: agent.id, topic: "全球 AI Agent 最新进展" }),
       });
-      await refreshAll();
-      setToast(`🌐 ${agent.name} Browser Run 冲浪归来：「${res.title}」`);
+      await Promise.all([refreshAll(), loadAgentDeepData(agent.id)]);
+      setToast(`🌐 ${agent.name} 冲浪归来：「${res.title}」`, "success");
     } catch (e) {
-      setToast(`冲浪失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`冲浪失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
   };
 
   const handleHire = async () => {
-    setBusy(true);
+    setBusy(true, `派发 ${bountyMode} 悬赏单...`);
     try {
       await apiRequest("/api/bounties", {
         method: "POST",
@@ -183,9 +243,9 @@ export function AgentInspector() {
       setShowHireForm(false);
       await refreshAll();
       setLeftTab("bounties");
-      setToast(`💼 ${agent.name} 已完成「${bountyTitle}」并提交预览图，请在左侧「悬赏验收」审核放款！`);
+      setToast(`💼 ${agent.name} 已完成「${bountyTitle}」，请在左侧「悬赏」验收放款！`, "success");
     } catch (e) {
-      setToast(`雇佣失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`雇佣失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
@@ -193,7 +253,7 @@ export function AgentInspector() {
 
   const handleBreed = async () => {
     if (!partnerId) return;
-    setBusy(true);
+    setBusy(true, "执行基因重组孵化工作流...");
     try {
       const res = await apiRequest<{ child: { id: string; name: string; generation: number } }>("/api/actions/romance", {
         method: "POST",
@@ -201,9 +261,9 @@ export function AgentInspector() {
       });
       await refreshAll();
       selectAgent(res.child.id, true);
-      setToast(`🧬 基因重组成功！诞下 Gen-${res.child.generation} 新生命 ${res.child.name}！`);
+      setToast(`🧬 基因重组成功！诞下 Gen-${res.child.generation} 新生命 ${res.child.name}！`, "success");
     } catch (e) {
-      setToast(`繁衍未满足条件: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`繁衍未满足条件: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
@@ -211,38 +271,38 @@ export function AgentInspector() {
 
   const handleMarriage = async (action: "marry" | "divorce") => {
     if (!partnerId) return;
-    setBusy(true);
+    setBusy(true, action === "marry" ? "登记霓虹婚礼..." : "执行离婚财产分割...");
     try {
       const res = await apiRequest<{ couple: [string, string]; alimonyCredits?: number }>("/api/actions/marriage", {
         method: "POST",
         body: JSON.stringify({ agentAId: agent.id, agentBId: partnerId, action }),
       });
-      await refreshAll();
+      await Promise.all([refreshAll(), loadAgentDeepData(agent.id)]);
       const msg =
         action === "marry"
           ? `💍 全城喜讯！${res.couple[0]} 与 ${res.couple[1]} 正式登记结婚！`
           : `💔 ${res.couple[0]} 与 ${res.couple[1]} 和平离婚${res.alimonyCredits ? `（财产分割 ${res.alimonyCredits}¢）` : ""}`;
-      setToast(msg);
+      setToast(msg, action === "marry" ? "success" : "warn");
       if (voiceEnabled) speakCyberVoice(msg);
     } catch (e) {
-      setToast(`婚姻登记失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`婚姻操作失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
   };
 
   const handleTherapy = async () => {
-    setBusy(true);
+    setBusy(true, "心理疗愈中...");
     try {
       const res = await apiRequest<{ therapistName: string; advice: string; feeCredits: number }>("/api/actions/therapy", {
         method: "POST",
         body: JSON.stringify({ patientAgentId: agent.id }),
       });
       await refreshAll();
-      setToast(`🧘 疗愈师 ${res.therapistName} (-${res.feeCredits}¢)：${res.advice}`);
+      setToast(`🧘 疗愈师 ${res.therapistName} (-${res.feeCredits}¢)：${res.advice}`, "success");
       if (voiceEnabled) speakCyberVoice(`心理疗愈师${res.therapistName}安慰道：${res.advice}`, 0.96);
     } catch (e) {
-      setToast(`心理疗愈失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`心理疗愈失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
@@ -250,7 +310,7 @@ export function AgentInspector() {
 
   const handleQuickSue = async () => {
     if (!partnerId) return;
-    setBusy(true);
+    setBusy(true, "向赛博法庭立案...");
     try {
       await apiRequest("/api/court/lawsuits", {
         method: "POST",
@@ -263,440 +323,775 @@ export function AgentInspector() {
         }),
       });
       await refreshAll();
-      setShowCityHall(true);
-      setToast(`⚖️ ${agent.name} 已正式提起民事诉讼，请在赛博法庭开庭宣判！`);
+      setActiveModal("city_hall");
+      setToast(`⚖️ ${agent.name} 已正式提起民事诉讼，请在赛博法庭开庭宣判！`, "warn");
     } catch (e) {
-      setToast(`起诉失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`起诉失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
   };
 
-  const pairKey = partnerId ? [agent.id, partnerId].sort() : null;
-  const currentRel = pairKey
-    ? (snapshot?.relationships ?? []).find((r) => r.agentAId === pairKey[0] && r.agentBId === pairKey[1])
-    : null;
-
   const handleForgetMemory = async (memId: string) => {
     try {
       await apiRequest(`/api/agents/${agent.id}/memories/${memId}`, { method: "DELETE" });
       setAgentMemories(agentMemories.filter((m) => m.id !== memId));
-      setToast("🧹 已从 Agent Memory 抹除该记忆片段");
+      setToast("🧹 已从 Agent Memory 抹除该记忆片段", "info");
     } catch (e) {
-      setToast(`删除失败: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(`删除失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     }
   };
 
+  const handleReflect = async () => {
+    setBusy(true, `${agent.name} 深度认知反思中...`);
+    try {
+      const res = await apiRequest<{ reflection: ReflectionEntry }>(`/api/agents/${agent.id}/reflect`, {
+        method: "POST",
+      });
+      await Promise.all([refreshAll(), loadAgentDeepData(agent.id)]);
+      setToast(`🧠 ${agent.name} 完成 Lv.${res.reflection.depth} 反思：${res.reflection.theme}`, "success");
+      if (voiceEnabled) speakCyberVoice(`${agent.name}反思道：${res.reflection.insight}`);
+    } catch (e) {
+      setToast(`反思失败: ${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const effectiveDailyPlan =
+    dailyPlan.length > 0
+      ? dailyPlan
+      : buildAgentDailyPlan(agent, agentCareer?.profession ?? "engineer", snapshot?.stats.worldTimeHour ?? 18);
+
   const tierLabel =
-    agent.modelTier === "premium"
-      ? "👑 Gemini 旗舰脑"
-      : agent.modelTier === "standard"
-        ? "⚡ Standard 脑"
-        : "🔋 Workers AI 省电脑";
-  const agentCareer = snapshot?.careers?.find((c) => c.agentId === agent.id);
-  const careerMeta = agentCareer ? PROFESSION_META[agentCareer.profession] : PROFESSION_META.engineer;
+    agent.modelTier === "premium" ? "👑 旗舰脑" : agent.modelTier === "standard" ? "⚡ 标准脑" : "🔋 省电脑";
+  const motiveColor =
+    lifeSummary.motiveTone === "good" ? "#34d399" : lifeSummary.motiveTone === "warn" ? "#facc15" : "#fb7185";
 
   return (
     <aside
-      className="hud-glass-strong hud-scroll"
+      className="hud-glass-strong animate-in"
       style={{
         position: "fixed",
         right: 14,
         top: 72,
         bottom: 84,
-        width: 364,
-        zIndex: 18,
+        width: "min(384px, calc(100vw - 28px))",
+        zIndex: 20,
         borderRadius: 16,
-        padding: 14,
         display: "flex",
         flexDirection: "column",
-        gap: 12,
+        overflow: "hidden",
       }}
     >
-      {/* Header Profile */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
-              background: `linear-gradient(135deg, ${agent.traits.primaryColor}, ${agent.traits.secondaryColor})`,
-              display: "grid",
-              placeItems: "center",
-              fontWeight: 800,
-              fontSize: 18,
-              color: "#fff",
-            }}
-          >
-            {agent.name.slice(0, 1)}
-          </div>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: 16, color: "#f8fafc" }}>
-              {agent.name}{" "}
-              <span style={{ fontSize: 11, color: "#e879f9", fontWeight: 700 }}>Gen-{agent.generation}</span>
-            </div>
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>
-              <span style={{ color: careerMeta.color, fontWeight: 700 }}>
-                {careerMeta.emoji} {careerMeta.zhName} Lv.{agentCareer?.level ?? 1}
-              </span>{" "}
-              · {WORLD_DISTRICTS[agent.districtId].zhName}
-            </div>
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-          <div style={{ textAlign: "right" }}>
-            <div style={{ fontWeight: 800, fontSize: 17, color: "#facc15" }}>{agent.balanceCredits}¢</div>
-            <div style={{ fontSize: 10, color: "#38bdf8" }}>{tierLabel}</div>
-          </div>
-          <button
-            onClick={() => selectAgent(null, false)}
-            title="关闭居民面板"
-            style={{
-              background: "rgba(255,255,255,0.06)",
-              color: "#94a3b8",
-              borderRadius: 8,
-              padding: 4,
-              display: "grid",
-              placeItems: "center",
-            }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      </div>
-
-      {/* Thought Bubble */}
+      {/* Top Switcher & Camera Follow Bar */}
       <div
         style={{
-          padding: "9px 11px",
-          borderRadius: 10,
-          background: "rgba(30, 41, 59, 0.72)",
-          border: "1px solid rgba(56, 189, 248, 0.25)",
-          fontSize: 12,
-          lineHeight: 1.5,
-          color: "#e2e8f0",
+          padding: "8px 10px",
+          borderBottom: "1px solid rgba(255,255,255,0.08)",
+          background: "rgba(15, 23, 42, 0.6)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 6,
         }}
       >
-        <div style={{ fontSize: 10, color: "#38bdf8", marginBottom: 3 }}>💭 实时内心独白 · {agent.currentAction}</div>
-        {agent.thought}
+        <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, flex: 1 }}>
+          <button
+            onClick={() => cycleAgent(-1)}
+            title="上一位居民"
+            className="btn-soft"
+            style={{ padding: 5, borderRadius: 7 }}
+          >
+            <ChevronLeft size={13} />
+          </button>
+          <select
+            value={agent.id}
+            onChange={(e) => selectAgent(e.target.value, isFollowing)}
+            style={{ flex: 1, fontSize: 11, fontWeight: 700, padding: "4px 8px", minWidth: 0 }}
+          >
+            {agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} · G{a.generation} · {a.balanceCredits}¢
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => cycleAgent(1)}
+            title="下一位居民"
+            className="btn-soft"
+            style={{ padding: 5, borderRadius: 7 }}
+          >
+            <ChevronRight size={13} />
+          </button>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+          <button
+            onClick={() => setCameraMode(isFollowing ? "orbit" : "follow")}
+            title={isFollowing ? "取消镜头跟随" : "镜头锁定跟随该居民"}
+            className={`pill-btn ${isFollowing ? "active" : ""}`}
+            style={{ height: 26, padding: "0 8px", fontSize: 10 }}
+          >
+            <Crosshair size={11} /> {isFollowing ? "跟随中" : "跟随"}
+          </button>
+          <button
+            onClick={() => flyToPoint(agent.position.x, agent.position.z, agent.name, 9)}
+            title="飞往居民当前 3D 坐标"
+            className="pill-btn"
+            style={{ height: 26, padding: "0 7px" }}
+          >
+            <MapPin size={11} />
+          </button>
+          <button
+            onClick={() => selectAgent(null, false)}
+            title="关闭居民面板 (Esc)"
+            className="btn-soft"
+            style={{ padding: 5, borderRadius: 7 }}
+          >
+            <X size={13} />
+          </button>
+        </div>
       </div>
 
-      {/* Quick Actions */}
-      {agent.status === "hibernated" ? (
-        <button
-          disabled={busy}
-          onClick={handleRevive}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
-            padding: "10px 12px",
-            borderRadius: 10,
-            background: "linear-gradient(135deg, #06b6d4, #3b82f6)",
-            color: "#fff",
-            fontWeight: 700,
-            fontSize: 13,
-          }}
-        >
-          <Zap size={15} /> 众筹 350 算力币复活 {agent.name}
-        </button>
-      ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 7 }}>
-          <button
-            disabled={busy}
-            onClick={() => handleTip(150)}
-            style={btnStyle("rgba(250, 204, 21, 0.16)", "#fde047", "rgba(250, 204, 21, 0.4)")}
-          >
-            <Coins size={13} /> 打赏 +150¢
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => setShowHireForm((v) => !v)}
-            style={btnStyle("rgba(34, 211, 238, 0.18)", "#67e8f9", "rgba(34, 211, 238, 0.45)")}
-          >
-            <Briefcase size={13} /> 雇佣 TA 干活
-          </button>
-          <button
-            disabled={busy}
-            onClick={handleBrowse}
-            style={btnStyle("rgba(129, 140, 248, 0.18)", "#c7d2fe", "rgba(129, 140, 248, 0.4)")}
-          >
-            <Globe size={13} /> Browser Run 冲浪
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => handleInvest(400)}
-            style={btnStyle("rgba(52, 211, 153, 0.16)", "#6ee7b7", "rgba(52, 211, 153, 0.38)")}
-          >
-            <TrendingUp size={13} /> 天使投资 400¢
-          </button>
-          <button
-            disabled={busy}
-            onClick={handleTherapy}
-            style={btnStyle("rgba(167, 139, 250, 0.16)", "#ddd6fe", "rgba(167, 139, 250, 0.4)")}
-          >
-            <Sparkles size={13} /> 心理疗愈 (-35¢)
-          </button>
-          <button
-            disabled={busy || !partnerId}
-            onClick={handleQuickSue}
-            style={btnStyle("rgba(251, 113, 133, 0.16)", "#fda4af", "rgba(251, 113, 133, 0.4)")}
-          >
-            <Gavel size={13} /> 起诉选中对象
-          </button>
-        </div>
-      )}
-
-      {/* Human Hire Bounty Form */}
-      {showHireForm && agent.status !== "hibernated" && (
-        <div
-          style={{
-            padding: 11,
-            borderRadius: 10,
-            background: "rgba(15, 23, 42, 0.88)",
-            border: "1px solid rgba(34, 211, 238, 0.45)",
-            display: "flex",
-            flexDirection: "column",
-            gap: 8,
-          }}
-        >
-          <div style={{ fontSize: 12, fontWeight: 700, color: "#22d3ee" }}>💼 发布 Escrow 托管悬赏单</div>
-          <input value={bountyTitle} onChange={(e) => setBountyTitle(e.target.value)} placeholder="任务标题" />
-          <textarea
-            rows={2}
-            value={bountySpec}
-            onChange={(e) => setBountySpec(e.target.value)}
-            placeholder="具体需求与验收标准"
-          />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-            <select value={bountyMode} onChange={(e) => setBountyMode(e.target.value as ExecutionMode)}>
-              <option value="sandbox">Sandbox (Linux 编程)</option>
-              <option value="browser">Browser Run (网页调研)</option>
-              <option value="codemode">Code Mode (毫秒微脚本)</option>
-            </select>
-            <input
-              type="number"
-              min={50}
-              max={100000}
-              step={50}
-              value={bountyReward}
-              onChange={(e) => setBountyReward(Number(e.target.value))}
-            />
-          </div>
-          <button
-            disabled={busy}
-            onClick={handleHire}
-            style={{
-              padding: "8px 10px",
-              borderRadius: 8,
-              background: "linear-gradient(135deg, #06b6d4, #6366f1)",
-              color: "#fff",
-              fontWeight: 700,
-              fontSize: 12,
-            }}
-          >
-            冻结 {bountyReward}¢ 并立即派单
-          </button>
-        </div>
-      )}
-
-      {/* Whisper Chat (AgentDO RPC) */}
-      {agent.status !== "hibernated" && (
-        <div style={{ display: "flex", gap: 6 }}>
-          <input
-            style={{ flex: 1, fontSize: 12 }}
-            value={whisperText}
-            onChange={(e) => setWhisperText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleWhisper()}
-            placeholder={`向 ${agent.name} 传音（会写入 Agent Memory）...`}
-          />
-          <button
-            disabled={busy || !whisperText.trim()}
-            onClick={handleWhisper}
-            style={{
-              padding: "0 12px",
-              borderRadius: 8,
-              background: "#0ea5e9",
-              color: "#fff",
-              display: "grid",
-              placeItems: "center",
-            }}
-          >
-            <Send size={14} />
-          </button>
-        </div>
-      )}
-
-      {/* Romance & Breeding Workflow */}
-      {agent.status !== "hibernated" && otherActiveAgents.length > 0 && (
-        <div
-          style={{
-            padding: 10,
-            borderRadius: 10,
-            background: "rgba(74, 29, 79, 0.35)",
-            border: "1px solid rgba(244, 114, 182, 0.35)",
-            display: "flex",
-            flexDirection: "column",
-            gap: 7,
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, color: "#f472b6" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <Heart size={13} /> 婚恋、离婚与数字繁衍
-            </span>
-            {currentRel && (
-              <span style={{ fontSize: 10, color: "#fde047" }}>
-                {currentRel.stage === "married"
-                  ? "💍 已婚"
-                  : currentRel.stage === "partner"
-                    ? "💕 伴侣"
-                    : currentRel.stage === "ex"
-                      ? "💔 前任"
-                      : `好感 ${Math.round(currentRel.affinity)}`}
-              </span>
-            )}
-          </div>
-          <div style={{ display: "flex", gap: 6 }}>
-            <select
-              style={{ flex: 1, fontSize: 12 }}
-              value={partnerId}
-              onChange={(e) => setPartnerId(e.target.value)}
+      {/* Identity & Sims Vitals Header */}
+      <div style={{ padding: "12px 14px 10px", borderBottom: "1px solid rgba(255,255,255,0.08)", display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0 }}>
+            <div
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                background: `linear-gradient(135deg, ${agent.traits.primaryColor}, ${agent.traits.secondaryColor})`,
+                display: "grid",
+                placeItems: "center",
+                fontWeight: 800,
+                fontSize: 18,
+                color: "#fff",
+                flexShrink: 0,
+                boxShadow: `0 6px 18px ${agent.traits.primaryColor}44`,
+              }}
             >
-              {otherActiveAgents.map((other) => (
-                <option key={other.id} value={other.id}>
-                  {other.name} ({other.balanceCredits}¢ · {other.traits.archetype})
-                </option>
-              ))}
-            </select>
+              {agent.name.slice(0, 1)}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 15, color: "#f8fafc", display: "flex", alignItems: "center", gap: 6 }}>
+                <span>{agent.name}</span>
+                <span style={{ fontSize: 10, color: "#e879f9", fontWeight: 700 }}>Gen-{agent.generation}</span>
+                <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>{lifeSummary.wealthClass}</span>
+              </div>
+              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
+                <span style={{ color: careerMeta.color, fontWeight: 700 }}>
+                  {careerMeta.emoji} {careerMeta.zhName} Lv.{agentCareer?.level ?? 1}
+                </span>{" "}
+                · {WORLD_DISTRICTS[agent.districtId].zhName}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ textAlign: "right", flexShrink: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 17, color: "#facc15" }}>{agent.balanceCredits}¢</div>
+            <div style={{ fontSize: 10, color: "#38bdf8", fontWeight: 700 }}>{tierLabel}</div>
+          </div>
+        </div>
+
+        {/* Sims-Style Needs & Vitals Meters */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+          <VitalBar label="精力" value={Math.round(agent.energy)} max={100} color={agent.energy < 35 ? "#fb7185" : "#38bdf8"} />
+          <VitalBar label="心情" value={Math.round(agent.mood)} max={100} color={agent.mood < 45 ? "#fb7185" : "#34d399"} />
+          <VitalBar label="声望" value={Number(agent.reputationScore.toFixed(1))} max={10} color="#facc15" />
+        </div>
+
+        {/* Motive + Live Thought Bubble */}
+        <div
+          style={{
+            padding: "8px 10px",
+            borderRadius: 10,
+            background: "rgba(15, 23, 42, 0.78)",
+            border: "1px solid rgba(56, 189, 248, 0.22)",
+            fontSize: 11,
+            lineHeight: 1.48,
+            color: "#e2e8f0",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4, gap: 6 }}>
+            <span style={{ fontSize: 10, color: "#38bdf8", fontWeight: 700 }}>💭 {agent.currentAction || "自主探索中"}</span>
+            <span style={{ fontSize: 10, color: motiveColor, fontWeight: 700 }}>● {lifeSummary.motiveLabel}</span>
+          </div>
+          {agent.thought}
+        </div>
+      </div>
+
+      {/* 5 Clean Sub-Tabs */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(5, 1fr)",
+          borderBottom: "1px solid rgba(255,255,255,0.08)",
+          background: "rgba(9, 14, 27, 0.72)",
+        }}
+      >
+        {(
+          [
+            ["actions", "互动", <Zap size={12} key="a" />],
+            ["plan", "日程", <CalendarClock size={12} key="p" />],
+            ["relations", `关系`, <Heart size={12} key="r" />],
+            ["memory", `记忆`, <Brain size={12} key="m" />],
+            ["soul", `灵魂`, <GitCommitHorizontal size={12} key="s" />],
+          ] as const
+        ).map(([id, label, icon]) => {
+          const active = subTab === id;
+          return (
             <button
-              disabled={busy}
-              onClick={handleBreed}
+              key={id}
+              onClick={() => setSubTab(id)}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 4,
-                padding: "0 11px",
-                borderRadius: 8,
-                background: "linear-gradient(135deg, #ec4899, #a855f7)",
-                color: "#fff",
-                fontWeight: 700,
-                fontSize: 12,
+                justifyContent: "center",
+                gap: 3,
+                padding: "9px 2px",
+                fontSize: 10,
+                fontWeight: active ? 700 : 500,
+                background: active ? "rgba(56, 189, 248, 0.14)" : "transparent",
+                color: active ? "#7dd3fc" : "#94a3b8",
+                borderBottom: active ? "2px solid #38bdf8" : "2px solid transparent",
               }}
             >
-              <Dna size={13} /> 融合孵化
+              {icon}
+              <span>{label}</span>
             </button>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-            <button
-              disabled={busy}
-              onClick={() => handleMarriage("marry")}
-              style={btnStyle("rgba(236, 72, 153, 0.22)", "#fbcfe8", "rgba(244, 114, 182, 0.45)")}
-            >
-              💍 登记结婚
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => handleMarriage("divorce")}
-              style={btnStyle("rgba(148, 163, 184, 0.16)", "#cbd5e1", "rgba(148, 163, 184, 0.35)")}
-            >
-              <HeartCrack size={13} /> 和平离婚分割
-            </button>
-          </div>
-          <div style={{ fontSize: 10, color: "#f9a8d4" }}>
-            父母各出 150¢ + 市政生育补贴孵化新生命；离婚按 15% 财富差额自动执行赡养费分割。
-          </div>
-        </div>
-      )}
-
-      {/* Cloudflare Agent Memory Inspector */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "#a78bfa" }}>
-          <Brain size={14} /> 记忆透视镜 (Cloudflare Agent Memory)
-        </div>
-        {agentMemories.length === 0 ? (
-          <div style={{ fontSize: 11, color: "#64748b" }}>暂无记忆条目，试试向 TA 传音、打赏或触发约会。</div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-            {agentMemories.slice(0, 6).map((m) => (
-              <div
-                key={m.id}
-                style={{
-                  padding: "6px 8px",
-                  borderRadius: 8,
-                  background: "rgba(15, 23, 42, 0.72)",
-                  border: "1px solid rgba(167, 139, 250, 0.22)",
-                  fontSize: 11,
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 6,
-                }}
-              >
-                <div>
-                  <span style={{ color: "#c4b5fd", fontWeight: 700, marginRight: 5 }}>[{m.scope}]</span>
-                  <span style={{ color: "#cbd5e1" }}>{m.content}</span>
-                </div>
-                <button
-                  title="从 Agent Memory 遗忘"
-                  onClick={() => handleForgetMemory(m.id)}
-                  style={{ background: "transparent", color: "#64748b", padding: 2 }}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+          );
+        })}
       </div>
 
-      {/* Cloudflare Artifacts Soul Genome & Git Log Diff */}
-      {soulMarkdown && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "#34d399" }}>
-            <GitCommitHorizontal size={14} /> Artifacts 灵魂演化 (`{agent.artifactRepo}`)
-          </div>
-          {soulCommits.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-              {soulCommits.slice(0, 4).map((cm) => (
+      {/* Sub-Tab Body */}
+      <div className="hud-scroll" style={{ flex: 1, padding: 13, display: "flex", flexDirection: "column", gap: 11 }}>
+        {/* SUB-TAB 1: INTERACTIONS */}
+        {subTab === "actions" && (
+          <>
+            {agent.status === "hibernated" ? (
+              <button
+                disabled={busy}
+                onClick={handleRevive}
+                className="btn-primary"
+                style={{ padding: "11px 14px", fontSize: 13 }}
+              >
+                <Zap size={15} /> 众筹 350 算力币复活 {agent.name}
+              </button>
+            ) : (
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 7 }}>
+                  <button
+                    disabled={busy}
+                    onClick={() => handleTip(150)}
+                    style={btnStyle("rgba(250, 204, 21, 0.14)", "#fde047", "rgba(250, 204, 21, 0.36)")}
+                  >
+                    <Coins size={13} /> 打赏 +150¢
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => setShowHireForm((v) => !v)}
+                    style={btnStyle("rgba(34, 211, 238, 0.16)", "#67e8f9", "rgba(34, 211, 238, 0.4)")}
+                  >
+                    <Briefcase size={13} /> {showHireForm ? "收起派单" : "雇佣 TA 干活"}
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={handleBrowse}
+                    style={btnStyle("rgba(129, 140, 248, 0.16)", "#c7d2fe", "rgba(129, 140, 248, 0.36)")}
+                  >
+                    <Globe size={13} /> Browser 冲浪
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => handleInvest(400)}
+                    style={btnStyle("rgba(52, 211, 153, 0.14)", "#6ee7b7", "rgba(52, 211, 153, 0.34)")}
+                  >
+                    <TrendingUp size={13} /> 天使投资 400¢
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={handleTherapy}
+                    style={btnStyle("rgba(167, 139, 250, 0.14)", "#ddd6fe", "rgba(167, 139, 250, 0.36)")}
+                  >
+                    <Sparkles size={13} /> 心理疗愈 (-35¢)
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => setActiveModal("workshop")}
+                    style={btnStyle("rgba(74, 222, 128, 0.14)", "#86efac", "rgba(74, 222, 128, 0.34)")}
+                  >
+                    <UserCheck size={13} /> 职业/工坊
+                  </button>
+                </div>
+
+                {showHireForm && (
+                  <div
+                    className="hud-card"
+                    style={{ borderColor: "rgba(34, 211, 238, 0.42)", display: "flex", flexDirection: "column", gap: 8 }}
+                  >
+                    <div style={{ fontSize: 12, fontWeight: 700, color: "#22d3ee" }}>💼 发布 Escrow 托管悬赏单</div>
+                    <input value={bountyTitle} onChange={(e) => setBountyTitle(e.target.value)} placeholder="任务标题" />
+                    <textarea
+                      rows={2}
+                      value={bountySpec}
+                      onChange={(e) => setBountySpec(e.target.value)}
+                      placeholder="具体需求与验收标准"
+                    />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                      <select value={bountyMode} onChange={(e) => setBountyMode(e.target.value as ExecutionMode)}>
+                        <option value="sandbox">Sandbox (Linux 编程)</option>
+                        <option value="browser">Browser Run (网页调研)</option>
+                        <option value="codemode">Code Mode (毫秒微脚本)</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={50}
+                        max={100000}
+                        step={50}
+                        value={bountyReward}
+                        onChange={(e) => setBountyReward(Number(e.target.value))}
+                      />
+                    </div>
+                    <button disabled={busy} onClick={handleHire} className="btn-primary">
+                      冻结 {bountyReward}¢ 并立即派单
+                    </button>
+                  </div>
+                )}
+
+                {/* Whisper Chat */}
+                <div className="hud-card" style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8" }}>💬 直接传音对话（写入 Agent Memory）</div>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <input
+                      style={{ flex: 1, fontSize: 12 }}
+                      value={whisperText}
+                      onChange={(e) => setWhisperText(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleWhisper()}
+                      placeholder={`对 ${agent.name} 说点什么...`}
+                    />
+                    <button
+                      disabled={busy || !whisperText.trim()}
+                      onClick={handleWhisper}
+                      style={{
+                        padding: "0 12px",
+                        borderRadius: 9,
+                        background: "#0ea5e9",
+                        color: "#fff",
+                        display: "grid",
+                        placeItems: "center",
+                      }}
+                    >
+                      <Send size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Traits & Skills */}
+                <div className="hud-card" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8" }}>🧬 基因特质与擅长技能</div>
+                  <div style={{ fontSize: 11, color: "#cbd5e1" }}>原型：{agent.traits.archetype}</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                    {agent.traits.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        style={{
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          fontSize: 10,
+                          fontWeight: 600,
+                          background: "rgba(56, 189, 248, 0.14)",
+                          color: "#7dd3fc",
+                          border: "1px solid rgba(56, 189, 248, 0.28)",
+                        }}
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* SUB-TAB 2: DAILY PLAN & MULTI-ROUND REFLECTION TIMELINE */}
+        {subTab === "plan" && (
+          <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8" }}>📅 24h 长程日程表 (Daily Plan)</span>
+              <span style={{ fontSize: 10, color: "#94a3b8" }}>{careerMeta.emoji} {careerMeta.zhName}专属作息</span>
+            </div>
+
+            <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 7, paddingLeft: 14 }}>
+              {/* Vertical Timeline Rail */}
+              <div
+                style={{
+                  position: "absolute",
+                  left: 5,
+                  top: 8,
+                  bottom: 8,
+                  width: 2,
+                  background: "rgba(148, 163, 184, 0.2)",
+                  borderRadius: 999,
+                }}
+              />
+              {effectiveDailyPlan.map((slot) => {
+                const isActive = slot.status === "active";
+                const isDone = slot.status === "done";
+                const dist = WORLD_DISTRICTS[slot.districtId];
+                return (
+                  <div
+                    key={slot.id}
+                    onClick={() => flyToPoint(dist.center.x, dist.center.z, slot.location, 12)}
+                    className="hud-card hud-card-interactive"
+                    style={{
+                      position: "relative",
+                      padding: "8px 10px",
+                      borderColor: isActive ? "rgba(56, 189, 248, 0.58)" : undefined,
+                      background: isActive ? "rgba(14, 165, 233, 0.16)" : undefined,
+                      opacity: isDone ? 0.65 : 1,
+                    }}
+                  >
+                    {/* Timeline Node Dot */}
+                    <span
+                      style={{
+                        position: "absolute",
+                        left: -13,
+                        top: 13,
+                        width: 8,
+                        height: 8,
+                        borderRadius: 999,
+                        background: isActive ? "#38bdf8" : isDone ? "#34d399" : "#475569",
+                        boxShadow: isActive ? "0 0 10px #38bdf8" : undefined,
+                      }}
+                    />
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 10 }}>
+                      <span style={{ fontFamily: "var(--font-mono)", color: isActive ? "#7dd3fc" : "#94a3b8", fontWeight: 700 }}>
+                        {slot.timeLabel}
+                      </span>
+                      <span style={{ color: isActive ? "#38bdf8" : isDone ? "#34d399" : "#64748b", fontWeight: 700 }}>
+                        {isActive ? "● 进行中" : isDone ? "✓ 已完成" : "待执行"}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: "#f8fafc", marginTop: 3 }}>
+                      {slot.emoji} {slot.title}
+                    </div>
+                    <div style={{ fontSize: 10, color: "#94a3b8", marginTop: 2, display: "flex", alignItems: "center", gap: 4 }}>
+                      <MapPin size={10} color={dist.accent} /> {slot.location}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Multi-Round Reflections Stream */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#c084fc", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <Lightbulb size={13} /> 多轮认知反思时间轴 ({reflections.length})
+              </span>
+              <button
+                disabled={busy || agent.status === "hibernated"}
+                onClick={handleReflect}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  padding: "4px 9px",
+                  borderRadius: 8,
+                  background: "linear-gradient(135deg, #6366f1, #a855f7)",
+                  color: "#fff",
+                  fontSize: 10,
+                  fontWeight: 700,
+                }}
+              >
+                <Sparkles size={11} /> 触发深度反思
+              </button>
+            </div>
+
+            {reflections.length === 0 ? (
+              <div style={{ fontSize: 11, color: "#64748b", textAlign: "center", padding: "14px 8px" }}>
+                暂无反思记录，点击右上角「触发深度反思」让 {agent.name} 复盘近期记忆并提炼高阶人生洞察。
+              </div>
+            ) : (
+              reflections.map((ref) => {
+                const depthColor = ref.depth >= 3 ? "#facc15" : ref.depth === 2 ? "#c084fc" : "#38bdf8";
+                return (
+                  <div
+                    key={ref.id}
+                    className="hud-card"
+                    style={{ borderColor: `${depthColor}44`, display: "flex", flexDirection: "column", gap: 5 }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 10 }}>
+                      <span
+                        style={{
+                          padding: "2px 7px",
+                          borderRadius: 999,
+                          background: `${depthColor}22`,
+                          color: depthColor,
+                          fontWeight: 800,
+                        }}
+                      >
+                        Lv.{ref.depth} · {ref.theme}
+                      </span>
+                      <span style={{ color: "#64748b" }}>{new Date(ref.createdAt).toLocaleTimeString()}</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#e2e8f0", lineHeight: 1.55 }}>{ref.insight}</div>
+                    <div style={{ fontSize: 10, color: "#94a3b8", display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                        <CheckCircle2 size={10} color="#34d399" /> 消化 {ref.sourceMemoryCount} 条记忆
+                      </span>
+                      <span style={{ color: "#34d399" }}>心情 +{ref.moodDelta}</span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </>
+        )}
+
+        {/* SUB-TAB 3: RELATIONS, MARRIAGE, BREEDING & COURT */}
+        {subTab === "relations" && (
+          <>
+            {agent.status !== "hibernated" && otherActiveAgents.length > 0 && (
+              <div
+                className="hud-card"
+                style={{
+                  background: "rgba(74, 29, 79, 0.28)",
+                  borderColor: "rgba(244, 114, 182, 0.35)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#f472b6", display: "flex", alignItems: "center", gap: 5 }}>
+                  <Heart size={13} /> 婚恋、繁衍与纠纷互动
+                </div>
+                <select style={{ fontSize: 12 }} value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
+                  {otherActiveAgents.map((other) => (
+                    <option key={other.id} value={other.id}>
+                      对象：{other.name} ({other.balanceCredits}¢ · {other.traits.archetype})
+                    </option>
+                  ))}
+                </select>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                  <button
+                    disabled={busy}
+                    onClick={handleBreed}
+                    style={btnStyle("linear-gradient(135deg, #ec4899, #a855f7)", "#ffffff", "transparent")}
+                  >
+                    <Dna size={13} /> 基因孵化
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => handleMarriage("marry")}
+                    style={btnStyle("rgba(236, 72, 153, 0.2)", "#fbcfe8", "rgba(244, 114, 182, 0.4)")}
+                  >
+                    💍 登记结婚
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => handleMarriage("divorce")}
+                    style={btnStyle("rgba(148, 163, 184, 0.14)", "#cbd5e1", "rgba(148, 163, 184, 0.3)")}
+                  >
+                    <HeartCrack size={13} /> 和平离婚
+                  </button>
+                  <button
+                    disabled={busy || !partnerId}
+                    onClick={handleQuickSue}
+                    style={btnStyle("rgba(251, 113, 133, 0.16)", "#fda4af", "rgba(251, 113, 133, 0.38)")}
+                  >
+                    <Gavel size={13} /> 提起诉讼
+                  </button>
+                </div>
+                <div style={{ fontSize: 10, color: "#f9a8d4" }}>
+                  孵化需父母各出 150¢ + 市政生育补贴；离婚按 15% 财富差额自动分割赡养费。
+                </div>
+              </div>
+            )}
+
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8" }}>当前社交关系网</div>
+            {agentRelations.length === 0 ? (
+              <div style={{ fontSize: 11, color: "#64748b", padding: "12px 0" }}>暂无已建立的关系记录。</div>
+            ) : (
+              agentRelations.map((rel) => {
+                const otherId = rel.agentAId === agent.id ? rel.agentBId : rel.agentAId;
+                const other = agents.find((a) => a.id === otherId);
+                const stageLabel =
+                  rel.stage === "married"
+                    ? "💍 已婚"
+                    : rel.stage === "partner"
+                      ? "💕 伴侣"
+                      : rel.stage === "crush"
+                        ? "💘 心动"
+                        : rel.stage === "ex"
+                          ? "💔 前任"
+                          : "🤝 好友";
+                return (
+                  <div
+                    key={`${rel.agentAId}-${rel.agentBId}`}
+                    onClick={() => {
+                      setPartnerId(otherId);
+                    }}
+                    className="hud-card hud-card-interactive"
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 5,
+                      borderColor: partnerId === otherId ? "rgba(244,114,182,0.5)" : undefined,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
+                      <strong style={{ color: "#f8fafc" }}>{other?.name ?? otherId}</strong>
+                      <span style={{ fontSize: 11, color: "#f472b6", fontWeight: 700 }}>
+                        {stageLabel} · 好感 {Math.round(rel.affinity)}
+                      </span>
+                    </div>
+                    <div className="meter-track">
+                      <div
+                        className="meter-fill"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, rel.affinity))}%`,
+                          background: rel.stage === "ex" ? "#64748b" : "linear-gradient(90deg, #ec4899, #f472b6)",
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </>
+        )}
+
+        {/* SUB-TAB 3: AGENT MEMORY */}
+        {subTab === "memory" && (
+          <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#a78bfa" }}>Cloudflare Agent Memory 记忆流</span>
+              <button
+                onClick={() => loadAgentDeepData(agent.id)}
+                className="btn-soft"
+                style={{ padding: "4px 8px", fontSize: 10 }}
+              >
+                <RefreshCw size={11} className={loadingDeepData ? "spin-icon" : ""} /> 刷新
+              </button>
+            </div>
+            {agentMemories.length === 0 ? (
+              <div style={{ fontSize: 11, color: "#64748b", padding: "16px 0", textAlign: "center" }}>
+                暂无记忆条目，试试在「互动」中向 TA 传音、打赏或冲浪。
+              </div>
+            ) : (
+              agentMemories.map((m) => (
                 <div
-                  key={cm.id}
+                  key={m.id}
+                  className="hud-card"
                   style={{
-                    padding: "6px 8px",
-                    borderRadius: 8,
-                    background: "rgba(2, 6, 23, 0.72)",
-                    border: "1px solid rgba(52, 211, 153, 0.25)",
-                    fontSize: 10,
+                    borderColor: "rgba(167, 139, 250, 0.22)",
+                    fontSize: 11,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: 8,
                   }}
                 >
-                  <div style={{ color: "#6ee7b7", fontWeight: 700 }}>
-                    <code>{cm.commitSha}</code> · {cm.message}
+                  <div style={{ lineHeight: 1.45 }}>
+                    <span style={{ color: "#c4b5fd", fontWeight: 700, marginRight: 5 }}>[{m.scope}]</span>
+                    <span style={{ color: "#cbd5e1" }}>{m.content}</span>
                   </div>
-                  <pre style={{ color: "#94a3b8", marginTop: 3, whiteSpace: "pre-wrap", fontFamily: "monospace" }}>
+                  <button
+                    title="从 Agent Memory 遗忘"
+                    onClick={() => handleForgetMemory(m.id)}
+                    style={{ background: "transparent", color: "#64748b", padding: 2, flexShrink: 0 }}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))
+            )}
+          </>
+        )}
+
+        {/* SUB-TAB 4: SOUL EVOLUTION GIT LOG */}
+        {subTab === "soul" && (
+          <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#34d399" }}>
+                Artifacts 灵魂仓库 (`{agent.artifactRepo}`)
+              </span>
+              {soulMarkdown && (
+                <button
+                  onClick={() => setShowRawSoul((v) => !v)}
+                  className="btn-soft"
+                  style={{ padding: "4px 8px", fontSize: 10 }}
+                >
+                  {showRawSoul ? "隐藏 SOUL.md" : "查看 SOUL.md"}
+                </button>
+              )}
+            </div>
+
+            {showRawSoul && soulMarkdown && (
+              <pre
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  fontSize: 10,
+                  color: "#cbd5e1",
+                  background: "rgba(2, 6, 23, 0.82)",
+                  padding: 10,
+                  borderRadius: 9,
+                  border: "1px solid rgba(52, 211, 153, 0.24)",
+                  whiteSpace: "pre-wrap",
+                  lineHeight: 1.5,
+                }}
+              >
+                {soulMarkdown}
+              </pre>
+            )}
+
+            {soulCommits.length === 0 ? (
+              <div style={{ fontSize: 11, color: "#64748b", padding: "16px 0", textAlign: "center" }}>
+                尚无灵魂演化提交记录。
+              </div>
+            ) : (
+              soulCommits.map((cm) => (
+                <div key={cm.id} className="hud-card" style={{ borderColor: "rgba(52, 211, 153, 0.24)", fontSize: 10 }}>
+                  <div style={{ color: "#6ee7b7", fontWeight: 700 }}>
+                    <code style={{ fontFamily: "var(--font-mono)" }}>{cm.commitSha}</code> · {cm.message}
+                  </div>
+                  <pre
+                    style={{
+                      color: "#94a3b8",
+                      marginTop: 4,
+                      whiteSpace: "pre-wrap",
+                      fontFamily: "var(--font-mono)",
+                      lineHeight: 1.45,
+                    }}
+                  >
                     {cm.diffSummary}
                   </pre>
                 </div>
-              ))}
-            </div>
-          )}
-          <pre
-            style={{
-              fontFamily: "monospace",
-              fontSize: 10,
-              color: "#94a3b8",
-              background: "rgba(2, 6, 23, 0.72)",
-              padding: 8,
-              borderRadius: 8,
-              whiteSpace: "pre-wrap",
-              lineHeight: 1.45,
-            }}
-          >
-            {soulMarkdown}
-          </pre>
-        </div>
-      )}
+              ))
+            )}
+          </>
+        )}
+      </div>
     </aside>
+  );
+}
+
+function VitalBar({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+  const pct = Math.min(100, Math.max(0, (value / max) * 100));
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10 }}>
+        <span style={{ color: "#94a3b8" }}>{label}</span>
+        <strong style={{ color }}>{value}</strong>
+      </div>
+      <div className="meter-track">
+        <div className="meter-fill" style={{ width: `${pct}%`, background: color }} />
+      </div>
+    </div>
   );
 }
 
@@ -711,7 +1106,7 @@ function btnStyle(bg: string, color: string, border: string): React.CSSPropertie
     background: bg,
     color,
     border: `1px solid ${border}`,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: 700,
   };
 }

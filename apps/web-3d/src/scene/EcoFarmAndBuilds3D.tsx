@@ -308,10 +308,15 @@ export function EcoFarmAndBuilds3D() {
     <group>
       {/* === 东岸独立田园生态农村区 (East Countryside Eco-Village — zero skyscraper overlap) === */}
       <group>
-        {/* Rich Textured Countryside Meadow Pad */}
+        {/* Rich PBR Normal-Mapped Countryside Meadow Pad */}
         <mesh position={[35, 0.03, 11.5]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[24, 22]} />
-          <meshStandardMaterial map={tex.grass} roughness={0.94} />
+          <meshStandardMaterial
+            map={tex.grass}
+            normalMap={tex.grassNormal}
+            normalScale={new THREE.Vector2(0.85, 0.85)}
+            roughness={0.94}
+          />
         </mesh>
 
         {/* Wooden Fence Perimeter */}
