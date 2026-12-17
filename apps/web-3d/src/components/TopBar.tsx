@@ -332,7 +332,7 @@ export function TopBar() {
         <button
           onClick={() => setActiveModal("avatar")}
           title={myAvatar ? `打开我的数字分身「${myAvatar.name}」控制台` : "创建你的人类数字分身，加入伊甸城和 AI 居民一起生活"}
-          className="pill-btn"
+          className="pill-btn hide-on-mobile"
           style={{
             height: 28,
             padding: "0 9px",
@@ -343,7 +343,7 @@ export function TopBar() {
           }}
         >
           {myAvatar ? <UserCheck size={12} color="#facc15" /> : <UserPlus size={12} color="#facc15" />}
-          <span className="hide-on-xs">{myAvatar ? myAvatar.name.slice(0, 6) : "加入分身"}</span>
+          <span>{myAvatar ? myAvatar.name.slice(0, 6) : "加入分身"}</span>
         </button>
 
         <button

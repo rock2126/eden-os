@@ -92,6 +92,7 @@ canvas {
   border-radius: 12px;
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
+  min-width: 0;
   transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
 }
 
@@ -158,6 +159,8 @@ select {
   border-radius: 9px;
   padding: 8px 11px;
   outline: none;
+  min-width: 0;
+  max-width: 100%;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -730,7 +733,7 @@ select:focus {
 
 @media (max-width: 820px) {
   .modal-two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
