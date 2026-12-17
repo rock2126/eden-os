@@ -36,8 +36,12 @@
       "migrations_dir": "migrations"
     }
   ],
-  // Enable R2 in Cloudflare Dashboard, create bucket `eden-world-media`, then uncomment:
-  // "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "eden-world-media" }],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "eden-world-media"
+    }
+  ],
   "vectorize": [
     {
       "binding": "MEMORIES",

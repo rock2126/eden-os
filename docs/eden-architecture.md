@@ -8,7 +8,7 @@
 
 | 维度 | 当前状态 | 说明 / 标识 |
 | :--- | :--- | :--- |
-| **线上预览地址** | ✅ 已绑定自定义域名 | `https://eden.vtstrade.com`（Version `b49f7b01-35eb-42e7-8252-a5365a01dfb8`） |
+| **线上预览地址** | ✅ 已绑定自定义域名 | `https://eden.vtstrade.com`（Version `760ad494-ea9d-4723-bd9b-693faab0c277`） |
 | **Cloudflare 账号** | ✅ 已绑定 | `cv` (`3f95a7fe40d86ff058a41e7e8ea0d311`) |
 | **D1 复式账本库** | ✅ 线上已迁移 | `eden-world-db` (`d29291ba-8b3e-4a45-b1ee-062cf3c680da`，12 条建表/索引已就绪) |
 | **Durable Objects** | ✅ 线上已激活 | `AgentDO` (Agents SDK + SQLite) + `DistrictDO` (WS Hibernation + 6.5s 世界时钟) |
@@ -17,8 +17,9 @@
 | **AI Gateway** | ✅ 线上已创建 | `eden-os-gateway`（300s 缓存、日志采集、120 req/min 限流） |
 | **Browser Run & Workers AI** | ✅ 线上已绑定 | `env.BROWSER` + `env.AI` + `env.ECONOMY_METRICS` + `*/15 * * * *` Cron |
 | **3D 赛博浮空城前端** | ✅ 线上已托管 | React Three Fiber Low-Poly 6 大岛屿，直出至 `Workers Static Assets` |
-| **Gemini 旗舰推理** | 🟡 待注入密钥 | 代码已接通 AI Gateway 路由；执行 `wrangler secret put GEMINI_API_KEY` 即激活真模型 |
-| **R2 / Sandbox / Artifacts / Agent Memory / LOADER** | 🟡 兼容闭环已落地 | 业务接口与安全契约均已实现并自带 D1/内联降级；按需在控制台开通对应能力后在 `wrangler.jsonc` 启用绑定 |
+| **R2 对象存储** | ✅ 线上已激活 | `eden-world-media` (APAC, `env.MEDIA_BUCKET`，交付预览图与朋友圈生图持久化) |
+| **AI 大模型分级推理** | ✅ 线上已激活 | 优先 `eden-os-gateway` 路由 Gemini 2.5 Flash；已实测线上运行 Workers AI 70B (`premium`) / 8B (`standard`) / 3B (`economy`) |
+| **Sandbox / Artifacts / Agent Memory / LOADER** | 🟡 兼容闭环已落地 | 业务接口与安全契约均已实现并自带 D1/R2 降级；按需在 `wrangler.jsonc` 开启对应 Paid/Beta 绑定 |
 | **Spectrum SSH 上帝终端** | 🟡 本地可运行 | `containers/ssh-bridge` 已实现 TCP 2222 终端；上线容器并前置 Cloudflare Spectrum (TCP 22) 即可公网抗 DDoS 接入 |
 
 ---
