@@ -16,5 +16,5 @@ pnpm dev
 
 - 3D World UI: http://localhost:5173
 - World Worker API & WebSocket: http://localhost:8787
-- Live Cloudflare Deployment: https://eden-os-world.vts-3f9.workers.dev
+- Live Cloudflare Deployment: https://eden.vtstrade.com
 - SSH God Terminal (via Spectrum in production, local TCP 2222 in dev): `pnpm --filter @eden/ssh-bridge dev`

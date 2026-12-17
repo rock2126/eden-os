@@ -3,6 +3,12 @@
   "name": "eden-os-world",
   "account_id": "3f95a7fe40d86ff058a41e7e8ea0d311",
   "main": "src/index.ts",
+  "routes": [
+    {
+      "pattern": "eden.vtstrade.com",
+      "custom_domain": true
+    }
+  ],
   "compatibility_date": "2025-04-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {

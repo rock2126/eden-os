@@ -8,7 +8,7 @@
 
 | 维度 | 当前状态 | 说明 / 标识 |
 | :--- | :--- | :--- |
-| **线上预览地址** | ✅ 已部署 | `https://eden-os-world.vts-3f9.workers.dev`（Version `18650256-4e01-48ca-8d62-a826cb4b897d`） |
+| **线上预览地址** | ✅ 已绑定自定义域名 | `https://eden.vtstrade.com`（Version `b49f7b01-35eb-42e7-8252-a5365a01dfb8`） |
 | **Cloudflare 账号** | ✅ 已绑定 | `cv` (`3f95a7fe40d86ff058a41e7e8ea0d311`) |
 | **D1 复式账本库** | ✅ 线上已迁移 | `eden-world-db` (`d29291ba-8b3e-4a45-b1ee-062cf3c680da`，12 条建表/索引已就绪) |
 | **Durable Objects** | ✅ 线上已激活 | `AgentDO` (Agents SDK + SQLite) + `DistrictDO` (WS Hibernation + 6.5s 世界时钟) |
