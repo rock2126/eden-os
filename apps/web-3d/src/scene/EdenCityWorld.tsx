@@ -8,10 +8,8 @@ import { Trees, type Tree } from "./Vegetation";
 import {Beachgoers} from "./Beachgoers";
 import {ShoreHotels} from "./ShoreHotels";
 import {BayHouse} from "./BayHouse";
-import { Skyline } from "./Skyline";
 import { Marina } from "./Marina";
 import { Port } from "./Port";
-import { WaterfrontSurfaces } from "./Ocean";
 
 const PALM_TREES: Array<[number, number, number]> = [
   [-28, 33, 0.2],
@@ -77,8 +75,6 @@ export function EdenCityWorld() {
 
   return (
     <group>
-      <WaterfrontSurfaces />
-
       {showLabels && (Object.keys(WORLD_DISTRICTS) as DistrictId[]).map((id) => {
         const z = WORLD_DISTRICTS[id];
         return (
@@ -105,7 +101,6 @@ export function EdenCityWorld() {
         );
       })}
 
-      <Skyline />
       <BayHouse/>
       <ShoreHotels/>
       <Beachgoers/>

@@ -130,8 +130,8 @@ export const finishResponse=/* glsl */`
 
 export const occlusion=/* glsl */`
   // Suppress the grazing highlight inside the mouth cavity.
-  float lining=skinLayer?smoothstep(332.,342.,vMapUv.x*4096.-1504.)*
-    (1.-smoothstep(367.,373.,vMapUv.x*4096.-1504.))*
+  float lining=skinLayer?smoothstep(337.,347.,vMapUv.x*4096.-1504.)*
+    (1.-smoothstep(363.,369.,vMapUv.x*4096.-1504.))*
     (1.-smoothstep(.319,.466,abs(vFace.x)))*smoothstep(-.43,-.043,vFace.z):.0;
   float broad=vShelter.x;
   float fine=vShelter.z;

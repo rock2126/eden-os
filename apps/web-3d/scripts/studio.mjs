@@ -51,6 +51,10 @@ const scans=[
     [26, 327, 844, 128, 1028, 40, 1145, 102, 758, 2],
     [27, 952, 847, 129, 1026, 37, 1141, 103, 774, 12],
   ],
+  [
+    [28,449,233,188,506,60,677,150,103,10],
+    [29,1337,217,188,474,62,648,154,114,11],
+  ],
 ];
 const clamp=(n,l=0,h=1)=>Math.min(Math.max(n,l),h);
 const mix=(a,b,f)=>a+(b-a)*f;
@@ -59,6 +63,8 @@ const n=1024;
 const dest=resolve(root,"public/materials/portrait");
 mkdirSync(dest,{recursive:true});
 for(const [index,group] of scans.entries()){
+  if(process.argv[3]!==undefined&&Number(process.argv[3])!==index)continue;
+  const rows=group.length/2;
   const file=resolve(root,"scripts/materials/skin-studio-"+index+".png");
   const {data:sheet,info:{width,height}}=await sharp(file).removeAlpha().raw().toBuffer({resolveWithObject:true});
   for(const [cell,[id,cx,eye,half,nose,nw,lip,lw,brow,baseId]] of group.entries()){
@@ -66,10 +72,10 @@ for(const [index,group] of scans.entries()){
     const data=await sharp(resolve(process.argv[2],input))
       .extract({left:1504,top:800,width:512,height:512})
       .resize(n,n,{kernel:sharp.kernel.lanczos3}).removeAlpha().raw().toBuffer();
-    const ox=cell%2*width/2,oy=Math.floor(cell/2)*height/2;
+    const ox=cell%2*width/2,oy=Math.floor(cell/2)*height/rows;
     function color(x,y,c){
       x=clamp(x,ox+1,ox+width/2-2);
-      y=clamp(y,oy+1,oy+height/2-2);
+      y=clamp(y,oy+1,oy+height/rows-2);
       const k=((x|0)+(y|0)*width)*3+c,dx=x%1,dy=y%1;
       return mix(mix(sheet[k],sheet[k+3],dx),mix(sheet[k+3*width],sheet[k+3*width+3],dx),dy);
     }
@@ -104,10 +110,10 @@ for(const [index,group] of scans.entries()){
       else if(t<=295)sy=mix(eye,nose,(t-211)/84);
       else {
         const fold=ramp(ax,45,10);
-        const upper=seam-fold*15.2,lower=seam+fold*9.1;
+        const upper=seam-fold*(rows===1?3.3:15.2),lower=seam+fold*(rows===1?3.1:9.1);
         if(t<upper)sy=mix(nose,lip,(t-295)/(upper-295));
         else if(t<=lower)sy=lip;
-        else sy=lip+(t-lower)*1.82;
+        else sy=lip+(t-lower)*(rows===1?2.79:1.82);
       }
       // Leave only the skin outside the eyelid margin. Animated lids
       // sweep this skin across the separately shaded cornea.
@@ -116,13 +122,20 @@ for(const [index,group] of scans.entries()){
       // Compress the vertical projection of thick eyebrows while
       // retaining the individual follicles and their natural arch.
       if(id===5||id===13)sy+=ramp(t,174,185)*ramp(t,202,186)*7.95;
-      const cheek=ramp(Math.hypot((sx-cx)/277,Math.max(0,sy-nose+7)/302),1.06,.82);
+      if(rows===1){
+        // The outer brow curves away around the temple. Account for
+        // this in both scans to retain their relaxed expression.
+        const arch=ramp(t,131,168)*ramp(t,202,180);
+        sy+=arch*((id===29?37:27)*(.5-ramp(ax,30,99))+.274*(sy-brow));
+      }
+      const scale=rows===1?1.42:1;
+      const cheek=ramp(Math.hypot((sx-cx)/(277*scale),Math.max(0,sy-nose+7)/(302*scale)),1.06,.82);
       // Stay inside the projecting jaw. The original dark collar must not
       // appear as a crease on the chin when the model turns sideways.
       const cheekX=Math.abs(sx-cx);
-      const jaw=height/2-31-.00368*cheekX*cheekX-.139*cheekX;
+      const jaw=height/rows-31-.00368/scale*cheekX*cheekX-.139*cheekX;
       const fade=edge*cheek*ramp(sy-oy,jaw,jaw-48)*ramp(sx-ox,38,95)*ramp(sx-ox,width/2-38,width/2-95)*
-        ramp(sy-oy,0,index===4?17:51)*ramp(sy-oy,height/2-25,height/2-59);
+        ramp(sy-oy,0,index===4?17:51)*ramp(sy-oy,height/rows-25,height/rows-59);
       if(fade<=0)continue;
       const brows=ramp(t,142,165)*ramp(t,195,179)*ramp(ax,8,29)*ramp(ax,151,111);
       const line=Math.exp(-.136*Math.max(0,Math.abs(t-seam)-ramp(ax,43,3)*12)**2)*ramp(ax,47,33);
@@ -130,7 +143,7 @@ for(const [index,group] of scans.entries()){
       for(let c=0;c<3;c++){
         const j=(v*n+u)*3+c,value=color(sx,sy,c)*tone[c];
         const fine=value-.25*tone[c]*(color(sx-1,sy,c)+color(sx+1,sy,c)+color(sx,sy+1,c)+color(sx,sy-1,c));
-        const high=(value+.53*fine)*(1-.438*line);
+        const high=(value+.53*fine)*(1-(rows===1?.103:.438)*line);
         const fadeBrow=(id===5||id===13?.187:index===4?.117:0)*brows;
         data[j]=clamp(Math.round(mix(data[j],high,f*(1-fadeBrow))),0,255);
       }

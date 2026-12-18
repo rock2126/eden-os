@@ -1,3 +1,4 @@
+import type {TennisCamera} from "./scene/tennis/broadcast";
 import type { EnterableInteriorSpec } from "./scene/worldPhysics";
 import { create } from "zustand";
 import type { MemoryItem, SoulCommitEntry, WorldSnapshot } from "@eden/shared";
@@ -6,7 +7,7 @@ export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "cit
 export type DayNightMode = "auto" | "day" | "sunset" | "night";
 export type CameraMode = "orbit" | "first_person" | "follow" | "tour";
 export const SCENIC_VIEWS={
-  whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步"
+  tennis:"西湾网球",whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步"
 } as const;
 export type ScenicView=keyof typeof SCENIC_VIEWS;
 export const scenicKeys=Object.keys(SCENIC_VIEWS) as ScenicView[];
@@ -81,6 +82,8 @@ interface EdenUIStore {
   leftDrawerOpen: boolean;
   cameraMode: CameraMode;
   scenicView: ScenicView;
+  tennisCamera:TennisCamera;
+  setTennisCamera:(camera:TennisCamera)=>void;
   cameraPreset: CameraPresetId;
   cameraFlyTarget: CameraFlyTarget | null;
   cameraFlyNonce: number;
@@ -141,6 +144,8 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   leftDrawerOpen: false,
   cameraMode: "orbit",
   scenicView:"whales",
+  tennisCamera:"director",
+  setTennisCamera:tennisCamera=>set({tennisCamera}),
   cameraPreset: "overview",
   cameraFlyTarget: null,
   cameraFlyNonce: 0,

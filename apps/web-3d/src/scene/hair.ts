@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {hairTie,tieMotion} from "./ponytail";
 import type {ResidentAppearance} from "@eden/shared";
 import type {Visitor} from "./coastMotion";
 import {hairPigment,hairStyle} from "./groom";
@@ -87,10 +88,12 @@ const guide=/* glsl */`
   vFibre=vec3(position.x,.31+1.66*hue*hue,smoothstep(.0,.65,arch)*(.225+.384*roll));
 `;
 
-export function attachLocks(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Vector4,look:ResidentAppearance,guest?:Visitor) {
-  const id=guest??look.model;
+export function attachLocks(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Vector4,look:ResidentAppearance,guest?:Visitor,athlete?:"mei"|"shawn") {
+  const id=athlete??guest??look.model;
   const {hue}=hairPigment(look,guest);
+  if(athlete)hue.set(look.hair);
   const cut=hairStyle(look.model,guest);
+  const pony=cut==="ponytail01"?tieMotion(head):undefined;
   const material=new THREE.MeshStandardMaterial({
     color:hue,side:THREE.DoubleSide,roughness:.495,transparent:true,depthWrite:false,opacity:0
   });
@@ -98,8 +101,9 @@ export function attachLocks(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Ve
   const time={value:0},motion=new THREE.Vector3();
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{uTime:time,uMotion:{value:motion}});
-    shader.vertexShader=vertex+shader.vertexShader
-      .replace("#include <beginnormal_vertex>",guide)
+    if(pony)shader.uniforms.uTail={value:pony.bend};
+    shader.vertexShader=(pony?hairTie:"")+vertex+shader.vertexShader
+      .replace("#include <beginnormal_vertex>",guide+(pony?"centre=swayTail(centre);":""))
       .replace("#include <begin_vertex>","vec3 transformed=centre;");
     shader.fragmentShader="varying vec3 vFibre;\n"+shader.fragmentShader
       // View-facing ribbons can flip winding as the tangent changes sign.
@@ -122,6 +126,7 @@ export function attachLocks(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Ve
   head.add(mesh);
   let last=NaN;
   function update(d2:number,dt:number,elapsed:number,speed:number,yaw:number){
+    pony?.advance(dt,d2);
     const near=d2<14;
     if(!near){
       last=NaN;
@@ -141,5 +146,5 @@ export function attachLocks(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Ve
     motion.z=THREE.MathUtils.damp(motion.z,-Math.min(speed,2)*give,6.3,dt);
     time.value=elapsed;
   }
-  return {material,update};
+  return {material,update,pony};
 }

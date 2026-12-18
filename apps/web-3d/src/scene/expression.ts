@@ -13,7 +13,7 @@ export function expression(seed:number){
   const blink={value:0},vergence={value:0};
   const phase=(seed%309)*.73;
   const reserve=((seed>>>13)%101)/101;
-  function update(t:number,dt:number,activity:Activity,speed:number,body?:WalkerPose,angle?:number,focus?:THREE.Vector3,sipping=0){
+  function update(t:number,dt:number,activity:Activity,speed:number,body?:Partial<WalkerPose>,angle?:number,focus?:THREE.Vector3,sipping=0){
     const close=activity==="portrait";
     const mood=clamp(((body?.mood??68)-54)/46,-1,1);
     const effort=body?.effort??0;

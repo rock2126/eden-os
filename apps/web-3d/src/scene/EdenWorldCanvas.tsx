@@ -1,8 +1,9 @@
+import {CinematicLens,opticalFocus} from "./CinematicLens";
 import {GRAVITY} from "./worldPhysics";
 import {dragLens,resetLens,tourFrame} from "./tourCamera";
 import {DockWorkers} from "./Quayside";
 import {fishingTrip} from "./seamanship";
-import { Suspense, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
 import { AdaptiveEvents, Line, OrbitControls, PerformanceMonitor } from "@react-three/drei";
@@ -12,6 +13,8 @@ import { Atmosphere } from "./Atmosphere";
 import * as THREE from "three";
 import { APARTMENTS, LIFT, hotels, hotelBed } from "@eden/shared";
 import { CAMERA_PRESETS, useEdenStore } from "../store";
+import {Skyline} from "./Skyline";
+import {WaterfrontSurfaces} from "./Ocean";
 import { EdenCityWorld } from "./EdenCityWorld";
 import { EcoFarmAndBuilds3D } from "./EcoFarmAndBuilds3D";
 import { TrafficSystem } from "./TrafficSystem";
@@ -37,13 +40,14 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const scenicView=useEdenStore(s=>s.scenicView);
   const lastTour=useRef("");
+  const tennisCamera=useEdenStore(s=>s.tennisCamera);
   const lens=useRef(resetLens());
   const canvas=useThree(s=>s.gl.domElement);
   useEffect(()=>{
     if(cameraMode!=="tour")return;
-    lens.current=resetLens();
+    lens.current={...resetLens(),selected:tennisCamera};
     return dragLens(canvas,lens.current);
-  },[canvas,cameraMode,scenicView]);
+  },[canvas,cameraMode,scenicView,tennisCamera]);
   const cameraPreset = useEdenStore((s) => s.cameraPreset);
   const cameraFlyTarget = useEdenStore((s) => s.cameraFlyTarget);
   const cameraFlyNonce = useEdenStore((s) => s.cameraFlyNonce);
@@ -188,12 +192,14 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     if(cameraMode==="tour"){
       isFlying.current=false;
       tourFrame(scenicView,clock.elapsedTime,snapshot?.cityState.activeWeather??"clear",isPortrait,desiredCam,desiredTarget,lens.current,size.width/size.height);
-      const alpha=lastTour.current!==scenicView?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
+      const cut=scenicView==="tennis"?scenicView+lens.current.shot:scenicView;
+      const alpha=lastTour.current!==cut?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
       camera.position.lerp(desiredCam,alpha);
       lookAtVec.lerp(desiredTarget,alpha);
       camera.lookAt(lookAtVec);
       controlsRef.current?.target.copy(lookAtVec);
-      lastTour.current=scenicView;
+      opticalFocus.distance=camera.position.distanceTo(lookAtVec);
+      lastTour.current=cut;
       return;
     }
     if(cameraMode==="first_person"||!controlsRef.current){lastTour.current="";return;}
@@ -309,6 +315,18 @@ function FirstFrame({onReady}:{onReady:()=>void}){
   return null;
 }
 
+// Keep both islands' silhouettes, weather and water at every distance. Do
+// not submit the central streets and their interiors to *either* render pass
+// (including the planar reflection) from deep in West Bay. All useFrame
+// callbacks keep running, so returning never rewinds a driver or resident.
+function CentralStreets({children}:{children:ReactNode}){
+  const streets=useRef<THREE.Group>(null);
+  useFrame(({camera})=>{
+    if(streets.current)streets.current.visible=camera.position.x> -295;
+  });
+  return <group ref={streets} name="中央街区">{children}</group>;
+}
+
 export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:boolean}) {
   const snapshot = useEdenStore((s) => s.snapshot);
   const agents = snapshot?.agents ?? [];
@@ -322,6 +340,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
     () => typeof window !== "undefined" && (window.innerWidth <= 820 || window.matchMedia?.("(pointer: coarse)")?.matches),
     []
   );
+  const courtTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="tennis");
   const [renderScale, setRenderScale] = useState(isMobileViewport ? 1.35 : 1.5);
 
   return (
@@ -352,36 +371,42 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       <AdaptiveEvents />
       <Suspense fallback={null}>
       <Atmosphere small={isMobileViewport}>
+      {/* No sight line to the sea or its reflecting streets from inside
+          the fenced tennis court. Retain the underwater layer controller. */}
+      <group visible={!courtTour}><WaterfrontSurfaces /></group>
       <OpenWorldExpanse />
-      <EdenCityWorld />
-      <WalkableInteriors />
-      <EcoFarmAndBuilds3D />
-      <Suspense fallback={null}>
-        <Physics gravity={[0, GRAVITY, 0]}>
-          <PhysicsWorldProps />
-          <ProceduralFrontier3D />
-          <TrafficSystem />
-        </Physics>
-      </Suspense>
-      <EventBeams />
-      <ParticleEffects />
+      <Skyline />
       <WeatherEffects />
-      <AmbientCitizenSystem layout={layout}/>
-      <DockWorkers layout={layout}/>
+      <CentralStreets>
+        <EdenCityWorld />
+        <WalkableInteriors />
+        <EcoFarmAndBuilds3D />
+        <Suspense fallback={null}>
+          <Physics gravity={[0, GRAVITY, 0]}>
+            <PhysicsWorldProps />
+            <ProceduralFrontier3D />
+            <TrafficSystem />
+          </Physics>
+        </Suspense>
+        <EventBeams />
+        <ParticleEffects />
+        <AmbientCitizenSystem layout={layout}/>
+        <DockWorkers layout={layout}/>
 
-      {agents.map((agent,index) => (
-        <AgentAvatar clean={cleanView}
-          key={agent.id}
-          agent={agent}
-          destination={destinations[index]} layout={layout}
-          isSelected={agent.id === selectedAgentId}
-          onSelect={(id) => {
-            if (useEdenStore.getState().gamePhase === "playing") {
-              selectAgent(id, true);
-            }
-          }}
-        />
-      ))}
+        {agents.map((agent,index) => (
+          <AgentAvatar clean={cleanView}
+            key={agent.id}
+            agent={agent}
+            destination={destinations[index]} layout={layout}
+            isSelected={agent.id === selectedAgentId}
+            onSelect={(id) => {
+              if (useEdenStore.getState().gamePhase === "playing") {
+                selectAgent(id, true);
+              }
+            }}
+          />
+        ))}
+      </CentralStreets>
 
       <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
       <FirstPersonController />
@@ -392,6 +417,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
 
       <EffectComposer multisampling={0}>
         {isMobileViewport ? <></> : <N8AO halfRes quality="low" aoRadius={1.35} intensity={1.65} distanceFalloff={1.2} />}
+        {courtTour?<CinematicLens mobile={isMobileViewport}/>:<></>}
         <Bloom blendFunction={BlendFunction.ADD} mipmapBlur intensity={0.085} luminanceThreshold={1.28} luminanceSmoothing={0.54} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <SMAA preset={isMobileViewport ? SMAAPreset.LOW : SMAAPreset.MEDIUM} />

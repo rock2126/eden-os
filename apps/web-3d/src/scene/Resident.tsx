@@ -1,3 +1,5 @@
+import {sportswear,wind,jersey,tensionNormal} from "./tennis/kit";
+import {hairTie} from "./ponytail";
 import {attachTeeth} from "./enamel";
 import {positionCup} from "./drink";
 import {attachButtons} from "./buttons";
@@ -47,7 +49,7 @@ interface Props {
 function highDetail(group:THREE.Object3D){
   return group.getObjectByName("Citizen") as THREE.SkinnedMesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>;
 }
-export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THREE.Group,second:THREE.Group,detail?:THREE.Texture,visitor?:Visitor,uniform?:Uniform,dermis?:THREE.Texture,weave?:THREE.Texture) {
+export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THREE.Group,second:THREE.Group,detail?:THREE.Texture,visitor?:Visitor,uniform?:Uniform,dermis?:THREE.Texture,weave?:THREE.Texture,athlete?:"mei"|"shawn") {
   const {seed,width,height,outfit}=look;
   const root = clone(source);
   const mesh=highDetail(root);
@@ -68,11 +70,11 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const shade = new THREE.Color(outfit);
   root.scale.set(width, height, .96 + ((seed >>> 15) % 14) * .006);
   const head = mesh.skeleton.getBoneByName("Head")!;
-  const buttons=visitor||uniform?undefined:attachButtons(mesh,look.model);
+  const buttons=visitor||uniform||athlete?undefined:attachButtons(mesh,look.model);
   const vision=eyeFrame(mesh,head);
   const teeth=attachTeeth(mesh,head);
   const lashes=attachLashes(mesh,head,frame,blink,emotions.values);
-  const locks=attachLocks(mesh,head,frame,look,visitor);
+  const locks=attachLocks(mesh,head,frame,look,visitor,athlete);
   head.scale.set(look.headWidth,look.headHeight,1);
   root.updateMatrixWorld(true);
   const headCentre=head.getWorldPosition(new THREE.Vector3());
@@ -82,13 +84,18 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,.91,0),1.29);
   // A single shared shader program, palette per resident. Keep photographed
   // shadows, seams and print. The atlas has separate skin, cloth, hair and shoe panels.
+  const inherited=look.blend>0;
   const material = mesh.material = mesh.material.clone();
   material.normalMap??=neutralNormal;
-  const cloth=tailoring(look.model,material,visitor,look.blend>0?look.skin:[look.skin[0]]);
+  const cloth=tailoring(look.model,material,visitor,look.blend>0?look.skin:[look.skin[0]],athlete);
+  const drape=new THREE.Vector3(0,0,athlete==="shawn"?1:0);
   const {hue,average,coiled}=hairPigment(look,visitor);
+  if(athlete)hue.set(look.hair);
   const fill = {value:.06};
   material.onBeforeCompile=(shader)=>{
     Object.assign(shader.uniforms,cloth.uniforms);
+    if(athlete)shader.uniforms.uDrape={value:drape};
+    if(locks.pony)shader.uniforms.uTail={value:locks.pony.bend};
     if(vest){
       shader.uniforms.uBind={value:vest.matrix};
       shader.uniforms.uRig={value:vest.rig};
@@ -100,7 +107,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       shader.uniforms.uLag={value:fabric.offset};
     }
     shader.uniforms.uSeed={value:(seed%1777)/1777};
-    shader.uniforms.uSewing={value:clothPattern(look.model,visitor)};
+    shader.uniforms.uSewing={value:athlete?new THREE.Vector3(2,2,0):clothPattern(look.model,visitor)};
     shader.uniforms.uWeave={value:weave??neutralNormal};
     shader.uniforms.uDermis={value:dermis??material.normalMap};
     shader.uniforms.uIris={value:new THREE.Color(irisTint(look.skin[0])).lerp(new THREE.Color(irisTint(look.skin[1])),look.blend)};
@@ -108,7 +115,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.uniforms.uVariation={value:look.complexion};
     shader.uniforms.uSkinA={value:a.material.map};
     shader.uniforms.uSkinB={value:b.material.map};
-    shader.uniforms.uSkinBlend={value:look.blend};
+    if(inherited)shader.uniforms.uSkinBlend={value:look.blend};
     shader.uniforms.uPattern={value:look.pattern};
     shader.uniforms.uRoots={value:new THREE.Vector4(hue.r,hue.g,hue.b,average)};
     shader.uniforms.uCoiled={value:coiled};
@@ -129,8 +136,10 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.uniforms.uFaceTile={value:new THREE.Vector2(
       detail?portraitTile(visitor??look.skin[0]):-1,detail?portraitTile(visitor??look.skin[1]):-1
     )};
-    shader.vertexShader=`${frameVertex}
+    shader.vertexShader=`${locks.pony?hairTie:""}
+      ${frameVertex}
       varying vec3 vRest; varying vec3 vFace;
+      ${athlete?"attribute vec4 _kit; varying vec4 vKit; uniform vec3 uDrape;":""}
       ${fabric?"uniform mat4 uBind;uniform vec3 uForm;uniform vec4 uLag;":""}
       uniform float uBlink,uSpeech,uMouth,uPart,uVergence;
       uniform vec4 uEyes,uFeeling;
@@ -141,17 +150,21 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       ${opticalNormal}`)
     .replace("#include <begin_vertex>",`#include <begin_vertex>
       vRest = position;
+      ${athlete?"vKit=_kit;":""}
       ${expressionVertex}
       vFace=(transformed-uEyes.xyz)/uEyes.w;
-      ${fabric?coastVertex:""}
+      ${locks.pony?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+swayTail(vFace)*uEyes.w;":""}
+      ${fabric?coastVertex:athlete?wind:""}
     `);
     shader.fragmentShader=`${anatomy}
       ${textileDeclarations}
+      ${athlete?sportswear+"float jerseyHeight=0.;":""}
       uniform vec3 uOutfit, uHair, uAccent, uIris;
       ${vest?"uniform mat4 uBind; uniform vec2 uRig; uniform vec3 uVest;":""}
-      uniform float uVariation, uFill, uPattern, uSkinBlend;
+      uniform float uVariation, uFill, uPattern;
+      ${inherited?"uniform float uSkinBlend;":"const float uSkinBlend=0.;"}
       uniform sampler2D uFabricColor,uSeams;
-      uniform vec2 uLoom;
+      ${athlete||visitor?"const vec2 uLoom=vec2(0.);":"uniform vec2 uLoom;"}
       uniform sampler2D uSkinA, uSkinB, uFaceMap, uPlateA, uPlateB;
       uniform vec2 uPortrait;
       uniform vec2 uFaceTile;
@@ -176,7 +189,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
               (1.-smoothstep(7.,20.,length(vViewPosition)));
             if(uFaceTile.x>=0. && fidelity>.001 && abs(p.y)<2.21){
               vec3 closeUp=faceDetail(panel,uFaceTile.x);
-              float sharp=1.-smoothstep(1.53,3.51,length(vViewPosition));
+              float sharp=1.-smoothstep(${athlete?"9.,13.":"1.53,3.51"},length(vViewPosition));
               if(uPortrait.x*sharp>.001)
                 closeUp=mix(closeUp,texture2D(uPlateA,panel).rgb,sharp*uPortrait.x);
               if(uSkinBlend>0.&&uFaceTile.y>=0.){
@@ -215,6 +228,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
             if(uSkinBlend>0.) diffuseColor.rgb=mix(diffuseColor.rgb,fabric,.48*shirt+.13);
             float collar=dot(diffuseColor.rgb,vec3(.3,.58,.12));
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(collar),.138)/(1.+.32*collar);
+            ${athlete?jersey:""}
             ${textileFinish}
             ${vest?jacket:""}
             ${visitor?"diffuseColor.rgb=mix(dye*(.51+lightness*1.08),diffuseColor.rgb,.24);":""}
@@ -224,6 +238,11 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
           ${hairTone}
         } else if(vMapUv.x<.75){
           diffuseColor.rgb*=vec3(.79)+uAccent*.28;
+          ${athlete?`if(vKit.x>.5){
+            float rib=cos(248.*vRest.x+127.*vRest.z);
+            float stripe=smoothstep(.841,.891,vKit.w)*(1.-smoothstep(.906,.934,vKit.w));
+            diffuseColor.rgb=mix(vec3(.72,.74,.737)*(.93+.041*rib),uOutfit,stripe);
+          }`:""}
         } else if(vMapUv.x<.875 && vMapUv.y<.83333){
           eyeLayer=true;
           ${cornea}
@@ -247,7 +266,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
           roughnessFactor=textileRoughness;
         }
       `)
-      .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>\n${surfaceNormal}\n${dermalNormal}`)
+      .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>\n${surfaceNormal}\n${athlete?tensionNormal:""}\n${dermalNormal}`)
       .replace("#include <lights_physical_pars_fragment>",`#include <lights_physical_pars_fragment>
         ${tissueLighting}`)
       .replace("#include <lights_physical_fragment>",`#include <lights_physical_fragment>
@@ -255,8 +274,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       .replace("#include <aomap_fragment>",`#include <aomap_fragment>
         ${occlusion}`);
   };
-  material.customProgramCacheKey=()=>visitor?"eden-coast-v3":vest?"eden-port-v3":"eden-wardrobe-v7";
-  return {root,mesh,cloth,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
+  material.customProgramCacheKey=()=>(inherited?"inherited-":"")+(locks.pony?"tied-":"")+(athlete?"eden-tennis-v1":visitor?"eden-coast-v3":vest?"eden-port-v3":"eden-wardrobe-v7");
+  return {root,mesh,cloth,drape,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
     left:mesh.skeleton.getBoneByName("LeftHandMiddle1")!,right:mesh.skeleton.getBoneByName("RightHandMiddle1")!,
     dispose(){
       material.dispose();
@@ -276,8 +295,7 @@ const position = new THREE.Vector3(), palm = new THREE.Vector3();
 function useBody(model:string,visitor?:Visitor) {
   return useGLTF((visitor?"/visitors/"+visitor:"/residents/"+model) + ".glb?v=2",false,true).scene;
 }
-function Character({appearance,visitor,uniform,citizen, watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
-  const scene=useBody(appearance.model,visitor);
+export function useResidentMaps(){
   const [detail,dermis,weave]=useLoader(THREE.TextureLoader,
     ["/materials/faces.webp?v=2","/materials/dermis.webp","/materials/textile.webp"]);
   weave.flipY=false;
@@ -288,6 +306,12 @@ function Character({appearance,visitor,uniform,citizen, watering=false, speed, a
   detail.flipY=false;
   detail.colorSpace=THREE.SRGBColorSpace;
   detail.anisotropy=4;
+  return [detail,dermis,weave] as const;
+}
+
+function Character({appearance,visitor,uniform,citizen, watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
+  const scene=useBody(appearance.model,visitor);
+  const [detail,dermis,weave]=useResidentMaps();
   const first=useBody(appearance.skin[0],visitor),second=useBody(appearance.skin[1],visitor);
   const rig=useMemo(()=>makeRig(scene,appearance,first,second,detail,visitor,uniform,dermis,weave),[scene,appearance,first,second,detail,visitor,uniform,dermis,weave]);
   const renderer=useThree(state=>state.gl);
@@ -326,7 +350,6 @@ function Character({appearance,visitor,uniform,citizen, watering=false, speed, a
     rig.mesh.geometry=d2<484 || (selected && d2<1600)?rig.full:rig.coarse;
     rig.mesh.castShadow=d2<2600;
     rig.cloth.update(d2,since);
-    rig.locks.update(d2,since,time,speed.current,body?.yaw??0);
     rig.lashes.visible=d2<11;
     rig.lashes.material.opacity=1-THREE.MathUtils.smoothstep(d2,3.5,11);
     const reading=rig.gait(time,Math.min(.36, Math.max(dt,since)),speed.current/rig.height,actual,selected,attention?.current,body);
@@ -342,6 +365,7 @@ function Character({appearance,visitor,uniform,citizen, watering=false, speed, a
       posture.current.position.set(0,
         THREE.MathUtils.lerp(h,(body?.seatHeight??.5)+.142,reclining)-Math.cos(angle)*h,Math.sin(angle)*h-(body?.seatId?.startsWith("hotel/")?.065:0)*reclining);
     }
+    rig.locks.update(d2,since,time,speed.current,body?.yaw??0);
     if(d2<500||selected){
       const view=rig.vision.update();
       if(body)body.eyeFrame=view;

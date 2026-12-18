@@ -1,5 +1,6 @@
 import { inMarina,inWestBay,onMarinaBridge,WEST_BAY } from "@eden/shared";
 import { randomStream } from "./geometry";
+import {court,onCourt} from "./tennis/rally";
 import { smooth } from "./terrain";
 
 export const avenues=[-535,-501,-466,-438,-387,-353,-318,-283,-249];
@@ -13,7 +14,7 @@ export const railStations=[-509,-443,-334,-269];
 export interface Block{
   x:number;z:number;w:number;d:number;
   row:number;col:number;
-  use:"square"|"garden"|"market"|"financial"|"terrace"|"neighbourhood";
+  use:"tennis"|"square"|"garden"|"market"|"financial"|"terrace"|"neighbourhood";
 }
 
 export interface Lot{
@@ -30,6 +31,7 @@ function solid(x:number,z:number,w:number,d:number,height:number){
 }
 
 function use(col:number,row:number):Block["use"]{
+  if(col===3&&row===0)return "tennis";
   if((col===2&&row===3)||(col===6&&row===1))return "square";
   if((col===5&&row===2)||(col===0&&row===1))return "garden";
   if((col===4||col===7)&&row===3)return "market";
@@ -50,7 +52,7 @@ for(let row=0;row<streetsWest.length-1;row++){
       if(kind==="square")solid(x,z,7.19,7.19,1.041);
       continue;
     }
-    const tall=kind==="financial",market=kind==="market";
+    const tall=kind==="financial"||kind==="tennis",market=kind==="market";
     const nx=(w>25.96&&(!tall||col===3||dice()>.661))||market?2:1;
     const nz=tall||market||kind==="terrace"&&row===2?1:2;
     const sx=(w-5.71)/nx,sz=(d-5.74)/nz;
@@ -62,6 +64,8 @@ for(let row=0;row<streetsWest.length-1;row++){
           market?6.817+dice()*.56:kind==="terrace"?16.6+23.243*dice():9.21+16.454*dice();
         const style=Math.floor(dice()*12);
         const entrance=nz===1?(row===0?-1:1):j===0?-1:1;
+        // Keep the random stream for the rest of the skyline stable.
+        if(kind==="tennis")continue;
         lots.push({x:xx,z:zz,w:width,d:depth,height,style,id:lots.length,kind,entrance});
         solid(xx,zz,width,depth,height);
       }
@@ -98,6 +102,7 @@ export function isWestStreet(x:number,z:number){
 }
 
 export function bayHeight(x:number,z:number):number|undefined{
+  if(onCourt(x,z))return court.y;
   if(!inWestBay(x,z)||inMarina(x,z)&&!onMarinaBridge(x,z))return undefined;
   const ramp=WEST_BAY.bridges.some(b=>Math.abs(z-b)<=5.8)?marinaGrade(x):0;
   return ramp+(isWestStreet(x,z)?roadTop:walkTop);
@@ -127,6 +132,18 @@ export const wheel={x:-456,z:90.38,r:14.17,y:18.872};
 export const metroPiers=Array.from({length:21},(_,i)=>-532+i*13.538)
   .filter(x=>avenues.every(a=>Math.abs(x-a)>5.214));
 
+
+// End fences, side entrances, seats and net. Court +Z points east.
+for(const k of [-1,1]){
+  solid(court.x+k*court.basketZ,court.z-court.basketX,.564,.407,.972);
+  solid(court.x+k*court.baseline,court.z,.102,2*court.side,3.717);
+  for(const side of [-1,1]){
+    solid(court.x+side*(court.baseline+1)*.5,court.z+k*court.side,court.baseline-1,.092,3.717);
+    solid(court.x+side*3.61,court.z+k*8.142,2.9,.74,1.154);
+    solid(court.x+side*12.94,court.z+k*9.97,.34,.34,8.35);
+  }
+}
+solid(court.x,court.z,.112,2*court.post+.091,court.end);
 
 // A spatial lookup keeps remote buildings out of the inner-city walk solver.
 const cells=new Map<string,typeof westObstacles>();

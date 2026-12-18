@@ -77,7 +77,7 @@ async function surface(mesh,id,raw){
 
 export async function forEachRig(callback){
   const ids=process.argv.slice(2);
-  for(const section of ["residents","visitors"]){
+  for(const section of ["residents","visitors","tennis"]){
     const dir=fileURLToPath(new URL("../public/"+section+"/",import.meta.url));
     for(const name of readdirSync(dir).filter(n=>n.endsWith(".glb"))){
       const id=basename(name,".glb");

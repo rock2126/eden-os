@@ -1,3 +1,4 @@
+import {TennisClub} from "./tennis/TennisClub";
 import {memo,useMemo,useEffect,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
 import {WestFleet} from "./WestFleet";
@@ -99,6 +100,7 @@ export const WestBay=memo(function WestBay(){
     {[towers.warm,towers.cold].map((geo,i)=><mesh key={i} geometry={geo}>
       <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.265+2.57*lights)}/>
     </mesh>)}
+    <TennisClub/>
     <WestRoads/>
     <WestFleet/>
     <Trees type="oak" trees={trees}/>

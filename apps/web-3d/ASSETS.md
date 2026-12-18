@@ -85,7 +85,7 @@ The locomotion samples are derived from [CMU Graphics Lab](https://mocap.cs.cmu.
 
 ### Resident materials and portraits
 
-The seven original AI-generated reference sheets in `scripts/materials/skin-studio-*.png` show 28 fictional adults. The offline baker registers brows, nose, lip contours and skin detail to the CC0 MakeHuman maps in `scripts/face-sources.json`. It removes the eye openings from the texture. The live eye meshes, lid fringe and jaw respond to gaze, blinking, speech and the position of a cup. The fitted dental arch and skin and cloth relief are procedural. No reference sheet is fetched by the application.
+The first seven original AI-generated reference sheets in `scripts/materials/skin-studio-*.png` show 28 fictional adults. Sheet 7 adds the two athletes. The offline baker registers brows, nose, lip contours and skin detail to the CC0 MakeHuman maps in `scripts/face-sources.json`. It removes the eye openings from the texture. The live eye meshes, lid fringe and jaw respond to gaze, blinking, speech and the position of a cup. The fitted dental arch and skin and cloth relief are procedural. No reference sheet is fetched by the application.
 
 To rebuild from `apps/web-3d`, set `MH_ASSETS` to the local MakeHuman assets folder containing `hair`, `skins` and `clothes`. Run these after fitting the GLBs. Rebuilding the face atlas regenerates the individual tiles before packing the lower-resolution copy.
 
@@ -102,3 +102,20 @@ node scripts/weave.mjs
 `bake-shelter.mjs` casts short and long rays against the fitted body and outfit, accounting for the cutouts in hair cards. It packs ambient exposure, optical transmission, creases and sky occlusion into the normalized `_SHELTER` attribute of both meshes. `comb.mjs` follows the measured strand directions over the fitted head and stores nine signed 16-bit XYZ knots per guide. Both commands accept optional model names. The camera requests close-range material maps only as it approaches. Base portrait files and their appearance hashes in `src/residentCards.json` come from the same WebGL rigs. A different appearance is rendered on demand.
 
 Four adult beach visitors have a separate wardrobe and are excluded from the inheritance pool. See the [asset credits](public/visitors/credits.txt) for the original garments by Mindfront and punkduck, the applicable CC BY 4.0 or CC BY 3.0 licenses and details of the changes. Each GLB also carries its clothing attribution.
+
+### West Bay tennis
+
+Mei and Shawn in `public/tennis` are adult guest athletes with separate rigs. They do not take up slots in the resident registry. Both use the MakeHuman and MPFB CC0 sources linked above. Mei wears a fitted adaptation of `female_casualsuit02`, with `ponytail01` and a generated cap. Shawn wears a recut `male_casualsuit06` with `short01`. Both use `shoes05`. The jaw shapes, waist, collar, cuffs, crew socks, wrist twist bones and garment weights are fitted offline. The renderer uses each outfit's geodesic edge distances for the binding tape and stitches.
+
+To rebuild, set `MPFB_DATA` to the MPFB checkout's `src/mpfb/data` directory at the revision above. Set `MH_ASSETS` to the extracted system assets directory. Use Python 3 with NumPy (tested with Python 3.11 and NumPy 2.4.6). The optional `PYTHON` environment variable selects the interpreter. In `apps/web-3d` run
+
+```sh
+node scripts/tennis.mjs
+node scripts/bake-shelter.mjs mei shawn
+node scripts/comb.mjs mei shawn
+node scripts/studio.mjs "$MH_ASSETS" 7
+```
+
+The hard court uses the dimensions in [ITF Rules of Tennis](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf). The scene builds the net, fences, seats, ball, strings, grips and lights in metres. Stroke curves in `src/scene/tennis/strokes.ts` were authored for this drill. The landing point, speed, rebound, footwork and contact frames share a clock. The balls are scripted for practice. There is no competitive scoring. Court sound is synthesized locally on request.
+
+To watch, use 观景 → 西湾网球 or open `/?view=tennis`. The automatic camera follows the rallies and the changeover. The other three buttons hold a wide view or follow a player. Use H to hide the interface and Escape to leave the tour.

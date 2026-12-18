@@ -1,5 +1,7 @@
-import {useEffect,useRef,useState} from "react";
-import {Binoculars,ChevronDown,ChevronLeft,ChevronRight,X} from "lucide-react";
+import {courtSoundOn,listenToCourt,silenceCourt,subscribeAudio} from "../scene/tennis/courtAudio";
+import {shots,type TennisCamera} from "../scene/tennis/broadcast";
+import {useEffect,useRef,useState,useSyncExternalStore} from "react";
+import {AudioLines,Binoculars,ChevronDown,ChevronLeft,ChevronRight,X} from "lucide-react";
 import {scenicKeys,SCENIC_VIEWS,useEdenStore,CAMERA_PRESETS,type CameraPresetId} from "../store";
 import {fishingTrip} from "../scene/seamanship";
 import "./scenic.css";
@@ -27,6 +29,23 @@ export function ScenicButton({open,change}:Toggle){
       <button onClick={()=>{change(false);exit("overview");}} aria-label="退出观景" title="退出观景 Esc"><X/></button>
     </>}
   </div>;
+}
+
+function CourtViews(){
+  const active=useEdenStore(s=>s.tennisCamera);
+  const change=useEdenStore(s=>s.setTennisCamera);
+  const audio=useSyncExternalStore(subscribeAudio,courtSoundOn);
+  function toggleAudio(){
+    if(audio)silenceCourt();
+    else void listenToCourt();
+  }
+  return <nav className="court-views" aria-label="网球场镜头">
+    {(Object.keys(shots) as TennisCamera[]).map(id=><button key={id} type="button"
+      onClick={()=>change(id)} aria-pressed={active===id}>{shots[id]}</button>)}
+    {typeof AudioContext!=="undefined"&&<button className="court-sound" type="button"
+      aria-pressed={audio} aria-label="球场音效" title={audio?"关闭球场音效":"开启球场音效"}
+      onClick={toggleAudio}><AudioLines size={16}/></button>}
+  </nav>;
 }
 
 function BoatStatus(){
@@ -61,9 +80,12 @@ export function ScenicMenu({open,change}:Toggle){
       window.removeEventListener("keydown",key,true);
     };
   },[open,change]);
-  if(!open)return active&&view==="fishing"?<BoatStatus/>:null;
+  if(!open){
+    if(active&&view==="tennis")return <CourtViews/>;
+    return active&&view==="fishing"?<BoatStatus/>:null;
+  }
   return <section ref={root} className="scenic-menu" id="scenic-menu" role="dialog" aria-label="观景点">
-    <header><span>沿岸与远洋</span><button type="button" onClick={()=>change(false)} aria-label="关闭观景菜单"><X size={16}/></button></header>
+    <header><span>城市、海岸与远洋</span><button type="button" onClick={()=>change(false)} aria-label="关闭观景菜单"><X size={16}/></button></header>
     <div className="scenic-cards">
       {scenicKeys.map(key=><button key={key} aria-pressed={active&&view===key} data-view={key}
         onClick={()=>{tour(key);change(false);}}>

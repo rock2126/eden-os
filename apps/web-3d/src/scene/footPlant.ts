@@ -34,7 +34,7 @@ type Sole={ height:Float32Array; roll:Float32Array; flat:number };
 const shoeCache=new WeakMap<THREE.BufferGeometry,Map<number,Sole>>();
 // The fitted shoes are rigid with a different sole profile on each GLB.
 // Inverse bind matrices also undo meshopt's position quantization transform.
-function readSole(mesh:THREE.SkinnedMesh,bone:THREE.Bone):Sole {
+export function readSole(mesh:THREE.SkinnedMesh,bone:THREE.Bone):Sole {
   const geo=mesh.geometry;
   let known=shoeCache.get(geo);
   if(!known)shoeCache.set(geo,known=new Map());
@@ -116,7 +116,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
         const targetX=root.x+x*scale.x*c+z*scale.z*s;
         const targetZ=root.z-x*scale.x*s+z*scale.z*c;
         const support=phase<=step.stance;
-        const canPlant=moving && sit<.01 && !root.lying;
+        const canPlant=moving && sit<.125 && !root.lying;
         if(!canPlant || (phase>step.stance+.13 && phase<.96))anchored=false;
         if(canPlant && support && (!anchored || phase<previousPhase)){
           anchored=true;
@@ -134,7 +134,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
           const dx=releaseX,dz=releaseZ;
           const error=dx*dx+dz*dz;
           const strength=(1-smoothstep(phase,step.stance,step.stance+.127))*
-            smoothstep(walk,.08,.74)*(1-smoothstep(error,.012,.12));
+            smoothstep(walk,.08,.74)*(1-smoothstep(error,.012,.12))*(1-smoothstep(sit,0,.12));
           footX+=strength*(dx*c-dz*s)/scale.x;
           footZ+=strength*(dx*s+dz*c)/scale.z;
           const angle=releaseYaw;

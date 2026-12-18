@@ -1,0 +1,189 @@
+import {readFileSync} from "node:fs";
+import {beforeAll,describe,expect,it} from "vitest";
+import {Object3D,Quaternion,MeshStandardMaterial,PerspectiveCamera,Vector3 as V} from "three";
+import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
+import {MeshoptDecoder} from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import {soundsBetween,waveform} from "../src/scene/tennis/courtAudio";
+import {tieMotion} from "../src/scene/ponytail";
+import {Bone} from "three";
+import {courtCamera} from "../src/scene/tennis/broadcast";
+import {court,contacts,after,pointAt,ballRadius,toCity,netHeight,playerFrame,tennisBall,rallyDuration} from "../src/scene/tennis/rally";
+import {sweetSpot,plant} from "../src/scene/tennis/footwork";
+import {practicePosition,practiceTime,sessionLength,pauseAt,interval,release,fromPlayer,nextBall,drillBall} from "../src/scene/tennis/session";
+import {createGait} from "../src/scene/residentMotion";
+import {createAthlete} from "../src/scene/tennis/pose";
+
+describe("West Bay tennis",()=>{
+  const actors=[];
+  beforeAll(async()=>{
+    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      .register(()=>({name:"test",loadMaterial:async()=>new MeshStandardMaterial()}));
+    for(const name of ["mei","shawn"]){
+      const glb=readFileSync(new URL("../public/tennis/"+name+".glb",import.meta.url));
+      const {scene}=await loader.parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),"");
+      const mesh=scene.getObjectByName("Citizen");
+      actors.push({mesh,scene,body:createAthlete(mesh),racket:new Object3D()});
+    }
+  });
+
+  it("reaches every contact after one legal bounce and clears the actual net tape",()=>{
+    const ball=new V();
+    for(const hit of contacts){
+      expect(Math.abs(hit.bounce.x)+ballRadius).toBeLessThan(court.singles);
+      expect(hit.direction*hit.bounce.z).toBeGreaterThan(0);
+      expect(Math.abs(hit.bounce.z)+ballRadius).toBeLessThan(court.halfLength);
+      expect(tennisBall(ball,hit,hit.inAir).distanceTo(hit.bounce)).toBeLessThan(1e-6);
+      expect(tennisBall(ball,hit,hit.inAir+hit.outAir).distanceTo(after(hit).impact)).toBeLessThan(1e-6);
+      let lo=0,hi=hit.inAir;
+      for(let j=0;j<24;j++){
+        const t=(lo+hi)/2;
+        if(hit.direction*tennisBall(ball,hit,t).z<0)lo=t;
+        else hi=t;
+      }
+      expect(ball.y-ballRadius).toBeGreaterThan(netHeight(ball.x));
+      expect(Math.abs(ball.x)).toBeLessThan(court.post);
+    }
+    expect(pointAt(ball,rallyDuration).distanceTo(contacts[0].impact)).toBeLessThan(1e-6);
+  });
+
+  it("places both fitted rackets under the ball on both faces of the strings",()=>{
+    const strokes=new Set();
+    for(const hit of contacts){
+      const {body,racket}=actors[hit.player];
+      body.pose(playerFrame(hit.player,hit.time),racket);
+      const center=new V(0,sweetSpot,hit.hand*ballRadius).applyQuaternion(racket.quaternion).add(racket.position);
+      center.multiply(new V(hit.direction,1,hit.direction)).add(hit.position);
+      expect(center.distanceTo(hit.impact),String(hit.i)).toBeLessThan(.001);
+      strokes.add(hit.player+"/"+hit.hand);
+    }
+    expect(strokes.size).toBe(4);
+    for(const {scene} of actors){
+      for(const name of ["Citizen","Distant"]){
+        const props=scene.getObjectByName(name).geometry.attributes;
+        for(const field of ["_kit","_shelter"]){
+          expect(props[field].count).toBe(props.position.count);
+          expect(props[field].itemSize).toBe(4);
+          expect(props[field].normalized).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("keeps the support foot planted and has no crossed legs or airborne frames",()=>{
+    const fps=120;
+    for(const id of [0,1]){
+      const last=[];
+      let slide=0,lift=0,spread=Infinity;
+      for(let i=0;i<rallyDuration*fps;i++){
+        const p=playerFrame(id,i/fps);
+        const feet=[-1,1].map(side=>plant(p,side));
+        spread=Math.min(spread,feet[1].x-feet[0].x);
+        lift=Math.max(lift,Math.min(feet[0].lift,feet[1].lift));
+        feet.forEach((f,j)=>{
+          const at=new V(p.x+f.x*p.direction,0,p.z+f.z*p.direction);
+          if(last[j]&&f.lift<1e-8)slide=Math.max(slide,at.distanceTo(last[j]));
+          last[j]=f.lift<1e-8?at:null;
+        });
+      }
+      expect(lift).toBeLessThan(.0001);
+      expect(slide).toBeLessThan(.002);
+      expect(spread).toBeGreaterThan(.066);
+    }
+  });
+
+  it("keeps clear of the post and carts and shares one handoff point before the next feed",()=>{
+    const fps=120,ball=new V();
+    let minGap=10,post=10,cart=10,maxErr=0,turn=0,feed=10;
+    for(const [id,{mesh,body,racket}] of actors.entries()){
+      const gait=createGait(mesh,id?3307117:8075268);
+      const hands=["Left","Right"].map(side=>mesh.skeleton.getBoneByName(side+"ForeArm"));
+      const angles=hands.map(()=>new Quaternion());
+      for(let i=0;i<=interval*fps;i++){
+        const time=i/fps;
+        const clock=practiceTime(pauseAt+time);
+        const mei=practicePosition(0,clock),shawn=practicePosition(1,clock);
+        const current=id?shawn:mei;
+        body.recover(current,clock,racket,gait,1/fps);
+        hands.forEach((hand,j)=>{
+          if(i)turn=Math.max(turn,hand.quaternion.angleTo(angles[j]));
+          angles[j].copy(hand.quaternion);
+        });
+        if(clock.rest>0){
+          minGap=Math.min(minGap,Math.hypot(mei.x-shawn.x,mei.z-shawn.z));
+          post=Math.min(post,Math.hypot(shawn.x+court.post,shawn.z));
+          cart=Math.min(cart,Math.hypot(current.x-court.basketX,Math.abs(current.z)-court.basketZ));
+        }
+        if(id?time>=15.85&&time<=17.91:time>=17.812&&time<=release){
+          nextBall(ball,time,mei);
+          maxErr=Math.max(maxErr,fromPlayer(body.handPoint.clone(),current).distanceTo(ball));
+        }
+        if(time>release)feed=Math.min(feed,nextBall(ball,time,mei).y);
+      }
+    }
+    expect(minGap).toBeGreaterThan(.94);
+    expect(post).toBeGreaterThan(.57);
+    expect(cart).toBeGreaterThan(.81);
+    expect(turn).toBeLessThan(.28);
+    expect(maxErr).toBeLessThan(.001);
+    expect(feed).toBeGreaterThanOrEqual(ballRadius-.0001);
+    expect(feed).toBeLessThan(ballRadius+.022);
+    const end=practiceTime(pauseAt+interval);
+    expect(nextBall(ball,interval,practicePosition(0,end)).distanceTo(drillBall(new V(),end))).toBeLessThan(.001);
+  },15000);
+
+  it("schedules a single hit per contact even across the loop boundary",()=>{
+    const all=[];
+    soundsBetween(-.001,sessionLength-.001,c=>all.push(c));
+    const strikes=all.filter(c=>c.kind==="racket");
+    expect(strikes.length).toBe(contacts.length*3+1);
+    expect(all.filter(c=>c.kind==="ground")).toHaveLength(strikes.length+1);
+    for(let j=0;j<contacts.length;j++)
+      expect(strikes[j].time).toBeCloseTo(contacts[j].time,7);
+    const atLoop=[];
+    soundsBetween(sessionLength-.019,sessionLength+.019,c=>atLoop.push(c.kind));
+    expect(atLoop).toEqual(["racket"]);
+    for(const name of new Set(all.map(c=>c.kind))){
+      const pcm=waveform(name);
+      expect(pcm.every(Number.isFinite)).toBe(true);
+      expect(pcm.some(x=>Math.abs(x)>.01)).toBe(true);
+    }
+  });
+
+  it("lets the ponytail settle after a turn and resets it across a teleport",()=>{
+    const head=new Bone(),motion=tieMotion(head),dt=1/60;
+    motion.advance(dt,2);
+    head.rotation.y=.62;
+    motion.advance(dt,2);
+    expect(motion.bend.length()).toBeGreaterThan(.001);
+    for(let i=0;i<200;i++)motion.advance(dt,2);
+    expect(motion.bend.length()).toBeLessThan(.001);
+    head.position.x=9;
+    motion.advance(dt,2);
+    expect(motion.bend.length()).toBe(0);
+  });
+
+  it.each([[320,780,58],[393,852,58],[1440,864,46]])("frames both players through the changeover at %i by %i",(width,height,fov)=>{
+    const aspect=width/height,camera=new PerspectiveCamera(fov,aspect,.14,2200);
+    const lens={selected:"pair",start:0},target=new V();
+    let across=0,top=0,feet=0;
+    for(let i=0;i<sessionLength*24;i++){
+      const t=i/24;
+      courtCamera(t,aspect<.86,aspect,camera.position,target,lens);
+      camera.lookAt(target);
+      camera.updateMatrixWorld(true);
+      for(const id of [0,1]){
+        const actor=practicePosition(id,practiceTime(t));
+        for(const dx of [-.25,.25]){
+          const upper=toCity(new V(actor.x+dx,1.37-.23*actor.sit,actor.z)).project(camera);
+          const foot=toCity(new V(actor.x+dx,.01,actor.z)).project(camera);
+          across=Math.max(across,Math.abs(upper.x));
+          top=Math.max(top,upper.y);
+          feet=Math.min(feet,foot.y);
+        }
+      }
+    }
+    expect(across).toBeLessThan(.91);
+    expect(top).toBeLessThan(.76);
+    expect(feet).toBeGreaterThan(aspect<.86?-.68:-.82);
+  });
+});

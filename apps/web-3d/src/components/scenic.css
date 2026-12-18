@@ -23,7 +23,7 @@
 .view-switch .view-discover { gap: 5px; width: auto; padding: 0 8px; font-weight: 720; }
 .view-switch .view-discover svg:last-child { width: 11px; }
 .view-switch button:hover, .view-switch button[aria-expanded=true] { background: rgba(80,225,198,.2); }
-.scenic-menu, .sailing-status {
+.scenic-menu, .sailing-status, .court-views {
   position: fixed;
   z-index: 33;
   top: calc(max(12px, env(safe-area-inset-top)) + 56px);
@@ -106,7 +106,7 @@
   .topbar-presets-wrap .segmented-group { display:none; }
 }
 @media(max-width: 820px) {
-  .scenic-menu, .sailing-status { top: calc(max(8px, env(safe-area-inset-top)) + 93px); }
+  .scenic-menu, .sailing-status, .court-views { top: calc(max(8px, env(safe-area-inset-top)) + 93px); }
   .scenic-cards button { aspect-ratio:1.78; }
   .scenic-cards kbd { display: none; }
 }
@@ -115,4 +115,17 @@
   .scenic-overflow { display:grid; grid-template-columns:repeat(4,1fr); padding: 11px 0 0; gap: 5px; }
   .scenic-overflow button { font-size:12px; background:#ffffff0d; color:#c9e8fc; padding:7px; border-radius:8px; }
   .scenic-overflow button:hover { background:#ffffff24; }
+}
+.court-views { display:flex;align-items:center;gap:2px;padding:3px;border-radius:24px; }
+.court-views button { flex-shrink:0;min-height:29px;min-width:56px;padding:0 11px;
+  font-size:12px;font-weight:610;color:#d6e6ed;background:transparent;border-radius:24px; }
+.court-views .court-sound { min-width:35px; display:grid; place-items:center; padding:0 9px }
+.court-views button:hover {background:#d9f4ee25}
+.court-views button[aria-pressed=true] {color:#082f30;background:#90ead4}
+
+@media(min-width:821px){
+  .court-views { left:auto;right:18px;transform:none; }
+}
+@media(max-width:820px){
+  .court-views { top:auto;bottom:calc(max(13px, env(safe-area-inset-bottom)) + 70px); }
 }
