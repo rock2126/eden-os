@@ -1,4 +1,5 @@
 import {Html} from "@react-three/drei";
+import {TrafficLights} from "./TrafficLights";
 import {PublicSquare,DistrictLandmarks} from "./PublicSquare";
 import {Storefronts} from "./Storefronts";
 import { WORLD_DISTRICTS, type DistrictId } from "@eden/shared";
@@ -109,6 +110,7 @@ export function EdenCityWorld() {
       <Marina />
       <Port />
       <PublicSquare/>
+      <TrafficLights/>
       <Storefronts/>
       <DistrictLandmarks />
       {showLabels&& <PropertySignposts showLabels={showLabels} />}

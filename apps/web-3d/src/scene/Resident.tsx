@@ -7,7 +7,8 @@ import * as THREE from "three";
 import type { ResidentAppearance } from "@eden/shared";
 import { useAtmosphere } from "./Atmosphere";
 import { inheritFace, faceOf, eyeLevel, blinkAt,expressionVertex } from "./facialShape";
-import { GardenTool,Tablet } from "./WorkTools";
+import type {WalkerPose} from "./pedestrians";
+import { GardenTool,Tablet,PorcelainCup } from "./WorkTools";
 import { createGait, type Activity } from "./residentMotion";
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
   speed: MutableRefObject<number>;
   activity: Activity;
   selected?: boolean;
-  walker?: MutableRefObject<{ headY?: number; eyeY?: number }>;
+  walker?: MutableRefObject<WalkerPose>;
   citizen?: boolean;
   watering?: boolean;
   headshot?:boolean;
@@ -121,7 +122,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       .replace("#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb*uFill;\n#include <opaque_fragment>");
   };
   material.customProgramCacheKey=()=>"eden-wardrobe-v3";
-  return {root,mesh,full,coarse,gait,fill,height,blink,headCentre,eyeY,
+  return {root,mesh,full,coarse,gait,fill,height,blink,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
     left:mesh.skeleton.getBoneByName("LeftHandMiddle1")!,right:mesh.skeleton.getBoneByName("RightHandMiddle1")!,
     dispose(){
       material.dispose();
@@ -158,6 +159,8 @@ function Character({appearance, citizen, watering=false, speed, activity, select
   const gardenTool=useRef<THREE.Group>(null);
   const device=useRef<THREE.Group>(null);
   const bag=useRef<THREE.Group>(null);
+  const cup=useRef<THREE.Group>(null);
+  const posture=useRef<THREE.Group>(null);
   const previous=useRef(-1);
   useEffect(()=>()=>rig.dispose(),[rig]);
   useFrame(({camera,clock},dt)=>{
@@ -168,13 +171,37 @@ function Character({appearance, citizen, watering=false, speed, activity, select
     if(!selected && since < (d2>5000?.19:d2>1100?.08:d2>420?.042:0))return;
     previous.current=time;
     rig.fill.value=.072+.145*lights;
-    rig.blink.value=d2<196?blinkAt(time,appearance.seed):0;
+    const body=walker?.current;
+    const actual=body?.activity??activity;
+    const reclining=body?.lying??0;
+    rig.blink.value=Math.max(reclining,d2<196?blinkAt(time,appearance.seed):0);
     rig.mesh.geometry=d2<484 || (selected && d2<1600)?rig.full:rig.coarse;
     rig.mesh.castShadow=d2<2600;
-    const reading=rig.gait(time,Math.min(.36, Math.max(dt,since)),speed.current/rig.height,activity,selected,attention?.current);
+    const reading=rig.gait(time,Math.min(.36, Math.max(dt,since)),speed.current/rig.height,actual,selected,attention?.current,body);
+    if(!headshot&&posture.current){
+      // Revolve about the pelvis so the head descends onto the pillow
+      // while the hips remain in contact with the mattress.
+      const h=rig.hips.position.y*rig.height;
+      const angle=reclining*Math.PI/2;
+      posture.current.rotation.x=-angle;
+      posture.current.position.set(0,
+        THREE.MathUtils.lerp(h,(body?.seatHeight??.5)+.142,reclining)-Math.cos(angle)*h,Math.sin(angle)*h);
+    }
+    const mug=cup.current;
+    if(mug?.parent){
+      const {meal,sip}=rig.gait.pose;
+      mug.visible=actual==="meal"&&meal>.18&&d2<756;
+      if(mug.visible){
+        rig.right.getWorldPosition(position);
+        mug.parent.worldToLocal(mug.position.copy(position));
+        mug.position.x+=.058;
+        mug.position.y+=.012;
+        mug.rotation.x=-.512*sip;
+      }
+    }
     const tablet=device.current;
     if(tablet?.parent){
-      tablet.visible=d2<784;
+      tablet.visible=d2<784&&actual==="read"&&reading>.14;
       if(tablet.visible){
         // Anchor to the animated palms so devices also fit different heights.
         rig.left.getWorldPosition(position);
@@ -190,7 +217,7 @@ function Character({appearance, citizen, watering=false, speed, activity, select
     }
     const tool=gardenTool.current;
     if(tool?.parent){
-      tool.visible=d2<1024;
+      tool.visible=d2<1024&&actual==="tend";
       if(tool.visible){
         rig.right.getWorldPosition(position);
         tool.parent.worldToLocal(tool.position.copy(position));
@@ -201,16 +228,17 @@ function Character({appearance, citizen, watering=false, speed, activity, select
     }
     const shopping=bag.current;
     if(shopping?.parent){
-      shopping.visible=d2<1050;
+      shopping.visible=d2<1050&&actual==="carry";
       rig.left.getWorldPosition(position);
       shopping.parent.worldToLocal(shopping.position.copy(position));
       shopping.rotation.x=-.035*Math.sin(time*1.78)-.16*speed.current*Math.sin(time*5.9);
     }
   });
   return <>
-    <group position={headshot?[0,-rig.headCentre.y-.022,0]:[0,0,0]}>
+    <group ref={posture} position={headshot?[0,-rig.headCentre.y-.022,0]:[0,0,0]}>
       <primitive object={rig.root} dispose={null}/>
     </group>
+    {activity==="meal"&&<group ref={cup} visible={false}><PorcelainCup/></group>}
     {activity==="carry"&&<group ref={bag}>
       <mesh position={[0,-.047,0]} rotation={[0,Math.PI/2,0]}><torusGeometry args={[.078,.006,5,18]}/><meshStandardMaterial color="#785439"/></mesh>
       <mesh position={[0,-.274,0]} castShadow><boxGeometry args={[.166,.347,.309]}/><meshStandardMaterial color="#ceab7a" roughness={.88}/></mesh>

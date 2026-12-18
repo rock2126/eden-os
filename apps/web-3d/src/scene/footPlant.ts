@@ -1,0 +1,172 @@
+import * as THREE from "three";
+import {footfall,footprint} from "./locomotion";
+
+export interface Movement {
+  x:number;
+  y:number;
+  z:number;
+  yaw:number;
+  /** Normalized sitting depth and cushion height relative to the floor. */
+  sitting?:number;
+  seatHeight?:number;
+  driving?:number;
+  steering?:number;
+  lying?:number;
+  speaking?:number;
+  nod?:number;
+  mood?:number;
+  energy?:number;
+  looking?:number;
+  /** Ground sampled in world space including steps and uneven terrain. */
+  groundAt?:(x:number,z:number)=>number;
+}
+export type Bones=Record<string,THREE.Bone>;
+export interface BodyScale {x:number; y:number; z:number}
+const {clamp,lerp,smoothstep}=THREE.MathUtils;
+const up=new THREE.Vector3(0,1,0);
+const forward=new THREE.Vector3(0,0,1);
+const local=new THREE.Vector3(),normal=new THREE.Vector3(),bend=new THREE.Vector3(),hinge=new THREE.Vector3();
+const upperRotation=new THREE.Quaternion(),lowerRotation=new THREE.Quaternion();
+
+const resolution=80, zero=70, size=180;
+type Sole={ height:Float32Array; roll:Float32Array; flat:number };
+const shoeCache=new WeakMap<THREE.BufferGeometry,Map<number,Sole>>();
+// The fitted shoes are rigid with a different sole profile on each GLB.
+// Inverse bind matrices also undo meshopt's position quantization transform.
+function readSole(mesh:THREE.SkinnedMesh,bone:THREE.Bone):Sole {
+  const geo=mesh.geometry;
+  let known=shoeCache.get(geo);
+  if(!known)shoeCache.set(geo,known=new Map());
+  const id=mesh.skeleton.bones.indexOf(bone);
+  const prior=known.get(id);
+  if(prior)return prior;
+  const height=new Float32Array(size),roll=new Float32Array(size);
+  const {position,skinIndex,uv}=geo.attributes;
+  const shoe=new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[id],mesh.bindMatrix);
+  const c=new Float32Array(size),s=new Float32Array(size);
+  for(let j=0;j<size;j++){
+    c[j]=Math.cos((j-zero)/resolution);
+    s[j]=Math.sin((j-zero)/resolution);
+  }
+  for(let i=0;i<position.count;i++){
+    if(skinIndex.getX(i)!==id||uv.getY(i)<2/3||uv.getX(i)<.5||uv.getX(i)>.75)continue;
+    local.fromBufferAttribute(position,i).applyMatrix4(shoe);
+    if(local.y>0)continue;
+    for(let j=0;j<size;j++)height[j]=Math.max(height[j],s[j]*local.z-c[j]*local.y);
+  }
+  // Rolling without slipping requires dz / d(pitch) = ankle height.
+  for(const dir of [-1,1]){
+    for(let i=zero+dir;i>=0&&i<size;i+=dir)
+      roll[i]=roll[i-dir]+dir*(height[i]+height[i-dir])/(2*resolution);
+  }
+  // Rest meshes can point downwards. Find the angle where both heel
+  // and forefoot bear weight, then measure pitch from that orientation.
+  let flat=zero;
+  for(let j=zero-19;j<=zero+3;j++)if(height[j]<height[flat])flat=j;
+  const result={height,roll,flat};
+  known.set(id,result);
+  return result;
+}
+
+interface StepState {
+  frame:Float32Array;
+  phase:number;
+  run:number;
+  walk:number;
+  distance:number;
+  turn:number;
+  sit:number;
+  drive:number;
+  root?:Movement;
+}
+
+export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:number,scale:BodyScale) {
+  const thigh=bones[side+"UpLeg"],shin=bones[side+"Leg"],foot=bones[side+"Foot"];
+  const hip=bones.Hips;
+  const first=shin.position.length(),second=foot.position.length(),length=first+second;
+  const a=shin.position.clone().normalize(),b=foot.position.clone().normalize();
+  const sole=readSole(mesh,foot);
+  const pivot=new THREE.Vector3(),ankle=new THREE.Vector3();
+  const step=footfall();
+  const stanceWidth=clamp(Math.abs(thigh.position.x)*1.13,.09,.136);
+  let pitch=0,yaw=0;
+  let anchored=false,lockX=0,lockZ=0,lockYaw=0,previousPhase=0,previousFoot=0;
+  let releaseX=0,releaseZ=0,releaseYaw=0;
+  return {
+    length,restHeight:sole.height[sole.flat]+length-thigh.position.y,
+    contact({frame,phase,run,walk,distance,turn,root,sit,drive}:StepState){
+      footprint(step,frame,phase,run,distance,length);
+      const travel=walk*(1-turn);
+      pitch=step.roll*travel+(sole.flat-zero)/resolution;
+      yaw=sign*lerp(.134,.071,walk);
+      const sample=zero+pitch*resolution,index=Math.floor(sample),blend=sample-index;
+      const height=lerp(sole.height[index],sole.height[index+1],blend);
+      const dz=lerp(sole.roll[index],sole.roll[index+1],blend)-sole.roll[sole.flat];
+      const moving=walk>.06;
+      const lift=step.lift*walk+turn*walk*.026*(1-step.support);
+      const gap=lerp(stanceWidth,.069,travel);
+      const x=sign*(gap+step.lateral*travel+.017*sit);
+      const z=step.z*travel+.012*sign*(1-walk)*(1-sit)+sit*length*(.496+.21*drive);
+      let footX=x,footZ=z;
+      if(root){
+        const s=Math.sin(root.yaw),c=Math.cos(root.yaw);
+        const targetX=root.x+x*scale.x*c+z*scale.z*s;
+        const targetZ=root.z-x*scale.x*s+z*scale.z*c;
+        const support=phase<=step.stance;
+        const canPlant=moving && sit<.01 && !root.lying;
+        if(!canPlant || (phase>step.stance+.13 && phase<.96))anchored=false;
+        if(canPlant && support && (!anchored || phase<previousPhase)){
+          anchored=true;
+          lockX=targetX;lockZ=targetZ;lockYaw=yaw+root.yaw;
+        }
+        // Stay planted through a turn. Release at toe-off, and release
+        // implausible anchors when a server correction moves the root.
+        if(anchored){
+          if(support){
+            releaseX=lockX-targetX;
+            releaseZ=lockZ-targetZ;
+            releaseYaw=lockYaw-root.yaw-yaw;
+          }
+          const dx=releaseX,dz=releaseZ;
+          const error=dx*dx+dz*dz;
+          const strength=(1-smoothstep(phase,step.stance,step.stance+.127))*
+            smoothstep(walk,.08,.74)*(1-smoothstep(error,.012,.12));
+          footX+=strength*(dx*c-dz*s)/scale.x;
+          footZ+=strength*(dx*s+dz*c)/scale.z;
+          const angle=releaseYaw;
+          yaw+=strength*clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-.58,.58);
+        }
+        // Sample separate contact levels on slopes. Limit the vertical
+        // correction at curbs so a trailing foot cannot pull the hip down.
+        if(root.groundAt && moving && sit<.001){
+          const level=root.groundAt(root.x+c*footX*scale.x+s*footZ*scale.z,
+            root.z-s*footX*scale.x+c*footZ*scale.z);
+          previousFoot=lerp(previousFoot,clamp((level-root.y)/scale.y,-.16,.18),.35);
+        }else previousFoot=0;
+      }
+      previousPhase=phase;
+      ankle.set(footX+Math.sin(yaw)*dz*step.support,height+lift+previousFoot,
+        footZ+Math.cos(yaw)*dz*step.support);
+      pivot.copy(thigh.position).applyQuaternion(hip.quaternion);
+      const xDist=ankle.x-pivot.x-hip.position.x,zDist=ankle.z-pivot.z-hip.position.z;
+      return ankle.y-pivot.y+Math.sqrt(Math.max(.001,(length-.0017)**2-xDist*xDist-zDist*zDist));
+    },
+    pose(){
+      pivot.add(hip.position);
+      local.subVectors(ankle,pivot);
+      const distance=clamp(local.length(),.05,length-.0001);
+      local.normalize();
+      const along=(first*first-second*second+distance*distance)/(2*distance);
+      normal.copy(forward).applyAxisAngle(up,yaw*.68);
+      normal.addScaledVector(local,-normal.dot(local)).normalize();
+      hinge.copy(local).multiplyScalar(along).addScaledVector(normal,Math.sqrt(Math.max(0,first*first-along*along)));
+      upperRotation.setFromUnitVectors(a,bend.copy(hinge).normalize());
+      lowerRotation.setFromUnitVectors(b,bend.copy(local).multiplyScalar(distance).sub(hinge).normalize());
+      thigh.quaternion.copy(hip.quaternion).invert().multiply(upperRotation);
+      shin.quaternion.copy(upperRotation).invert().multiply(lowerRotation);
+      foot.rotation.set(pitch,yaw,0,"YXZ");
+      foot.quaternion.premultiply(upperRotation.copy(lowerRotation).invert());
+    }
+  };
+}
+

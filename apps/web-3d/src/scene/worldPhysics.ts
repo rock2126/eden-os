@@ -1,3 +1,4 @@
+import { APARTMENTS, benches } from "@eden/shared";
 import { inStreet,streets,farmRails } from "./streetLayout";
 import { ISLANDS, beachHeight, eastHeight, islandHeight, northHeight, westDeckHeight, pierHeight, smooth } from "./terrain";
 import type { BuiltStructureRecord, FarmPlotRecord, MacroWeather, MapSectorRecord } from "@eden/shared";
@@ -38,7 +39,6 @@ export const SKYLINE_BUILDINGS: BuildingSpec[] = [
   { x: -39, z: -27.9, w: 8.8, h: 44, d: 8.2, theme: "amber", neon: "#f59e0b" },
 
   // Starlight Beachfront Southwest Art Deco Hotels
-  { x: -29, z: 12, w: 6.8, h: 24, d: 6.8, theme: "pink", neon: "#f472b6" },
   { x: -39, z: 11.86, w: 7.2, h: 30, d: 6.6, theme: "cyan", neon: "#ec4899" },
   { x: -20, z: 21.65, w: 5.8, h: 17, d: 5.35, theme: "pink", neon: "#f472b6" },
 
@@ -68,10 +68,15 @@ export interface EnterableInteriorSpec {
 }
 
 /**
- * 3 Furnished Open-Door Walkable Interiors in Eden City:
+ * Furnished Open-Door Walkable Interiors in Eden City:
  * Front south walls have a 2.5m wide open doorway so players can walk seamlessly indoors!
  */
 export const ENTERABLE_INTERIORS: EnterableInteriorSpec[] = [
+  {
+    id:"interior-lobby",name:"Bay House",zhName:"海湾公馆大厅",accent:"#d8aa6b",
+    cx:APARTMENTS.x,cz:APARTMENTS.z,w:APARTMENTS.width,d:APARTMENTS.depth,h:APARTMENTS.lobbyHeight,
+    doorWidth:2.8,doorPos:[APARTMENTS.x,APARTMENTS.z+APARTMENTS.depth/2+1.2],
+  },
   {
     id: "interior-cafe",
     name: "Starlight Cyber Cafe",
@@ -145,8 +150,11 @@ export function getActiveInterior(x: number, z: number): EnterableInteriorSpec |
  * Static world solid AABB colliders (skyscraper podiums, countryside barn, tractor, harbor containers, hollow interior walls).
  */
 export const roomFurniture=[
+  ...benches.map(b=>Math.abs(Math.sin(b.yaw))>.5?[b.x,b.z,.63,2.24,1.01]:[b.x,b.z,2.24,.63,1.01]),
+  [-30.12,9.42,.16,1.92,2.92],[-27.88,9.42,.16,1.92,2.92],
+  [-31.99,9.53,1.15,.85,1.42],[-26.05,9.53,1.15,.85,1.42],
   [-11,11.5,5.73,1.11,1.27],[-13.15,14.2,1.16,1.98,.96],[-8.85,14.2,1.16,1.98,.96],
-  [8.9,11.86,3.2,1.33,1.28],[8.9,13.29,1.7,.82,.64],[12.5,14.3,1.95,1.18,.85],
+  [8.9,11.86,3.2,1.33,1.28],[8.9,13.71,1.7,.68,.64],[12.5,14.3,1.95,1.18,.85],
   [12,-12.3,5.32,1.89,1.79],[9.3,-14.2,.88,.94,1.36],
   // Leaf clusters reach eye level next to the front glazing.
   ...ENTERABLE_INTERIORS.flatMap(room=>[-1,1].map(side=>[
@@ -322,7 +330,7 @@ export function getGroundHeight(
   farmPlots?: FarmPlotRecord[],
   mapSectors?: MapSectorRecord[]
 ): number {
-  // Inside one of the 3 walkable furnished interiors: raised hardwood/tile slab
+  // Inside one of the walkable furnished interiors: raised hardwood/tile slab
   if (getActiveInterior(x, z)) {
     return 0.14;
   }
@@ -566,6 +574,11 @@ export interface LiveVehicleState {
   vx: number;
   vz: number;
   speed: number;
+  length?: number;
+  yaw?: number;
+  lane?:number;
+  distance?:number;
+  parked?:boolean;
 }
 
 export const LIVE_VEHICLES = new Map<string, LiveVehicleState>();

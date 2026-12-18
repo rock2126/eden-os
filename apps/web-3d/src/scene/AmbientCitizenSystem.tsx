@@ -4,6 +4,7 @@ import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { residentModels, residentSeed,wardrobe } from "../residents";
 import { Resident } from "./Resident";
+import {temperament} from "./trafficRules";
 import { getGroundHeight } from "./worldPhysics";
 import { distance,livePedestrians,makePose,takeStep,type FootPoint,type Walkways } from "./pedestrians";
 import { useEdenStore } from "../store";
@@ -67,7 +68,7 @@ function AmbientCitizenAvatar({citizen,index,layout}:{citizen:AmbientCitizen;ind
   const showLabels=useEdenStore(s=>s.showLabels);
   const speed=useRef(citizen.speed);
   const journey=useMemo(()=>{
-    const stops=citizen.route.map(([x,z])=>layout.nearest({x,z},false));
+    const stops=citizen.route.map(([x,z])=>layout.nearest({x,z},true));
     const points:FootPoint[]= [stops[0]];
     for(const stop of [...stops.slice(1),stops[0]])points.push(...layout.route(points[points.length-1],stop));
     const lengths=points.slice(1).map((p,i)=>distance(p,points[i]));
@@ -75,28 +76,37 @@ function AmbientCitizenAvatar({citizen,index,layout}:{citizen:AmbientCitizen;ind
     let i=0;
     while(progress>lengths[i]&&i<lengths.length-1)progress-=lengths[i++];
     const a=points[i],b=points[i+1]??a,t=progress/Math.max(lengths[i]||0,.001);
-    const body=makePose({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},Math.atan2(b.x-a.x,b.z-a.z));
-    return {body,loop:points.slice(1),path:points.slice(i+1)};
+    const body=makePose({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},Math.atan2(b.x-a.x,b.z-a.z),temperament(citizen.id));
+    body.habits.urgency=citizen.errand==="jog"?.42:.12+(look.seed%47)/100;
+    body.groundAt=(x,z)=>{
+      const world=useEdenStore.getState().snapshot;
+      return getGroundHeight(x,z,world?.farmPlots,world?.mapSectors);
+    };
+    const walker={current:body};
+    return {body,walker,loop:points.slice(1),path:points.slice(i+1)};
   },[citizen,layout]);
   useEffect(()=>{
     livePedestrians.set(citizen.id,journey.body);
     return ()=>{livePedestrians.delete(citizen.id);};
   },[citizen,journey]);
-  useFrame((_,delta)=>{
+  useFrame(({clock},delta)=>{
     const obj=groupRef.current;
     if(!obj)return;
     const {body,path,loop}=journey;
     if(!path.length)path.push(...loop);
-    takeStep(body,path,citizen.speed,Math.min(.09,delta),layout);
+    takeStep(body,path,citizen.speed,Math.min(.066,delta),layout,clock.elapsedTime);
     const state=useEdenStore.getState().snapshot;
-    body.y=getGroundHeight(body.x,body.z,state?.farmPlots,state?.mapSectors);
+    const y=getGroundHeight(body.x,body.z,state?.farmPlots,state?.mapSectors);
+    body.y=THREE.MathUtils.damp(body.y,y,21,delta);
+    body.looking=body.wait?.49*Math.sin(clock.elapsedTime*2.34+index):body.turnRate*.097;
+    body.effort=citizen.errand==="jog"?1:0;
     speed.current=body.speed;
     obj.rotation.y=body.yaw;
     obj.position.set(body.x,body.y+.005,body.z);
   },-1);
   return (
     <group ref={groupRef}>
-      <Resident appearance={look} speed={speed} activity={citizen.errand==="shopping"?"carry":"idle"}/>
+      <Resident walker={journey.walker} appearance={look} speed={speed} activity={citizen.errand==="shopping"?"carry":"idle"}/>
       {isFeatured && showLabels && (
         <Html position={[0, 2.1, 0]} center zIndexRange={[4, 0]} style={{ pointerEvents: "none" }}>
           <div className="ambient-citizen-tag">

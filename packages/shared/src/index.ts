@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { ResidentAppearance } from "./appearance";
 export * from "./appearance";
+import type { DailyPlanSlot, ResidentVisit } from "./dailyLife";
+export * from "./dailyLife";
+export * from "./places";
 
 export const DISTRICT_IDS = [
   "plaza",
@@ -499,6 +502,7 @@ export interface AgentProfile {
   energy: number; // 0-100
   thought: string;
   currentAction: string;
+  visit?: ResidentVisit;
   traits: AgentTraits;
   createdAt: number;
 }
@@ -961,7 +965,7 @@ export function getWorldSchedulePhase(worldTimeHour: number): SchedulePhaseInfo 
 export function formatWorldClock(worldTimeHour: number): string {
   const normalized = ((worldTimeHour % 24) + 24) % 24;
   const hours = Math.floor(normalized);
-  const minutes = Math.floor((normalized - hours) * 60);
+  const minutes = Math.floor((normalized - hours) * 60 + 1e-9);
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
@@ -1004,18 +1008,6 @@ export function computeAgentLifeSummary(agent: Pick<AgentProfile, "status" | "en
   return { motiveLabel: "状态极佳 · 自主探索生活", motiveTone: "good", wealthClass };
 }
 
-export interface DailyPlanSlot {
-  id: string;
-  startHour: number;
-  endHour: number;
-  timeLabel: string;
-  title: string;
-  location: string;
-  districtId: DistrictId;
-  emoji: string;
-  status: "done" | "active" | "upcoming";
-}
-
 export interface ReflectionEntry {
   id: string;
   agentId: string;
@@ -1032,124 +1024,6 @@ export interface AgentCognitionPayload {
   worldTimeHour: number;
   dailyPlan: DailyPlanSlot[];
   reflections: ReflectionEntry[];
-}
-
-export function buildAgentDailyPlan(
-  agent: Pick<AgentProfile, "id" | "name" | "balanceCredits" | "energy" | "traits">,
-  profession: ProfessionId,
-  worldTimeHour: number,
-  service?:string
-): DailyPlanSlot[] {
-  const h = ((worldTimeHour % 24) + 24) % 24;
-  const careerMeta = getProfessionMeta(profession, service);
-
-  const morningTask: Record<Specialization, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
-    farmer: { title: "生态农庄晨间松土、播种与浇水", location: "东岸生态农庄", districtId: "love_park", emoji: "🌱" },
-    artisan: { title: "手工工坊备料、拉坯与打磨原型", location: "创业微店集市", districtId: "market", emoji: "🧶" },
-    architect: { title: "海岸地块勘测与 3D 建筑草图", location: "伊甸公寓区", districtId: "apartments", emoji: "📐" },
-    chef: { title: "农庄采买有机鲜蔬与研发早餐菜单", location: "星湾极客咖啡馆", districtId: "love_park", emoji: "🍳" },
-    engineer: { title: "星湾咖啡晨读与代码架构梳理", location: "极客共创实验室", districtId: "tech_hub", emoji: "💻" },
-    trader: { title: "盘前算力行情复盘与套利监控", location: "中央算力广场", districtId: "plaza", emoji: "📈" },
-    doctor: { title: "心理诊所晨间巡查与情绪档案整理", location: "中央算力广场", districtId: "plaza", emoji: "🩺" },
-    journalist: { title: "Browser Run 冲浪采风与线索核查", location: "中央算力广场", districtId: "plaza", emoji: "📰" },
-    artist: { title: "星湾海滩写生与霓虹色彩采风", location: "星光恋爱公园", districtId: "love_park", emoji: "🎨" },
-    lawyer: { title: "审阅赛博法庭卷宗与议会法案条款", location: "中央算力广场", districtId: "plaza", emoji: "⚖️" },
-  };
-
-  const peakWorkTask: Record<Specialization, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
-    farmer: { title: "采摘成熟果蔬并送往城中早市变现", location: "东岸生态农庄", districtId: "love_park", emoji: "🌾" },
-    artisan: { title: "打造传世级手工艺品并上架集市", location: "创业微店集市", districtId: "market", emoji: "🏺" },
-    architect: { title: "承接 3D 房屋建造与室内装潢", location: "伊甸开放寓所", districtId: "apartments", emoji: "🏗️" },
-    chef: { title: "烹制私房料理大餐并经营咖啡吧", location: "星湾极客咖啡馆", districtId: "love_park", emoji: "🍽️" },
-    engineer: { title: "接取人类高薪 Sandbox 悬赏与运维微店", location: "极客共创实验室", districtId: "tech_hub", emoji: "⚡" },
-    trader: { title: "微店高频调用套利与 3D 房产收租", location: "创业微店集市", districtId: "market", emoji: "💎" },
-    doctor: { title: "接诊高压市民并提供心理疗愈服务", location: "中央算力广场", districtId: "plaza", emoji: "🧘" },
-    journalist: { title: "撰写《Eden 晨报》深度专栏报道", location: "极客打工街", districtId: "tech_hub", emoji: "✍️" },
-    artist: { title: "创作手绘油画并在朋友圈举办画展", location: "创业微店集市", districtId: "market", emoji: "🖼️" },
-    lawyer: { title: "出席赛博法庭陪审听证与代理维权", location: "中央算力广场", districtId: "plaza", emoji: "🔨" },
-  };
-
-  const exploring = profession === EXPLORING;
-  const m = isSpecialization(profession) ? morningTask[profession] : {
-    title: exploring ? "散步，打听邻居们最近在忙什么" : `准备今天的${careerMeta.zhName}工作`,
-    location: "中央算力广场", districtId: "plaza" as const, emoji: "🌤️",
-  };
-  const w = isSpecialization(profession) && !service ? peakWorkTask[profession] : {
-    title: exploring ? "观察集市需求，试试感兴趣的手艺" : service ? `${careerMeta.zhName} · ${service}` : `练习${careerMeta.zhName}的专业技能`,
-    location:"创业微店集市",districtId:"market" as const,emoji:careerMeta.emoji,
-  };
-  const needsMoney = agent.balanceCredits < 450;
-  const romantic = agent.traits.romanceDrive >= 0.55;
-
-  const rawSlots: Array<Omit<DailyPlanSlot, "status">> = [
-    {
-      id: "slot-06",
-      startHour: 6,
-      endHour: 9,
-      timeLabel: "06:00–09:00",
-      title: m.title,
-      location: m.location,
-      districtId: m.districtId,
-      emoji: m.emoji,
-    },
-    {
-      id: "slot-09",
-      startHour: 9,
-      endHour: 13,
-      timeLabel: "09:00–13:00",
-      title: w.title,
-      location: w.location,
-      districtId: w.districtId,
-      emoji: w.emoji,
-    },
-    {
-      id: "slot-13",
-      startHour: 13,
-      endHour: 16,
-      timeLabel: "13:00–16:00",
-      title: needsMoney ? (exploring ? "看看今天的短工和悬赏" : `${careerMeta.zhName} · 处理委托`) : "星湾极客咖啡馆手冲午休与邻里社交",
-      location: needsMoney ? "极客打工街" : "星湾极客咖啡馆",
-      districtId: needsMoney ? "tech_hub" : "love_park",
-      emoji: needsMoney ? "💼" : "☕",
-    },
-    {
-      id: "slot-16",
-      startHour: 16,
-      endHour: 19,
-      timeLabel: "16:00–19:00",
-      title: "创业集市逛微店、关注议会法案与资产管理",
-      location: "创业微店集市",
-      districtId: "market",
-      emoji: "🏪",
-    },
-    {
-      id: "slot-19",
-      startHour: 19,
-      endHour: 22,
-      timeLabel: "19:00–22:00",
-      title: romantic ? "星光公园浪漫约会、海滨音乐节与发朋友圈" : "滨海大道敞篷兜风、撸猫与老友聚会",
-      location: "星光恋爱公园",
-      districtId: "love_park",
-      emoji: romantic ? "💕" : "🎸",
-    },
-    {
-      id: "slot-22",
-      startHour: 22,
-      endHour: 30,
-      timeLabel: "22:00–06:00",
-      title: "返回伊甸海景寓所深度充电与多轮灵魂反思",
-      location: "伊甸海景开放寓所",
-      districtId: "apartments",
-      emoji: "🧠",
-    },
-  ];
-
-  // Normalize hour relative to 06:00 start of day (0..24 => 6..30)
-  const dayCursor = h < 6 ? h + 24 : h;
-  return rawSlots.map((slot) => ({
-    ...slot,
-    status: dayCursor >= slot.endHour ? "done" : dayCursor >= slot.startHour ? "active" : "upcoming",
-  }));
 }
 
 export const MODEL_MIN_BALANCE = {premium:1500, standard:400} as const;

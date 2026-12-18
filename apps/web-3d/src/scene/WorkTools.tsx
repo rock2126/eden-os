@@ -95,3 +95,21 @@ export function Tablet(){
     <mesh position={[-.097,.058,.007]}><circleGeometry args={[.008,8]}/><meshStandardMaterial color="#111316"/></mesh>
   </>;
 }
+
+export function PorcelainCup(){
+  const shape=useMemo(()=>[[0,-.057],[.032,-.057],[.041,-.048],[.046,.049],
+    [.043,.052],[.04,.051],[.036,-.043],[0,-.043]].map(([x,y])=>new THREE.Vector2(x,y)),[]);
+  return <>
+    <mesh castShadow>
+      <latheGeometry args={[shape,22]}/>
+      <meshStandardMaterial color="#f0e9d8" roughness={.25} side={THREE.DoubleSide}/>
+    </mesh>
+    <mesh position={[0,.029,0]} rotation={[-Math.PI/2,0,0]}>
+      <circleGeometry args={[.041,22]}/><meshStandardMaterial color="#693f26" roughness={.22}/>
+    </mesh>
+    <mesh position={[-.048,0,0]} scale={[.7,1,1]}>
+      <torusGeometry args={[.034,.006,6,20]}/><meshStandardMaterial color="#faf4e5"/>
+    </mesh>
+  </>;
+}
+

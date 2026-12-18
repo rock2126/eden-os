@@ -1,3 +1,4 @@
+import { BERTH } from "@eden/shared";
 import { useMemo, useEffect, type RefObject } from "react";
 import * as THREE from "three";
 import { useAtmosphere } from "./Atmosphere";
@@ -31,20 +32,11 @@ function buildStreets() {
       if(!clear(u)) continue;
       if(!horizontal&&center===20&&u>17.3)continue;
       for(const side of [-1,1]) {
+        if(center===28 && side>0 && Math.abs(u-BERTH.x)<4.4)continue;
         const edge = (w+.06)*side;
         curb.box(at(u,edge,.039),horizontal ? [.89,.17,.2] : [.2,.17,.89],"#99988e");
         line(u,(w-.22)*side,.9,.066,cream);
         line(u,.093*side,.9,.065,"#daa957");
-      }
-    }
-    for(const [other,c,d,a,b] of streets) {
-      if(other===axis || center<a-w || center>b+w || (c===17.67&&axis==="x")) continue;
-      for(const side of [-1,1]){
-        const u=c+side*(d/2+1.27);
-        if (u<from+.91 || u>to-.91 || Math.hypot(u,center)<10.62) continue;
-        const count=Math.floor(width/.61);
-        for(let i=0;i<count;i++) line(u,(i-(count-1)*.5)*.59,1.78,.315,cream);
-        line(u+side*1.42, w*.5*side,w-.06,.17,cream);
       }
     }
   }
@@ -161,9 +153,6 @@ function streetDetails() {
     objects.box([x,.19,33.3],[3.6,.44,1.2],"#b7ad98");
     objects.box([x,.4,33.3],[3.34,.07,.97],"#493a2a");
     for(let j=-2;j<=2;j++) shrubs.push([x+j*.68,.4,33.3,.71]);
-    // Timber sea-facing benches.
-    for(let j=0;j<4;j++) objects.box([x+1.5,.45,35+j*.135],[2.3,.075,.11],"#9a6941");
-    for (const dx of [.65,2.35]) objects.box([x+dx,.2,35.2],[.09,.49,.52],steel);
   }
   for (const side of [-1,1]) {
     for (const z of planterRows) {

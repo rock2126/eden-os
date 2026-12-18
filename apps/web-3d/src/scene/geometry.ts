@@ -35,6 +35,8 @@ export class MeshBuilder {
   private transform = new THREE.Matrix4();
   private vertex = new THREE.Vector3();
 
+  get vertexCount(){return this.positions.length/3;}
+
   private append(template: THREE.BufferGeometry, color: THREE.ColorRepresentation) {
     const base = this.positions.length / 3;
     const { position, uv } = template.attributes;

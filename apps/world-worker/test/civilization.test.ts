@@ -105,10 +105,12 @@ describe("Human Society Civilization Voting Heuristics", () => {
 
     const farmer = makeProfile(9, 600);
     const plan = buildAgentDailyPlan(farmer, "farmer", 10.5);
-    expect(plan).toHaveLength(6);
-    expect(plan[0].status).toBe("done");
-    expect(plan[1].status).toBe("active");
-    expect(plan[2].status).toBe("upcoming");
+    expect(plan[0]).toMatchObject({startHour:0,status:"elapsed",kind:"sleep"});
+    expect(plan.filter(slot=>slot.status==="active")).toHaveLength(1);
+    expect(plan.find(slot=>slot.status==="active")).toMatchObject({kind:"tend",venue:"farm"});
+    expect(plan.find(slot=>slot.id==="lunch")).toMatchObject({kind:"meal",status:"upcoming"});
+    expect(plan[plan.length-1].endHour).toBe(24);
+    for(let i=1;i<plan.length;i++)expect(plan[i-1].endHour).toBe(plan[i].startHour);
   });
 
   it("generates non-overlapping outward frontier map sectors across infinite spiral rings", () => {

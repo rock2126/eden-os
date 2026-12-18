@@ -5,10 +5,15 @@ import * as THREE from "three";
 import type { AgentProfile } from "@eden/shared";
 import { useEdenStore } from "../store";
 import { citizenCode, residentLook } from "../residents";
-import { activityFor } from "./residentMotion";
+import {ResidentJourney,dailyActivity} from "./residentJourney";
 import { Resident } from "./Resident";
 import { getGroundHeight } from "./worldPhysics";
-import { distance,livePedestrians,makePose,takeStep,turn,type Walkways,type Destination,type FootPoint } from "./pedestrians";
+import {livePedestrians,type Walkways,type Destination} from "./pedestrians";
+
+function groundAt(x:number,z:number){
+  const world=useEdenStore.getState().snapshot;
+  return getGroundHeight(x,z,world?.farmPlots,world?.mapSectors);
+}
 
 interface AgentAvatarProps {
   agent: AgentProfile;
@@ -29,7 +34,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
   const speed=useRef(0);
   // Immutable profiles arrive as new JSON objects on each tick.
   const look=useMemo(()=>residentLook(agent),[agent.id,agent.citizenNumber,agent.avatarSeed,agent.traits.appearance?.seed]);
-  const variant=look.seed;
+
   const [hovered, setHovered] = useState(false);
   const showLabels = useEdenStore((s) => s.showLabels);
   const myAvatarId = useEdenStore((s) => s.myAvatarId);
@@ -38,70 +43,30 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
   const isHumanAvatar = Boolean(agent.traits.isHumanAvatar);
   const isMyAvatar = Boolean(myAvatarId && agent.id === myAvatarId);
 
-  const idleYaw=destination.yaw??Math.sin(variant)*2.42;
-  const pose=useRef(makePose(destination,idleYaw));
-  const waypoints=useRef<FootPoint[]>([]);
-  const restingUntil=useRef(0);
+  const trip=useMemo(()=>new ResidentJourney(agent,destination,look.seed),[agent.id,agent.citizenNumber,look.seed]);
+  const pose=useMemo(()=>({current:trip.body}),[trip]);
   const attention=useRef<number|undefined>(undefined);
-  const activity=activityFor(agent.status,agent.currentAction??"");
-  const hidden=cameraMode==="first_person" && isMyAvatar;
-
+  const hidden=cameraMode==="first_person"&&isMyAvatar;
+  const activity=dailyActivity(agent,destination);
+  const label=useRef<HTMLSpanElement>(null);
   useEffect(()=>{
-    livePedestrians.set(agent.id,pose.current);
-    return ()=>{livePedestrians.delete(agent.id);};
-  },[agent.id]);
-  useEffect(()=>{
-    // The first-person controller owns the position while the rig is hidden.
-    if(hidden){waypoints.current=[];return;}
-    const body=pose.current;
-    if(!layout.canStand(body))Object.assign(body,layout.nearest({x:body.x,z:body.z}));
-    waypoints.current=distance(body,destination)>.03?layout.route(body,destination):[];
-    restingUntil.current=0;
-  },[layout,destination.x,destination.z,hidden]);
+    if(hidden)return;
+    livePedestrians.set(agent.id,trip.body);
+    return ()=>trip.dispose();
+  },[agent.id,trip,hidden]);
 
   useFrame(({clock},delta)=>{
-    if(!groupRef.current)return;
-    const state=useEdenStore.getState();
-    const body=pose.current,dt=Math.min(delta,.09);
-    const time=clock.elapsedTime;
-    // Small trips around an assigned destination keep free residents active
-    // between simulation decisions without changing the authoritative position.
-    if(waypoints.current.length===0){
-      if(!restingUntil.current)restingUntil.current=time+3+(variant%14);
-      if(!isHumanAvatar && agent.status==="active" && destination.yaw==null && activity!=="tend"
-        && time>=restingUntil.current && state.gamePhase==="playing" && state.simSpeed>0){
-        const t=time*.41+variant;
-        const end=layout.nearest({x:destination.x+3.5*Math.sin(t),z:destination.z+3.5*Math.cos(t)});
-        if(distance(body,end)>1.7&&distance(body,end)<5&&layout.clear(body,end)){
-          waypoints.current=[end,destination];
-        }
-        restingUntil.current=time+17+variant%15;
-      }
-    }
-    takeStep(body,waypoints.current,look.pace,dt,layout);
-    attention.current=undefined;
-    if(body.speed<.04&&waypoints.current.length===0){
-      let facing=idleYaw;
-      if(activity!=="rest"&&activity!=="tend"&&activity!=="craft"){
-        let closest=activity==="talk"?3.1:2.15;
-        for(const other of livePedestrians.values()){
-          if(other===body||other.speed>.12)continue;
-          const d=distance(body,other);
-          if(d>closest||!layout.clear(body,other))continue;
-          closest=d;
-          const angle=Math.atan2(other.x-body.x,other.z-body.z);
-          if(activity==="talk"||d<1.65)facing=angle;
-          const diff=angle-body.yaw;
-          attention.current=Math.atan2(Math.sin(diff),Math.cos(diff));
-        }
-      }
-      body.yaw=turn(body.yaw,facing,dt*2.25);
-    }
+    const group=groupRef.current;
+    if(!group)return;
+    const state=useEdenStore.getState(),body=trip.body;
+    trip.advance(agent,destination,layout,look.pace,Math.min(.066,delta),clock.elapsedTime,
+      state.snapshot?.timestamp??0,groundAt,state.gamePhase==="playing"&&state.simSpeed>0);
     speed.current=body.speed;
-    const ground=getGroundHeight(body.x,body.z,state.snapshot?.farmPlots,state.snapshot?.mapSectors);
-    body.y=ground;
-    groupRef.current.position.set(body.x,ground+.005,body.z);
-    groupRef.current.rotation.y=body.yaw;
+    attention.current=trip.attention;
+    group.position.set(body.x,body.y+.003,body.z);
+    group.rotation.y=body.yaw;
+    if(label.current&&body.activityLabel&&label.current.textContent!==body.activityLabel)
+      label.current.textContent=body.activityLabel;
   },-1);
 
   const ringColor = TIER_RING_COLOR[agent.modelTier];
@@ -151,7 +116,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
         <meshBasicMaterial color={moodColor} transparent opacity={energyOpacity} side={THREE.DoubleSide} />
       </mesh>}
 
-      <Resident citizen walker={pose} appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")}
+      <Resident citizen walker={pose} appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")||destination.visit?.title.includes("浇水")}
         activity={activity} selected={isSelected} attention={attention}/>
       {/* Clean Hover/Selected/Toggle Nameplate (Human Digital Avatar stays visibly badged!) */}
       {(!inInspector||showLabels) && (isSelected || hovered || showLabels || isMyAvatar) && (
@@ -200,7 +165,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
             {(isSelected || hovered) && (
               <div className="agent-vitals">
                 <span style={{ color: moodColor }}>● {Math.round(agent.mood)} 心情</span>
-                <span>{actionLabel}</span>
+                <span ref={label}>{actionLabel}</span>
               </div>
             )}
           </div>

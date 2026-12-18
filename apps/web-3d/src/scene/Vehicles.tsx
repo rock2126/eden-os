@@ -62,6 +62,15 @@ function contact(){
 }
 const undercarriage=contact();
 
+export function VehicleShadow(){
+  return (
+    <mesh rotation={[-Math.PI/2,0,0]} position={[0,.05,0]} raycast={()=>{}}>
+      <planeGeometry args={[2.72,5.49]}/>
+      <meshBasicMaterial map={undercarriage} transparent depthWrite={false}/>
+    </mesh>
+  );
+}
+
 function Body({type,color,motion}:VehicleProps) {
   const {scene}=useGLTF("/vehicles/"+type+".glb",false,true);
   const rig=useMemo(()=>prepareVehicle(scene,color),[scene,color]);
@@ -83,10 +92,7 @@ function Body({type,color,motion}:VehicleProps) {
   });
   return <>
     <primitive object={rig.root} dispose={null}/>
-    <mesh rotation={[-Math.PI/2,0,0]} position={[0,.05,0]} raycast={()=>{}}>
-      <planeGeometry args={[2.72,5.49]}/>
-      <meshBasicMaterial map={undercarriage} transparent depthWrite={false}/>
-    </mesh>
+    <VehicleShadow/>
   </>;
 }
 
