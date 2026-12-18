@@ -31,8 +31,8 @@ export function roadFinish(){
     };
     const strip=(along:number,across:number,length:number,width:number,color:string)=>{
       const a=along-length*.5,b=along+length*.5,l=across-width*.5,r=across+width*.5;
-      if(east)paint.quad(at(a,r,.01),at(b,r,.01),at(b,l,.01),at(a,l,.01),color);
-      else paint.quad(at(b,l,.01),at(b,r,.01),at(a,r,.01),at(a,l,.01),color);
+      if(east)paint.quad(at(a,r,0),at(b,r,0),at(b,l,0),at(a,l,0),color);
+      else paint.quad(at(b,l,0),at(b,r,0),at(a,r,0),at(a,l,0),color);
     };
     for(let i=from+.263;i<to;i+=.526){
       if(spans.some(x=>Math.abs(i-x)<roadHalf+.15))continue;

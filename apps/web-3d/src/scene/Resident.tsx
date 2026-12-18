@@ -1,3 +1,4 @@
+import {ContactShade} from "./ContactShade";
 import {fitCuffs} from "./footPlant";
 import {screenFor} from "./desktop";
 import {FieldKit} from "./FieldKit";
@@ -510,6 +511,7 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
     <group ref={posture} position={headshot?[0,-rig.headCentre.y-.022,0]:[0,0,0]}>
       <primitive object={rig.root} dispose={null}/>
     </group>
+    {walker&&!headshot&&<ContactShade body={walker.current} pads={rig.gait.patches}/>}
     {uniform&&createPortal(<HardHat duty={uniform}/>,rig.head)}
     {uniform&&<group ref={crate} visible={false}><FishBox/></group>}
     {citizen&&walker&&<Bedding body={walker.current} seed={appearance.seed} height={rig.height}/>}
@@ -526,44 +528,8 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
   </>;
 }
 
-function contactMap(){
-  const bytes=new Uint8Array(64*64*4);
-  for(let y=0;y<64;y++)for(let x=0;x<64;x++){
-    const r=Math.hypot(x-31.5,y-31.5)/32;
-    bytes[(x+y*64)*4+3]=Math.round(148*Math.max(0,1-r*r)**3);
-  }
-  const tex=new THREE.DataTexture(bytes,64,64);
-  tex.magFilter=tex.minFilter=THREE.LinearFilter;
-  tex.needsUpdate=true;
-  return tex;
-}
-const shadow=contactMap();
-
-function Contact({walker,visitor}:{walker?:Props["walker"];visitor?:Visitor}){
-  const node=useRef<THREE.Mesh>(null);
-  useFrame(()=>{
-    const mesh=node.current;
-    const body=walker?.current;
-    if(!mesh||!body)return;
-    mesh.visible=!(body.lying||body.driving);
-    if(!visitor||!body.groundAt)return;
-    const p=mesh.geometry.attributes.position,s=Math.sin(body.yaw),c=Math.cos(body.yaw);
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i),z=-p.getY(i)+.018;
-      p.setZ(i,body.groundAt(body.x+c*x+s*z,body.z-s*x+c*z)-body.y);
-    }
-    p.needsUpdate=true;
-  });
-  const n=visitor?6:1;
-  return <mesh ref={node} rotation={[-Math.PI/2,0,0]} position={[0,visitor?.006:.025,.018]} raycast={()=>{}}>
-    <planeGeometry args={[1.05,.88,n,n]}/>
-    <meshBasicMaterial map={shadow} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1}/>
-  </mesh>;
-}
-
 export const Resident=memo(function Resident(props:Props) {
   return <Suspense fallback={null}>
     <Character {...props}/>
-    {!props.headshot&&<Contact walker={props.walker} visitor={props.visitor}/>}
   </Suspense>;
 });

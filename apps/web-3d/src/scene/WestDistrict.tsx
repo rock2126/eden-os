@@ -70,7 +70,7 @@ function WestRoads(){
   return <group ref={streets}>
     <mesh geometry={roads.frame} castShadow receiveShadow><Surface kind="steel" metalness={.46}/></mesh>
     <mesh geometry={roads.stone} castShadow receiveShadow><Surface kind="cement" roughness={.82}/></mesh>
-    <mesh geometry={roads.paint} receiveShadow><meshStandardMaterial vertexColors roughness={.73}/></mesh>
+    <mesh geometry={roads.paint} receiveShadow><Surface kind="stucco" contrast={.33} roughness={.745} bevel={0}/></mesh>
     <mesh geometry={roads.signs}><meshStandardMaterial vertexColors roughness={.413}/></mesh>
     <mesh geometry={roads.lamp}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.29+3.48*lights)}/></mesh>
     <instancedMesh args={[undefined,undefined,roads.lamps.length]} ref={bulbs}>

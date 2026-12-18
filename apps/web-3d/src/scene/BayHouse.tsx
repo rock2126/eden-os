@@ -6,7 +6,7 @@ import {Surface} from "./Surface";
 import {memo,useMemo,useRef} from "react";
 import {useFrame,useLoader} from "@react-three/fiber";
 import * as THREE from "three";
-import {APARTMENTS as A,benches,LIFT} from "@eden/shared";
+import {APARTMENTS as A,benches,LIFT,publicSeatHeight} from "@eden/shared";
 import {useEdenStore} from "../store";
 import {useAtmosphere} from "./Atmosphere";
 import {MeshBuilder,randomStream,type XYZ} from "./geometry";
@@ -190,11 +190,11 @@ function furnishings(floors:number){
     if(sofa){
       oak.box(p(0,.264,0),[2.141,.239,.635],honey,angle);
       for(const sign of [-1,1]){
-        cloth.cushion(p(sign*.498,.412,0),[.986,.122,.605],.059,"#98735b",angle);
+        cloth.cushion(p(sign*.498,publicSeatHeight-.058,0),[.986,.122,.605],.059,"#98735b",angle);
         cloth.cushion(p(sign*.498,.722,-.26),[.982,.604,.164],.072,"#88654d",[-.112,b.yaw,0]);
       }
     }else{
-      for(let i=0;i<6;i++)oak.box(p(0,.438,.224-i*.09),[2.112,.064,.08],i%2?wood:warm,angle);
+      for(let i=0;i<6;i++)oak.box(p(0,publicSeatHeight-.032,.224-i*.09),[2.112,.064,.08],i%2?wood:warm,angle);
       for(let i=0;i<4;i++)oak.box(p(0,.574+i*.108,-.229-.016*i),[2.113,.089,.054],warm,[-.14,b.yaw,0]);
     }
   }

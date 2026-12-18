@@ -167,5 +167,5 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     articulation.set((1-atRim)*talk*smoothstep(Math.sin(syllable*.633+.76),-.15,.97),atRim);
     return read;
   }
-  return Object.assign(gait,{articulation,pose,seat});
+  return Object.assign(gait,{articulation,pose,seat,patches:[...left.patches,...right.patches]});
 }

@@ -1,3 +1,4 @@
+import {publicSeatHeight} from "@eden/shared";
 import {MeshBuilder,randomStream,TAU,type XYZ} from "./geometry";
 import {basins,beds,benches,parks,walkTop} from "./westBay";
 import type {Tree} from "./Vegetation";
@@ -53,15 +54,15 @@ export function promenade(){
     for(const a of [-1,1]){
       const u=x+a*.877;
       metal.box([u,y+.045,z],[.154,.075,.575],graphite);
-      for(const d of [-1,1])metal.beam([u,y+.091,z+.203*d],[u,y+.415,z+.161*d],.034,graphite,true);
-      metal.box([u,y+.389,z],[.069,.053,.633],graphite);
+      for(const d of [-1,1])metal.beam([u,y+.091,z+.203*d],[u,y+.4,z+.161*d],.034,graphite,true);
+      metal.box([u,y+.374,z],[.069,.053,.633],graphite);
       metal.beam([u,y+.374,z-.25*s],[u,y+.875,z-.373*s],.029,graphite,true);
       metal.beam([u,y+.607,z-.3*s],[u,y+.607,z+.15*s],.028,graphite);
       metal.beam([u,y+.607,z+.15*s],[u,y+.372,z+.21*s],.028,graphite);
     }
     for(let i=-3;i<=3;i++){
-      wood.box([x,y+.442,z+s*i*.077],[2.35,.048,.0685],deck());
-      for(const a of [-1,1])metal.box([x+a*.878,y+.467,z+s*i*.077],[.018,.003,.018],brass);
+      wood.box([x,y+publicSeatHeight-.024,z+s*i*.077],[2.35,.048,.0685],deck());
+      for(const a of [-1,1])metal.box([x+a*.878,y+publicSeatHeight+.001,z+s*i*.077],[.018,.003,.018],brass);
     }
     for(let i=0;i<4;i++){
       wood.box([x,y+.539+.089*i,z-(.248+.021*i)*s],[2.35,.08,.047],deck(),[-.238*s,0,0]);

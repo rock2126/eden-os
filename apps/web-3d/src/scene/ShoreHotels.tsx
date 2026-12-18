@@ -66,7 +66,7 @@ function suite(room:Hotel){
     for(const a of [-1,1])for(const b of [-1,1]){
       metal.beam([cx+a*.327,.007,cz+b*.386],[cx+a*.272,.39,cz+b*.365],.024,bronze);
     }
-    soft.cushion([cx,.393,cz],[.739,.195,.919],.091,accent);
+    soft.cushion([cx,chair.height-.094,cz],[.739,.195,.919],.091,accent);
     soft.cushion([cx+s*.35,.673,cz],[.179,.782,.908],.088,tone,[0,0,-s*.085]);
     for(const a of [-1,1]){
       soft.cushion([cx+s*.024,.597,cz+a*.414],[.657,.284,.13],.061,tone);

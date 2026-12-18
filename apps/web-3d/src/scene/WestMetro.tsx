@@ -1,3 +1,4 @@
+import {trainCushion} from "./seating";
 import {trainBoards} from "./trainBoards";
 import {useEdenStore} from "../store";
 import {memo,useEffect,useMemo,useRef,useState} from "react";
@@ -54,7 +55,7 @@ function Passenger({service,id}:{service:Train;id:number}){
       b.y=platform;
       b.z=service.z+seat.z;
       b.yaw=seat.yaw;
-      b.sitting=1;b.seatHeight=.501;
+      b.sitting=1;b.seatHeight=trainCushion;
       b.looking=read?0:.26*Math.sin(clock.elapsedTime*.461+id);
     }
     actor.position.set(b.x,b.y+.003,b.z);

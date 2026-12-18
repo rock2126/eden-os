@@ -1,3 +1,4 @@
+import {publicSeatHeight} from "@eden/shared";
 import {westAngle} from "./bayCamera";
 import {useEdenStore} from "../store";
 import {memo,useMemo,useRef,useState} from "react";
@@ -83,7 +84,7 @@ function Passer({actor,index,bench,offset=0}:{actor:Stroll|Subject;index:number;
       p.x=chair.x+offset*.427;
       p.z=chair.z+.055*chair.facing;
       p.y=promenadeHeight(p.x,p.z);
-      p.sitting=1;p.seatHeight=walkTop+.466-p.y;
+      p.sitting=1;p.seatHeight=walkTop+publicSeatHeight-p.y;
       const a=-chair.facing*offset;
       p.yaw=(chair.facing>0?0:Math.PI)+.346*a;
       p.mood=73;

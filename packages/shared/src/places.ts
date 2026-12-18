@@ -47,7 +47,9 @@ export const benches = [
 ] as const;
 
 export const hotelBed={z:-.994,width:2.304,depth:2.23,height:.517,offset:.514};
-export const hotelSeat={x:1.91,z:1.621,height:.487};
+// Finished surface above the local floor, also used by the furniture meshes.
+export const publicSeatHeight=.451;
+export const hotelSeat={x:1.91,z:1.621,height:publicSeatHeight};
 
 function makePlaces(): Place[] {
   const places:Place[]=[];
@@ -63,7 +65,7 @@ function makePlaces(): Place[] {
     for(const offset of [-.49,.49]){
       const sx=x+offset*dz,sz=z-offset*dx;
       places.push({id:id+(offset<0?"-a":"-b"),pair:id,venue,x:sx+.86*dx,z:sz+.86*dz,yaw,
-        seat:{x:sx,z:sz,height:.47,style:venue==="lobby"?"sofa":"bench"}});
+        seat:{x:sx,z:sz,height:publicSeatHeight,style:venue==="lobby"?"sofa":"bench"}});
     }
   }
   for(const s of [-1,1]){
@@ -79,7 +81,7 @@ function makePlaces(): Place[] {
     places.push({id:"desk"+i,venue:"lab",x:x+(i===1?-.76:.76),z:-10.82,yaw:Math.PI,
       seat:{x,z:-11.635,height:.522,style:"desk"}});
     places.push({id:"sofa"+i,venue:"lounge",x:8.9+i*.94,z:12.945,yaw:0,
-      seat:{x:8.9+i*.94,z:12.095,height:.493,style:"sofa"},pair:"sofa"});
+      seat:{x:8.9+i*.94,z:12.095,height:publicSeatHeight,style:"sofa"},pair:"sofa"});
   }
   function stand(venue:Venue, x:number,z:number,yaw?:number) {
     places.push({id:venue+"@"+x+","+z,venue,x,z,yaw});

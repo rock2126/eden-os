@@ -1,3 +1,4 @@
+import {studioRest,cafeBase,trainCushion,footrestHeight} from "../src/scene/seating";
 import {readyForDraw} from "../src/scene/tailoring";
 import {wheelFit} from "../src/scene/steering";
 import {driverSeat} from "../src/scene/driving";
@@ -13,7 +14,7 @@ import {describe, beforeAll, expect, it} from "vitest";
 import * as THREE from "three";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 import {MeshoptDecoder} from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import {residentModels,wardrobe} from "@eden/shared";
+import {residentModels,wardrobe,placeById,publicSeatHeight} from "@eden/shared";
 import {createGait} from "../src/scene/residentMotion";
 import {faceOf} from "../src/scene/facialShape";
 import {pillowContact,pillowHeight,pillowCenter} from "../src/scene/pillowContact";
@@ -226,6 +227,63 @@ describe("dressing and resting at home",()=>{
       root.removeFromParent();
     }
   },20000);
+
+  it("lands both shoes on the actual seating supports and follows the sole through toe-off",()=>{
+    const p=new V();
+    for(const [i,model] of residentModels.entries()){
+      const root=models.get(model),mesh=root.getObjectByName("Citizen");
+      root.removeFromParent();root.position.setScalar(0);root.rotation.set(0,0,0);
+      const look=wardrobe((i+401)*145903,model,"#004455","#445566");
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      const gait=createGait(mesh,look.seed);
+      const {skinIndex,uv}=mesh.geometry.attributes;
+      const shoes=[[],[]];
+      for(let j=0;j<skinIndex.count;j++){
+        if(uv.getX(j)<.5||uv.getX(j)>.75||uv.getY(j)<2/3)continue;
+        const bone=mesh.skeleton.bones[skinIndex.getX(j)].name;
+        if(bone==="LeftFoot")shoes[0].push(j);
+        if(bone==="RightFoot")shoes[1].push(j);
+      }
+      for(const [seatId,seatHeight] of [
+        ["bench",publicSeatHeight],["train",trainCushion],["table-1/1"],["desk0"],["sofa1"]
+      ]){
+        const seat={x:0,y:0,z:0,yaw:0,sitting:1,seatId,seatHeight:seatHeight??placeById.get(seatId).seat.height};
+        for(let t=0;t<4;t++)gait(t*.34,.34,0,"idle",false,undefined,seat);
+        root.updateMatrixWorld(true);
+        for(const shoe of shoes){
+          let low=Infinity,margin=Infinity;
+          for(const v of shoe){
+            const {x,y,z}=mesh.getVertexPosition(v,p).applyMatrix4(mesh.matrixWorld);
+            low=Math.min(low,y);
+            if(y>footrestHeight(seatId)+.031)continue;
+            if(seatId==="desk0")margin=Math.min(margin,studioRest.width/2-Math.abs(x),
+              studioRest.depth/2-Math.abs(z-studioRest.fromSeat));
+            if(seatId==="table-1/1")margin=Math.min(margin,cafeBase.radius-Math.hypot(x,z-cafeBase.fromSeat));
+          }
+          expect(Math.abs(low-footrestHeight(seatId)),model+" @ "+seatId).toBeLessThan(.001);
+          expect(margin,model+" @ "+seatId).toBeGreaterThan(.024);
+        }
+      }
+      let maxError=0,contact=0,lift=0;
+      for(let tick=0;tick<66;tick++){
+        const speed=1.231;
+        gait(tick/30,1/30,speed/look.height,"idle",false,undefined,{x:0,y:0,z:speed*tick/30,yaw:0});
+        root.updateMatrixWorld(true);
+        if(tick<16)continue;
+        for(const [side,shoe] of shoes.entries()){
+          let low=1;
+          for(const v of shoe)low=Math.min(low,mesh.getVertexPosition(v,p).applyMatrix4(mesh.matrixWorld).y);
+          const heel=gait.patches[2*side],toe=gait.patches[2*side+1];
+          maxError=Math.max(maxError,Math.abs(low-Math.min(heel.gap,toe.gap)));
+          if(low<.002)contact++;
+          if(heel.gap>.04)lift++;
+        }
+      }
+      expect(maxError,model).toBeLessThan(.001);
+      expect(contact,model).toBeGreaterThan(38);
+      expect(lift,model).toBeGreaterThan(11);
+    }
+  },10000);
 
   it("presses keys with both sets of fingertips above the desk on each skeleton",()=>{
     const point=new V();

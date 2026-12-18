@@ -1,3 +1,4 @@
+import {trainCushion} from "./seating";
 import {MeshBuilder,type XYZ} from "./geometry";
 import {carriage,doorX,opening,platform,railTop} from "./metro";
 
@@ -73,13 +74,14 @@ function cab(m:MeshBuilder,pane:MeshBuilder,x:number,side:number){
 }
 
 function seats(m:MeshBuilder,x:number,s:number,rail:MeshBuilder){
-  m.box([x,.235,.986*s],[3.229,.422,.563],pine);
+  const base=trainCushion-.057;
+  m.box([x,base*.5,.986*s],[3.229,base,.563],pine);
   for(let i=-2;i<=2;i++){
     const u=x+i*.636;
     const cover=i===-2?saffron:i%2?"#439084":"#388b8d";
-    m.cushion([u,.443,s*.963],[.613,.123,.556],.055,cover,undefined,2);
-    m.cushion([u,.738,1.194*s],[.611,.657,.138],.062,cover,[-s*.07,0,0],2);
-    m.box([u,.827,1.114*s],[.438,.016,.018],pine);
+    m.cushion([u,trainCushion-.061,s*.963],[.613,.123,.556],.055,cover,undefined,2);
+    m.cushion([u,trainCushion+.237,1.194*s],[.611,.657,.138],.062,cover,[-s*.07,0,0],2);
+    m.box([u,trainCushion+.326,1.114*s],[.438,.016,.018],pine);
   }
   for(const k of [-1,1]){
     const a=x+1.634*k;

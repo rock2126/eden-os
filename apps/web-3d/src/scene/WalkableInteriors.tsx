@@ -1,3 +1,5 @@
+import {publicSeatHeight} from "@eden/shared";
+import {cafeBase,studioRest} from "./seating";
 import {Workstations} from "./Screens";
 import {officeKeyboard,officeAccessories} from "./deskProps";
 import {Surface} from "./Surface";
@@ -160,11 +162,14 @@ function furnish(room:Room){
     for(let j=0;j<6;j++)steel.ellipsoid([.954+j%3*.54,1.437,-1.79-.29*Math.floor(j/3)],[.219,.091,.115],j%2?"#bb6427":"#e8ad5d");
     for(const s of [-1,1]){
       const x=2.15*s;
-      steel.beam([x,.14,.7],[x,.19,.7],.291,frame);
-      steel.beam([x,.185,.7],[x,.88,.7],.054,frame);
+      const top=.14+cafeBase.height;
+      steel.beam([x,.14,.7],[x,top-.009,.7],cafeBase.radius,frame);
+      steel.beam([x,top-.009,.7],[x,top-.005,.7],cafeBase.radius,brass);
+      steel.beam([x,top-.005,.7],[x,top,.7],cafeBase.radius-.004,"#344042");
+      steel.beam([x,top,.7],[x,.88,.7],.054,frame);
       oak.beam([x,.88,.7],[x,.949,.7],.57,"#dfbd8c");
       for(const j of [-1,1]){
-        const z=.7+.75*j;
+        const z=.7+cafeBase.fromSeat*j;
         legs(x,.59,z,.17,.16);
         oak.box([x,.61,z],[.477,.082,.444],"#c69562");
         oak.box([x,.826,z+.18*j],[.477,.424,.055],"#c69562",[.11*j,0,0]);
@@ -181,6 +186,11 @@ function furnish(room:Room){
       officeAccessories(steel,lit,x,i);
       if(i!==-1)potted(x-.625,.961,-.784,.057);
       officeKeyboard(steel,x,.365);
+      const {height,width,depth,fromSeat}=studioRest;
+      const z=.365-fromSeat;
+      steel.cushion([x,.14+height*.5-.002,z],[width,height-.004,depth],.018,frame,undefined,2);
+      for(let strip=-7;strip<=7;strip++)
+        steel.box([x,.14+height-.002,z+strip*.031],[width-.037,.004,.027],"#424c51");
       steel.beam([x,.17,.365],[x,.609,.365],.047,frame);
       steel.box([x,.614,.365],[.51,.095,.45],"#3e5052");
       steel.box([x,.943,.573],[.518,.59,.082],"#54696d",[.089,0,0]);
@@ -227,7 +237,7 @@ const Interior=memo(function Interior({room}:{room:Room}){
     {lab&&<Workstations/>}
     {room.id==="interior-residence"&&<>
       {[-1,0,1].map(i=><group key={i} position={[-1.6+i*.94,0,-1.59]}>
-        <RoundedBox radius={.11} args={[.946,.294,.968]} position={[0,.486,0]}><Surface kind="leather" vertexColors={false} color="#8c9e8c" roughness={.95}/></RoundedBox>
+        <RoundedBox radius={.11} args={[.946,.294,.968]} position={[0,.14+publicSeatHeight-.147,0]}><Surface kind="leather" vertexColors={false} color="#8c9e8c" roughness={.95}/></RoundedBox>
         <RoundedBox radius={.098} args={[.942,.799,.267]} position={[0,.873,-.385]} rotation={[-.15,0,0]}><Surface kind="leather" vertexColors={false} color="#758b79" roughness={.94}/></RoundedBox>
       </group>)}
     </>}
