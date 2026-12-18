@@ -36,6 +36,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   const moveLeft=armRig(bones,"Left",1,lip),moveRight=armRig(bones,"Right",-1,lip);
   const ease=.15+((seed>>>6)%71)*.01;
   const period=11+(seed%9);
+  const pillowSide=(seed%2?1:-1)*(.214+.36*ease);
   const sample=makeSample(),other=makeSample();
   const chest=new THREE.Quaternion();
   let phase=(seed%997)/997,gaze=0,velocity=0,lastYaw=NaN,turnSpeed=0;
@@ -96,7 +97,8 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const sway=portrait?.1:1;
     const focus=chatting?clamp(partnerAngle??0,-.87,.87)*(1-.94*sip*meal):0;
     gaze=lerp(gaze,focus*idle+(root?.looking??0)+.102*turnSpeed,smooth*.74);
-    const breath=.008*Math.sin(t*(1.36+ease*.56));
+    const breath=.008*Math.sin(t*(1.36+ease*.56))*(1-sleep)+
+      sleep*.0064*Math.sin(t*(1.106+ease*.34));
     const walkPower=walk*(1-.57*turning);
     const pelvisYaw=sample[C.PelvisYaw]*walkPower*(1+.51*coastSway);
     const pelvisRoll=sample[C.PelvisRoll]*walkPower*(.66+.68*coastSway);
@@ -130,13 +132,14 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     bones.Spine2.rotation.set(lean*.16,twist*.25,(roll-pelvisRoll)*.05);
     chest.copy(hips.quaternion).multiply(bones.Spine.quaternion).multiply(bones.Spine1.quaternion).multiply(bones.Spine2.quaternion);
     const turn=gaze-.78*chestYaw+sample[C.HeadYaw]*walkPower*.41+
-      sway*(.117*idle*free*Math.sin(.79*t)+.052*Math.sin(1.32*t));
+      sway*(.117*idle*free*Math.sin(.79*t)+.052*Math.sin(1.32*t)*(1-sleep))+
+      sleep*pillowSide*(.95+.05*Math.sin(.123*t));
     const nod=root?.nod??0;
-    const headPitch=.026*sway*Math.cos(t*1.38)+sample[C.HeadPitch]*walkPower*.47+
+    const headPitch=.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
       .44*read+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
       .36*tired+.29*craft+.081*transition+.054*walk-.72*lean+.102*sleep+.22*haul+.098*crate-.282*pose.signal;
     bones.Neck.rotation.set(headPitch*.39,turn*.36,-roll*.36);
-    head.rotation.set(.61*headPitch,.64*turn,.024*sway*Math.sin(.94*t)-.41*roll+.061*talk);
+    head.rotation.set(.61*headPitch,.64*turn,.024*sway*Math.sin(.94*t)*(1-sleep)-.41*roll+.061*talk+.102*sleep*pillowSide);
     moveLeft(pose,sample,chest);
     moveRight(pose,other,chest);
     // Leave real closures between syllables. Lip rounding leads the

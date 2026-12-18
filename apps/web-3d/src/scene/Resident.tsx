@@ -1,3 +1,7 @@
+import {pillowContact} from "./pillowContact";
+import {createChange} from "./secondCut";
+import {secondFabric} from "./cotton";
+import {type Duty,cutNumber,currentDress} from "./duty";
 import {sportswear,wind,jersey,tensionNormal} from "./tennis/kit";
 import {hairTie} from "./ponytail";
 import {attachTeeth} from "./enamel";
@@ -41,6 +45,7 @@ interface Props {
   citizen?: boolean;
   visitor?:Visitor;
   uniform?:Uniform;
+  duty?:Duty;
   watering?: boolean;
   headshot?:boolean;
   attention?: MutableRefObject<number|undefined>;
@@ -64,6 +69,13 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   emotions.update(0,1,"portrait",0);
   const blink=emotions.blink,speech={value:0};
   const coarse = distant.geometry;
+  const resident=!visitor&&!athlete&&!uniform;
+  const change=resident?createChange(look.model,full):undefined;
+  const cut={value:0};
+  const hips=mesh.skeleton.bones.findIndex(b=>b.name==="Hips");
+  const cutBind=mesh.skeleton.boneInverses[hips].clone().multiply(mesh.bindMatrix);
+  const standard=athlete?new THREE.Vector3(2,2,0):clothPattern(look.model,visitor);
+  const pattern=standard.clone();
   const vest=uniform?uniformData(mesh,uniform):undefined;
   const fabric=visitor?fabricMotion(mesh,visitor):undefined;
   const gait = createGait(mesh,seed,speech,fabric?.sway);
@@ -71,6 +83,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   root.scale.set(width, height, .96 + ((seed >>> 15) % 14) * .006);
   const head = mesh.skeleton.getBoneByName("Head")!;
   const buttons=visitor||uniform||athlete?undefined:attachButtons(mesh,look.model);
+  const pillow=pillowContact(mesh);
   const vision=eyeFrame(mesh,head);
   const teeth=attachTeeth(mesh,head);
   const lashes=attachLashes(mesh,head,frame,blink,emotions.values);
@@ -107,7 +120,9 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       shader.uniforms.uLag={value:fabric.offset};
     }
     shader.uniforms.uSeed={value:(seed%1777)/1777};
-    shader.uniforms.uSewing={value:athlete?new THREE.Vector3(2,2,0):clothPattern(look.model,visitor)};
+    shader.uniforms.uSewing={value:pattern};
+    shader.uniforms.uCut=cut;
+    shader.uniforms.uCutBind={value:cutBind};
     shader.uniforms.uWeave={value:weave??neutralNormal};
     shader.uniforms.uDermis={value:dermis??material.normalMap};
     shader.uniforms.uIris={value:new THREE.Color(irisTint(look.skin[0])).lerp(new THREE.Color(irisTint(look.skin[1])),look.blend)};
@@ -159,6 +174,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.fragmentShader=`${anatomy}
       ${textileDeclarations}
       ${athlete?sportswear+"float jerseyHeight=0.;":""}
+      ${resident?"uniform float uCut; uniform mat4 uCutBind;":"const float uCut=0.;"}
       uniform vec3 uOutfit, uHair, uAccent, uIris;
       ${vest?"uniform mat4 uBind; uniform vec2 uRig; uniform vec3 uVest;":""}
       uniform float uVariation, uFill, uPattern;
@@ -229,6 +245,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
             float collar=dot(diffuseColor.rgb,vec3(.3,.58,.12));
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(collar),.138)/(1.+.32*collar);
             ${athlete?jersey:""}
+            ${resident?`if(uCut>.5){${secondFabric}}`:""}
             ${textileFinish}
             ${vest?jacket:""}
             ${visitor?"diffuseColor.rgb=mix(dye*(.51+lightness*1.08),diffuseColor.rgb,.24);":""}
@@ -275,13 +292,23 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
         ${occlusion}`);
   };
   material.customProgramCacheKey=()=>(inherited?"inherited-":"")+(locks.pony?"tied-":"")+(athlete?"eden-tennis-v1":visitor?"eden-coast-v3":vest?"eden-port-v3":"eden-wardrobe-v7");
-  return {root,mesh,cloth,drape,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
+  function dress(duty:Duty,d2:number,time:number,dt:number,selected:boolean){
+    const type=cutNumber[duty];
+    const alt=change?.choose(type>0,d2,time);
+    mesh.geometry=alt?.geo??(d2<484||selected&&d2<1600?full:coarse);
+    if(alt)pattern.set(2,type===1?2:1,0);
+    else pattern.copy(standard);
+    cut.value=alt?type:0;
+    cloth.update(d2,dt,alt?.cut);
+  }
+  return {root,mesh,cloth,pillow,dress,drape,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
     left:mesh.skeleton.getBoneByName("LeftHandMiddle1")!,right:mesh.skeleton.getBoneByName("RightHandMiddle1")!,
     dispose(){
       material.dispose();
       locks.material.dispose();
       lashes.material.dispose();
       buttons?.mesh.dispose();
+      change?.dispose();
       cloth.dispose();
       if(full!==initial)full.dispose();
       mesh.skeleton.dispose();
@@ -309,7 +336,7 @@ export function useResidentMaps(){
   return [detail,dermis,weave] as const;
 }
 
-function Character({appearance,visitor,uniform,citizen, watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
+function Character({appearance,visitor,uniform,citizen,duty="everyday", watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
   const scene=useBody(appearance.model,visitor);
   const [detail,dermis,weave]=useResidentMaps();
   const first=useBody(appearance.skin[0],visitor),second=useBody(appearance.skin[1],visitor);
@@ -347,9 +374,9 @@ function Character({appearance,visitor,uniform,citizen, watering=false, speed, a
     const body=walker?.current;
     const actual=body?.activity??activity;
     const reclining=body?.lying??0;
-    rig.mesh.geometry=d2<484 || (selected && d2<1600)?rig.full:rig.coarse;
+    rig.dress(currentDress(duty,actual,body),d2,time,since,selected);
     rig.mesh.castShadow=d2<2600;
-    rig.cloth.update(d2,since);
+
     rig.lashes.visible=d2<11;
     rig.lashes.material.opacity=1-THREE.MathUtils.smoothstep(d2,3.5,11);
     const reading=rig.gait(time,Math.min(.36, Math.max(dt,since)),speed.current/rig.height,actual,selected,attention?.current,body);
@@ -364,6 +391,9 @@ function Character({appearance,visitor,uniform,citizen, watering=false, speed, a
       posture.current.rotation.x=-angle;
       posture.current.position.set(0,
         THREE.MathUtils.lerp(h,(body?.seatHeight??.5)+.142,reclining)-Math.cos(angle)*h,Math.sin(angle)*h-(body?.seatId?.startsWith("hotel/")?.065:0)*reclining);
+    }
+    if(reclining>.84&&posture.current?.parent&&d2<1600){
+      rig.pillow(posture.current.parent.matrixWorld,body?.seatHeight??.5,!!body?.seatId?.startsWith("hotel/"),reclining);
     }
     rig.locks.update(d2,since,time,speed.current,body?.yaw??0);
     if(d2<500||selected){

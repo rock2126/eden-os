@@ -1,10 +1,12 @@
+import {Pillows} from "./Pillows";
+import {RoomLighting} from "./RoomLighting";
 import {beachHeight} from "./terrain";
 import {readingLamp} from "./roomFinishes";
 import {Surface} from "./Surface";
 import {memo,useMemo,useRef} from "react";
 import {useFrame,useLoader} from "@react-three/fiber";
 import * as THREE from "three";
-import {APARTMENTS as A,benches,LIFT,hotels} from "@eden/shared";
+import {APARTMENTS as A,benches,LIFT} from "@eden/shared";
 import {useEdenStore} from "../store";
 import {useAtmosphere} from "./Atmosphere";
 import {MeshBuilder,randomStream,type XYZ} from "./geometry";
@@ -100,7 +102,6 @@ function furnishings(floors:number){
       const point=(l:number,t:number):XYZ=>[ax-s*.06,y+1.657+t,az+s*l];
       prints[(floor+k)%4].quad(point(-.593,-.331),point(.593,-.331),point(.593,.331),point(-.593,.331),cream);
       cloth.cushion([x,y+bedHeight-.093,z],[1.264,.186,2.258],.065,linen,undefined,2);
-      cloth.cushion([x,y+bedHeight+.064,z+v*.735],[.818,.199,.489],.073,cream,[.089*v,0,0],2);
       cloth.cushion([x,y+bedHeight-.006,z-v*.89],[1.268,.048,.46],.021,accent,undefined,2);
       cloth.box([x,y+.012,z-v*1.363],[1.432,.021,.391],accent);
       // A writing nook and stool sit opposite the bed.
@@ -235,20 +236,6 @@ export const BayHouse=memo(function BayHouse(){
   const g=useMemo(()=>furnishings(floors),[floors]);
   const photographs=useLoader(THREE.TextureLoader,["/views/quay.webp","/views/reef.webp","/views/fishing.webp","/views/whales.webp"]);
   for(const map of photographs){map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4}
-  const lamp=useRef<THREE.PointLight>(null);
-  useFrame(({camera})=>{
-    if(!lamp.current)return;
-    const p=camera.position;
-    const hotel=hotels.find(h=>Math.abs(h.x-p.x)<5&&Math.abs(h.z-p.z)<6.2&&p.y<4);
-    if(hotel){
-      lamp.current.intensity=29;
-      lamp.current.position.set(hotel.x-.39,2.81,hotel.z-.77);
-      return;
-    }
-    lamp.current.intensity=17*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-A.x,p.z-A.z),6,9));
-    const y=p.y<3.7?3.01:Math.floor((p.y-3.7)/A.floor)*A.floor+6.17;
-    lamp.current.position.set(A.x+Math.sign(p.x-A.x)*(y>4?1.64:0),y,A.z+Math.sign(p.z-A.z)*(y>4?1.84:.9));
-  });
   return <group name="Bay House" onClick={e=>{
     const s=useEdenStore.getState();
     if(s.gamePhase==="playing"&&s.cameraMode!=="first_person"&&e.point.y<3.7&&
@@ -271,7 +258,8 @@ export const BayHouse=memo(function BayHouse(){
       <meshBasicMaterial map={photographs[i]} color="#b8b6af"/>
     </mesh>)}
     <Lift floors={floors}/>
-    <pointLight ref={lamp} color="#ffe1bb" decay={2} intensity={23} distance={5}/>
+    <Pillows floors={floors}/>
+    <RoomLighting/>
   </group>;
 });
 

@@ -57,7 +57,7 @@ export const complexion=/* glsl */`
   moisture=clamp(.93*center+.32*bags+.77*lip+.81*wet,0.,1.);
   vec3 flushed=vec3(.107,-.045,-.041);
   float ears=smoothstep(.97,1.26,abs(p.x))*(1.-smoothstep(.39,.82,abs(p.y+.28)));
-  float fingers=smoothstep(-p.y,4.,7.);
+  float fingers=smoothstep(4.,7.,-p.y);
   translucent=max(.51*fingers,ears*.87)+.021;
   float warmth=.61*ears+.57*center+.44*bags+.35*lip;
   diffuseColor.rgb*=vec3(1.,.986,.976)+flushed*warmth;
@@ -137,8 +137,9 @@ export const occlusion=/* glsl */`
   float fine=vShelter.z;
   // Cutout cards enclose one another. Their contact loss is weaker than
   // the occlusion of a seam or a fold in opaque cloth.
+  float skylight=clothLayer&&uCut>.5?broad*.52:vShelter.w;
   float strength=hairLayer?.46:eyeLayer?.52:skinLayer?.94:1.;
-  float bounce=clamp(1.-strength*(.84*broad+.49*vShelter.w+.51*fine),.116,1.);
+  float bounce=clamp(1.-strength*(.84*broad+.49*skylight+.51*fine),.116,1.);
   float contact=clamp(1.-strength*(.394*broad+.593*fine),.255,1.);
   reflectedLight.indirectDiffuse*=bounce;
   reflectedLight.indirectSpecular*=bounce*mix(1.,bounce,.39)*(1.-lining);

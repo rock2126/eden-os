@@ -1,3 +1,4 @@
+import {PortraitTracker,portraitFrame} from "./portraitCamera";
 import {CinematicLens,opticalFocus} from "./CinematicLens";
 import {GRAVITY} from "./worldPhysics";
 import {dragLens,resetLens,tourFrame} from "./tourCamera";
@@ -39,6 +40,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const scenicView=useEdenStore(s=>s.scenicView);
+  const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const lastTour=useRef("");
   const tennisCamera=useEdenStore(s=>s.tennisCamera);
   const lens=useRef(resetLens());
@@ -61,11 +63,23 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
 
   const lastView=useRef({id:"",angle:0,radius:0,checkAt:-1});
   const topBarBottom=useRef(0);
+  const tracker=useMemo(()=>new PortraitTracker(),[]);
+  const frame=useRef(portraitFrame(size.width,size.height,65,cleanView));
+  useEffect(()=>{
+    if(!portrait||!(camera instanceof THREE.PerspectiveCamera))return;
+    const {fov}=camera;
+    return ()=>{
+      camera.fov=fov;
+      camera.updateProjectionMatrix();
+      tracker.reset();
+    };
+  },[portrait,camera,tracker]);
   useEffect(()=>{
     const narrow=size.width<=820;
     const bar=document.querySelector(narrow?".topbar-mobile-subbar":".topbar-shell");
     topBarBottom.current=bar?.getBoundingClientRect().bottom || (narrow?94:65);
-  },[size.width,size.height,gamePhase,cleanView,cameraMode]);
+    frame.current=portraitFrame(size.width,size.height,topBarBottom.current,cleanView);
+  },[size.width,size.height,gamePhase,cleanView,cameraMode,portrait]);
 
   function followResident(id:string,time:number){
     const body=livePedestrians.get(id);
@@ -219,6 +233,21 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
 
     if (cameraMode === "follow" && selectedAgentId && snapshot) {
       isFlying.current = false;
+      if(portrait&&camera instanceof THREE.PerspectiveCamera){
+        const body=livePedestrians.get(selectedAgentId);
+        const shot=body&&tracker.update(selectedAgentId,body,layout,frame.current,clock.elapsedTime,dt);
+        if(shot){
+          camera.position.copy(tracker.position);
+          camera.quaternion.copy(tracker.orientation);
+          controlsRef.current.target.copy(tracker.focus);
+          if(Math.abs(camera.fov-shot.fov)>.001){
+            camera.fov=shot.fov;
+            camera.updateProjectionMatrix();
+          }
+          opticalFocus.distance=shot.depth;
+          return;
+        }
+      }
       if (followResident(selectedAgentId,clock.elapsedTime)) {
         const body=livePedestrians.get(selectedAgentId);
         const lift=body?.liftFloor!=null;
@@ -341,6 +370,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
     []
   );
   const courtTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="tennis");
+  const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const [renderScale, setRenderScale] = useState(isMobileViewport ? 1.35 : 1.5);
 
   return (
@@ -417,7 +447,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
 
       <EffectComposer multisampling={0}>
         {isMobileViewport ? <></> : <N8AO halfRes quality="low" aoRadius={1.35} intensity={1.65} distanceFalloff={1.2} />}
-        {courtTour?<CinematicLens mobile={isMobileViewport}/>:<></>}
+        {courtTour||portrait?<CinematicLens mobile={isMobileViewport}/>:<></>}
         <Bloom blendFunction={BlendFunction.ADD} mipmapBlur intensity={0.085} luminanceThreshold={1.28} luminanceSmoothing={0.54} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <SMAA preset={isMobileViewport ? SMAAPreset.LOW : SMAAPreset.MEDIUM} />

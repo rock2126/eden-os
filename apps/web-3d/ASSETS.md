@@ -119,3 +119,11 @@ node scripts/studio.mjs "$MH_ASSETS" 7
 The hard court uses the dimensions in [ITF Rules of Tennis](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf). The scene builds the net, fences, seats, ball, strings, grips and lights in metres. Stroke curves in `src/scene/tennis/strokes.ts` were authored for this drill. The landing point, speed, rebound, footwork and contact frames share a clock. The balls are scripted for practice. There is no competitive scoring. Court sound is synthesized locally on request.
 
 To watch, use 观景 → 西湾网球 or open `/?view=tennis`. The automatic camera follows the rallies and the changeover. The other three buttons hold a wide view or follow a player. Use H to hide the interface and Escape to leave the tour.
+
+## Second outfits and close shots
+
+Each file under `public/materials/wardrobe/fit` describes the difference between the corresponding resident mesh and a fitted crew neck with trousers. The patterns start from the CC0 MakeHuman `female_casualsuit01` or `male_casualsuit06`. The fitter cuts the sleeves and hem, shapes the neckline and trousers, restores visible arms and computes occlusion on the new cuffs and wrists. The client keeps the head, hair, hands, skeleton and expressions. Knit colour, ribbing and seams use the fabric shader. The renderer fetches a particular fit only at close range.
+
+Use the same paths and Python environment as the tennis fitter. After baking the resident GLBs and their shelter attribute run `node scripts/second-cut.mjs`. Regenerate these files whenever the source geometry or vertex order changes. Run `pnpm test` to check mesh compatibility, pillow contact and portrait framing.
+
+Select a resident, then use 人物特写 to follow the eye line. In a bedroom the camera favours the open side of the bed, and the pillow mesh uses the same compressed profile as the head support solver.

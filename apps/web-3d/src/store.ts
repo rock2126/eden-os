@@ -81,6 +81,8 @@ interface EdenUIStore {
   selectedAgentId: string | null;
   leftDrawerOpen: boolean;
   cameraMode: CameraMode;
+  portraitView: boolean;
+  togglePortrait: () => void;
   scenicView: ScenicView;
   tennisCamera:TennisCamera;
   setTennisCamera:(camera:TennisCamera)=>void;
@@ -143,6 +145,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   selectedAgentId: null,
   leftDrawerOpen: false,
   cameraMode: "orbit",
+  portraitView: false,
   scenicView:"whales",
   tennisCamera:"director",
   setTennisCamera:tennisCamera=>set({tennisCamera}),
@@ -187,6 +190,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
           pendingEntryMode: mode,
           selectedAgentId: mode.agentId,
           cameraMode: "follow",
+          portraitView: false,
           cameraFlyTarget: null,
           activeModal: null,
           commandPaletteOpen: false,
@@ -253,6 +257,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
       const isNarrow = typeof window !== "undefined" && window.innerWidth <= 820;
       return {
         selectedAgentId,
+        portraitView:!!selectedAgentId && state.cameraMode==="follow" && state.portraitView,
         leftDrawerOpen: isNarrow && selectedAgentId ? false : state.leftDrawerOpen,
         cameraMode:
           state.cameraMode === "first_person"
@@ -272,9 +277,13 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
         selectedAgentId: isNarrow && leftDrawerOpen ? null : state.selectedAgentId,
       };
     }),
-  setCameraMode: (cameraMode) => set({ cameraMode, pointerLocked: false }),
+  togglePortrait: () => set(state => state.selectedAgentId ? {
+    cameraMode:"follow",portraitView:state.cameraMode!=="follow"||!state.portraitView,
+    pointerLocked:false,leftDrawerOpen:false,
+  } : state),
+  setCameraMode: (cameraMode) => set({ cameraMode, portraitView:false, pointerLocked: false }),
   takeTour: (scenicView)=>set({
-    scenicView,cameraMode:"tour",pointerLocked:false,leftDrawerOpen:false,
+    scenicView,cameraMode:"tour",portraitView:false,pointerLocked:false,leftDrawerOpen:false,
     selectedAgentId:null,cameraFlyTarget:null,commandPaletteOpen:false,activeModal:null,
   }),
   flyToPreset: (cameraPreset) =>

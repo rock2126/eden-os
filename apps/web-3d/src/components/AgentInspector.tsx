@@ -21,6 +21,7 @@ import {
   Lightbulb,
   MapPin,
   RefreshCw,
+  ScanFace,
   Send,
   Sparkles,
   Trash2,
@@ -53,6 +54,8 @@ export function AgentInspector() {
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const selectAgent = useEdenStore((s) => s.selectAgent);
+  const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView);
+  const togglePortrait=useEdenStore(s=>s.togglePortrait);
   const setCameraMode = useEdenStore((s) => s.setCameraMode);
   const flyToPoint = useEdenStore((s) => s.flyToPoint);
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
@@ -473,6 +476,12 @@ export function AgentInspector() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+          <button type="button" aria-pressed={portrait} aria-label="人物特写"
+            className={`pill-btn ${portrait?"active":""}`} title={portrait?"回到跟随全景":"人物特写"}
+            style={{height:26,padding:"0 6px",fontSize:10}}
+            onClick={togglePortrait}>
+            <ScanFace size={13}/> 特写
+          </button>
           <button
             onClick={() => setCameraMode(isFollowing ? "orbit" : "follow")}
             title={isFollowing ? "取消镜头跟随" : "镜头锁定跟随该居民"}

@@ -1,0 +1,70 @@
+import {memo,useMemo,useRef} from "react";
+import {useFrame} from "@react-three/fiber";
+import {APARTMENTS as home,hotels} from "@eden/shared";
+import * as THREE from "three";
+import {useAtmosphere} from "./Atmosphere";
+import {livePedestrians} from "./pedestrians";
+import {useEdenStore} from "../store";
+
+// A window and a reading lamp can light an entire flat. Move the shadow
+// frustum to the room in view rather than maintaining a shadow map per bed.
+export const RoomLighting=memo(function RoomLighting(){
+  const fill=useRef<THREE.PointLight>(null);
+  const key=useRef<THREE.SpotLight>(null);
+  const target=useMemo(()=>new THREE.Object3D(),[]);
+  const {lights,night}=useAtmosphere();
+  useFrame(({camera})=>{
+    const main=key.current,bounce=fill.current;
+    if(!main||!bounce)return;
+    const p=camera.position;
+    const {selectedAgentId,cameraMode}=useEdenStore.getState();
+    // On a follow shot, use the subject's room when a wall separates the
+    // bed from the optical centre, even before the fly-to has settled.
+    const actor=selectedAgentId&&cameraMode==="follow"?livePedestrians.get(selectedAgentId):undefined;
+    const at=actor&&Math.hypot(actor.x-p.x,actor.z-p.z)<4.7?actor:p;
+    const hotel=hotels.find(h=>Math.abs(h.x-at.x)<4.83&&Math.abs(h.z-at.z)<5&&p.y<4.33);
+    const dx=at.x-home.x,dz=at.z-home.z;
+    const floor=Math.floor((p.y-home.lobbyHeight)/home.floor);
+    const inside=!!hotel||Math.abs(dx)<4.64&&Math.abs(dz)<4.67&&floor>=0;
+    main.visible=inside;
+    if(!inside){
+      bounce.color.set("#ffe1bb");
+      bounce.intensity=11*(1-THREE.MathUtils.smoothstep(Math.hypot(dx,dz,p.y-2),4.2,7));
+      bounce.position.set(home.x,3.01,home.z+.931);
+      return;
+    }
+    const s=dx>=0?1:-1,v=dz>=0?1:-1;
+    if(hotel){
+      const side=at.x>hotel.x?1:-1;
+      const sleep=at.z<hotel.z+.43;
+      main.position.set(hotel.x+side*(sleep?1.69:2.56),sleep?2.09:2.46,hotel.z+(sleep?-1.1:.006));
+      target.position.set(hotel.x+side*(sleep?.287:1.56),.9,hotel.z+(sleep?-1.37:1.75));
+      bounce.color.set(night?"#e7bc9e":"#ffe1bb");
+      bounce.position.set(hotel.x-.229,2.709,hotel.z+.292);
+      main.color.set(night?"#ffbc81":"#ffe0b3");
+      main.intensity=night?3.39:7.83;
+      bounce.intensity=night?3.9:8.47;
+    }else{
+      const y=home.lobbyHeight+.14+Math.max(0,floor)*home.floor;
+      const bed=Math.abs(dx)>2.261;
+      const sourceX=bed?3.41:2.87;
+      const sourceZ=bed?2.146:3.165;
+      main.position.set(home.x+s*sourceX,y+(bed?1.967:2.166),home.z+v*sourceZ);
+      target.position.set(home.x+s*(bed?2.692:1.49),y+(bed?.7:1.101),home.z+v*(bed?2.461:2.54));
+      bounce.position.set(home.x+s*1.435,y+2.067,home.z+v*.912);
+      main.color.set(night?"#ffbb79":lights>.47?"#ffcf93":"#ffe3bf");
+      bounce.color.set(night?"#99b3dc":"#cbdcf7");
+      main.intensity=(bed?2.14:5.72)*(night?.65:1.22);
+      bounce.intensity=night?1.03:2.04;
+    }
+    target.updateMatrixWorld();
+  });
+  return <>
+    <primitive object={target}/>
+    <spotLight ref={key} target={target} angle={1.14} penumbra={.933}
+      castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024}
+      shadow-camera-near={.135} shadow-normalBias={.0021} shadow-bias={-.00014}
+      color="#ffce9e" intensity={0} decay={2} distance={4.57}/>
+    <pointLight ref={fill} color="#ffe1bb" decay={2} intensity={0} distance={4.977}/>
+  </>;
+});

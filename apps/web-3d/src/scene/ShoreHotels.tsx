@@ -1,3 +1,4 @@
+import {Pillows} from "./Pillows";
 import {Surface} from "./Surface";
 import {useFrame} from "@react-three/fiber";
 import {DoubleBedding} from "./Bedding";
@@ -49,7 +50,6 @@ function suite(room:Hotel){
   }
   for(const s of [-1,1]){
     const x=s*1.638;
-    soft.cushion([s*bed.offset,bed.height+.058,z-.768],[.896,.193,.521],.093,linen,[-.087,.034*s,0]);
     timber.cushion([x,.405,-1.89],[.661,.474,.52],.043,walnut);
     for(let k=0;k<2;k++){
       timber.box([x,.302+k*.206,-1.624],[.62,.19,.02],honey);
@@ -220,6 +220,7 @@ function Room({h}:{h:Hotel}){
     }
   }}>
     <SuiteDoors h={h}/>
+    <Pillows room={h.id}/>
     <DoubleBedding room={h.id} edge={h.id==="luna"?"#903e31":"#408786"}/>
     <mesh geometry={g.wall} receiveShadow castShadow>
       <Surface room="hotel" kind="plaster" roughness={.841} color="#d6cfc7"/>

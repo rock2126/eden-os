@@ -55,7 +55,7 @@ function release(name:string,entry:Detail){
 }
 
 export function tailoring(model:ResidentModel,material:THREE.MeshStandardMaterial,visitor?:Visitor,skin:ResidentModel[]=[model],kit?:"mei"|"shawn"){
-  const name=clothes[model];
+  let name=clothes[model];
   const cut="hair/"+hairStyle(model,visitor);
   const factors=new THREE.Vector2();
   const faces=kit?[kit==="mei"?28:29]:visitor?[portraitTile(visitor)]:skin.map(portraitTile);
@@ -82,7 +82,15 @@ export function tailoring(model:ResidentModel,material:THREE.MeshStandardMateria
     uniforms.uSeams.value=material.normalMap;
     factors.set(0,0);
   }
-  function update(d2:number,dt:number){
+  function update(d2:number,dt:number,cutName=clothes[model]){
+    if(name!==cutName){
+      if(current)release(name,current);
+      name=cutName;
+      current=undefined;
+      factors.set(0,0);
+      uniforms.uFabricColor.value=material.map;
+      uniforms.uSeams.value=material.normalMap;
+    }
     if(d2>(kit?240:36)){if(current||hair)dispose();return}
     if(d2<(kit?169:15)){
       for(let i=0;i<faces.length;i++){
@@ -120,6 +128,7 @@ export const surfaceNormal=/* glsl */`
       // Two shadowed floodlights consume two additional samplers.
       // Retain the baked normal and the fine weave at a lit court.
       #if NUM_SPOT_LIGHT_SHADOWS < 2
+      if(uCut>.5)normal=normalize(tbn[2]);
       if(uLoom.y>.0 && fade>.0){
         vec3 n=texture2D(uSeams,tailor).rgb*2.-1.;
         n.xy*=normalScale;
