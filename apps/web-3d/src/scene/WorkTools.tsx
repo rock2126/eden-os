@@ -1,3 +1,4 @@
+import {lipRadius,lipHeight} from "./drink";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -97,18 +98,28 @@ export function Tablet(){
 }
 
 export function PorcelainCup(){
+  const tea=useRef<THREE.Mesh>(null);
+  useFrame(()=>{
+    const surface=tea.current;
+    if(!surface?.parent?.visible)return;
+    // Gravity keeps the surface level as the cup tips. Stretch its
+    // section to meet the inside of the cylinder at the same time.
+    const tilt=surface.parent.rotation.x;
+    surface.rotation.x=-Math.PI/2-tilt;
+    surface.scale.y=1/Math.cos(tilt);
+  });
   const shape=useMemo(()=>[[0,-.057],[.032,-.057],[.041,-.048],[.046,.049],
-    [.043,.052],[.04,.051],[.036,-.043],[0,-.043]].map(([x,y])=>new THREE.Vector2(x,y)),[]);
+    [lipRadius,lipHeight],[.04,.051],[.036,-.043],[0,-.043]].map(([x,y])=>new THREE.Vector2(x,y)),[]);
   return <>
     <mesh castShadow>
-      <latheGeometry args={[shape,22]}/>
+      <latheGeometry args={[shape,48]}/>
       <meshStandardMaterial color="#f0e9d8" roughness={.25} side={THREE.DoubleSide}/>
     </mesh>
-    <mesh position={[0,.029,0]} rotation={[-Math.PI/2,0,0]}>
-      <circleGeometry args={[.041,22]}/><meshStandardMaterial color="#693f26" roughness={.22}/>
+    <mesh ref={tea} position={[0,.029,0]} rotation={[-Math.PI/2,0,0]}>
+      <circleGeometry args={[.041,36]}/><meshStandardMaterial color="#693f26" roughness={.14}/>
     </mesh>
-    <mesh position={[-.048,0,0]} scale={[.7,1,1]}>
-      <torusGeometry args={[.034,.006,6,20]}/><meshStandardMaterial color="#faf4e5"/>
+    <mesh position={[-.047,0,0]} rotation={[0,0,Math.PI/2-.187]} scale={[1,1.09,1]}>
+      <torusGeometry args={[.036,.0062,10,32,Math.PI+.374]}/><meshStandardMaterial color="#faf4e5"/>
     </mesh>
   </>;
 }

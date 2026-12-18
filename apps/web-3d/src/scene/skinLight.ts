@@ -1,0 +1,182 @@
+import {hairNormals} from "./groom";
+// Conformal lighting fields come from scripts/bake-shelter.mjs. All four
+// channels are attached to the animation mesh, including the distant LOD.
+export const frameVertex=/* glsl */`
+  attribute vec4 _shelter;
+  varying vec4 vShelter;
+`;
+
+export const opticalNormal=/* glsl */`
+  vShelter=_shelter;
+  if(uCoiled&&uv.x<.5&&uv.y>.66667){
+    vec3 radial=(position-uEyes.xyz)/uEyes.w-vec3(0.,.262,-1.29);
+    objectNormal=normalize(mix(normalize(radial),objectNormal,.176));
+  }
+  if(uv.x>.75&&uv.x<.875&&uv.y>.66667&&uv.y<.83333){
+    vec3 centre=(position-uEyes.xyz)/uEyes.w;
+    vec3 cornea=centre-vec3(.496*sign(centre.x),-.005,-.155);
+    vec2 fixation=uGaze-vec2(sign(centre.x)*uVergence,0.);
+      vec2 c=cos(fixation),s=sin(fixation);
+    cornea.xz=mat2(c.x,-s.x,s.x,c.x)*cornea.xz;
+    cornea.yz=mat2(c.y,-s.y,s.y,c.y)*cornea.yz;
+    objectNormal=normalize(cornea);
+  }
+`;
+
+export const anatomy=/* glsl */`
+  varying vec4 vShelter;
+  uniform sampler2D uDermis,uFibre;
+  uniform vec4 uRoots;
+  uniform float uFocus;
+  uniform bool uCoiled;
+  vec2 direction=vec2(.0);
+  float fibreDetail=.0,fibreStrength=.0;
+  uniform float uSeed;
+  bool skinLayer=false,eyeLayer=false,hairLayer=false,clothLayer=false;
+  float moisture=.0,lip=.0,poreGain=.0,translucent=.0;
+  vec3 grain=vec3(.5),hairAxis=vec3(0.,1.,0.);
+`;
+
+export const complexion=/* glsl */`
+  skinLayer=true;
+  vec2 poreUv=vMapUv*vec2(23.7,17.775)+vec2(uSeed,.71*uSeed);
+  vec2 pixel=fwidth(poreUv)*512.;
+  poreGain=(1.-smoothstep(1.75,6.55,max(pixel.x,pixel.y)))*
+    (1.-smoothstep(2.05,4.55,length(vViewPosition)));
+  if(poreGain>.001){
+    grain=texture2D(uDermis,poreUv).rgb;
+    vec3 more=texture2D(uDermis,poreUv*.37+vec2(.472,.075)).rgb;
+    grain=grain*.77+more*.23;
+  }
+  float front=smoothstep(-.52,-.164,p.z);
+  float center=exp(-5.*p.x*p.x-1.53*pow(abs(p.y+.29),2.))*front;
+  vec2 mouth=vec2(p.x,(p.y-uMouth)+.016-.054*abs(p.x));
+  lip=(1.-smoothstep(.76,1.07,length(mouth*vec2(2.58,6.43))))*front;
+  float bags=exp(-21.*socket.x*socket.x-122.*pow(abs(socket.y+.109),2.))*front;
+  float wet=exp(-.36*pow(abs(socket.x)*3.96,4.)-1650.*pow(abs(curved+.016),2.))*front;
+  moisture=clamp(.93*center+.32*bags+.77*lip+.81*wet,0.,1.);
+  vec3 flushed=vec3(.107,-.045,-.041);
+  float ears=smoothstep(.97,1.26,abs(p.x))*(1.-smoothstep(.39,.82,abs(p.y+.28)));
+  float fingers=smoothstep(-p.y,4.,7.);
+  translucent=max(.51*fingers,ears*.87)+.021;
+  float warmth=.61*ears+.57*center+.44*bags+.35*lip;
+  diffuseColor.rgb*=vec3(1.,.986,.976)+flushed*warmth;
+  vec2 tilePos=vMapUv*vec2(4096.,3072.)-vec2(1504.,800.);
+  float margin=abs(tilePos.y-258.32);
+  float corner=(margin-66.)/21.;
+  float lashMask=front*smoothstep(41.,59.,margin)*(1.-smoothstep(84.,91.,margin));
+  float upperLine=tilePos.x-(202.5+3.7*corner*corner);
+  float lowerLine=tilePos.x-(221.5-4.1*corner*corner);
+  float edgeFade=1.-smoothstep(1.6,6.,length(vViewPosition));
+  float top=exp(-.118*upperLine*upperLine);
+  float base=exp(-.183*lowerLine*lowerLine);
+  diffuseColor.rgb*=1.-lashMask*edgeFade*(top*.764+base*.236);
+  moisture=max(moisture,base*lashMask*.84);
+  // Vary the vascular tint on a longer scale than the pore normals.
+  diffuseColor.rgb*=1.+vec3(.203,.258,.274)*(grain.b-.503)*poreGain;
+`;
+
+export const dermalNormal=/* glsl */`
+  #ifdef USE_NORMALMAP_TANGENTSPACE
+    if(skinLayer && poreGain>.0){
+      vec2 pores=(grain.rg-.50196)*.527*poreGain*(1.-.54*lip);
+      normal=normalize(normal+tbn*vec3(pores,0.));
+    }
+    ${hairNormals}
+  #endif
+`;
+
+// Smooth the diffuse terminator by wavelength. Retain Three's shadowed
+// incident colour, environment map, attenuation and energy-conserving GGX.
+// Thin regions (ear, fingers) receive a warm transmitted lobe from behind.
+export const tissueLighting=/* glsl */`
+  void residentLight(const in IncidentLight light,const in vec3 pos,const in vec3 n,
+    const in vec3 eye,const in vec3 clearcoat,const in PhysicalMaterial material,
+    inout ReflectedLight outputLight){
+    RE_Direct_Physical(light,pos,n,eye,clearcoat,material,outputLight);
+    float incidence=dot(n,light.direction);
+    if(skinLayer){
+      vec3 reach=vec3(.305,.147,.093);
+      vec3 scattering=clamp((incidence+reach)/(1.+reach),0.,1.);
+      vec3 softened=scattering-max(incidence,0.);
+      float back=smoothstep(-.07,.89,-incidence)*vShelter.g;
+      float direction=.24+.76*max(0.,-dot(eye,light.direction));
+      vec3 transmitted=vec3(1.,.243,.127)*back*direction*.738*translucent;
+      outputLight.directDiffuse+=light.color*RECIPROCAL_PI*material.diffuseColor*
+        (.79*softened+transmitted);
+    }else if(hairLayer){
+      float cone=abs(dot(hairAxis,normalize(eye+light.direction)));
+      float ribbon=exp(-58.*pow(abs(cone-.114),2.));
+      float broad=exp(-14.*pow(abs(cone+.215),2.));
+      outputLight.directSpecular+=light.color*max(0.,incidence)*fibreStrength*
+        (vec3(.046,.041,.037)*ribbon+(.017+.123*material.diffuseColor)*broad);
+    }
+  }
+
+  #undef RE_Direct
+  #define RE_Direct residentLight
+`;
+
+export const finishResponse=/* glsl */`
+  if(skinLayer){
+    material.specularColor=vec3(mix(.026,.041,moisture));
+  }else if(eyeLayer){
+    material.roughness=clamp(.117+.26*geometryRoughness,.116,.261);
+    material.specularColor=vec3(.030);
+  }else if(hairLayer){
+    material.specularColor=vec3(uCoiled?.011:.024);
+  }
+`;
+
+export const occlusion=/* glsl */`
+  // Suppress the grazing highlight inside the mouth cavity.
+  float lining=skinLayer?smoothstep(332.,342.,vMapUv.x*4096.-1504.)*
+    (1.-smoothstep(367.,373.,vMapUv.x*4096.-1504.))*
+    (1.-smoothstep(.319,.466,abs(vFace.x)))*smoothstep(-.43,-.043,vFace.z):.0;
+  float broad=vShelter.x;
+  float fine=vShelter.z;
+  // Cutout cards enclose one another. Their contact loss is weaker than
+  // the occlusion of a seam or a fold in opaque cloth.
+  float strength=hairLayer?.46:eyeLayer?.52:skinLayer?.94:1.;
+  float bounce=clamp(1.-strength*(.84*broad+.49*vShelter.w+.51*fine),.116,1.);
+  float contact=clamp(1.-strength*(.394*broad+.593*fine),.255,1.);
+  reflectedLight.indirectDiffuse*=bounce;
+  reflectedLight.indirectSpecular*=bounce*mix(1.,bounce,.39)*(1.-lining);
+  reflectedLight.directDiffuse*=contact;
+  reflectedLight.directSpecular*=contact*(1.-lining);
+  reflectedLight.indirectDiffuse+=diffuseColor.rgb*uFill*bounce;
+  reflectedLight.directDiffuse*=1.-.80*lining;
+  reflectedLight.indirectDiffuse*=1.-.46*lining;
+  vec3 V=normalize(vViewPosition);
+  if(eyeLayer){
+    // A reflection of the upper sky, expressed in world space. With head
+    // motion the highlight slides across a convex cornea independent of
+    // the rotating iris. Direct lamps use the real GGX highlight above.
+    vec3 reflected=inverseTransformDirection(reflect(-V,normal),viewMatrix);
+    float horizon=smoothstep(.073,.442,reflected.y);
+    float sky=pow(max(0.,reflected.y),2.);
+    float dim=1.-min(.75,(uFill-.06)*4.1);
+    vec3 skyDir=normalize(vec3(-.43,.56,.71));
+    float dome=length(reflected-skyDir);
+    float broadening=min(.169,fwidth(dome));
+    vec3 windowDir=normalize(vec3(-.42,.49,1.));
+    float windowDistance=length(reflect(-V,normal)-windowDir);
+    float glint=1.-smoothstep(.039,.137+broadening,windowDistance);
+    reflectedLight.indirectSpecular+=vec3(.57,.69,.78)*dim*
+      (glint*.74+(1.-smoothstep(.058,.174+broadening,dome))*.47);
+    reflectedLight.indirectSpecular+=mix(vec3(.011,.015,.023),vec3(.059,.086,.135),sky)*
+      horizon*bounce*dim;
+  }else if(skinLayer&&vFace.y>-2.4&&vMapUv.y>.574&&vMapUv.y<.659&&vMapUv.x>.377&&vMapUv.x<.462){
+    // A separate island lines the palate, nostrils and inside of the
+    // cheeks. These surfaces receive only indirect light.
+    reflectedLight.indirectDiffuse=vec3(.016,.0023,.0021)*(.402+bounce);
+    reflectedLight.directDiffuse=vec3(0.);
+    reflectedLight.directSpecular=vec3(0.);
+    reflectedLight.indirectSpecular=vec3(0.);
+  }else if(skinLayer||clothLayer){
+    float fuzz=pow(clamp(1.-dot(V,normal),0.,1.),3.4);
+    float amount=skinLayer?.073*(1.-moisture):.127;
+    reflectedLight.indirectSpecular+=sqrt(max(vec3(.0),diffuseColor.rgb))*fuzz*amount*bounce*(1.-lining);
+  }
+`;
+

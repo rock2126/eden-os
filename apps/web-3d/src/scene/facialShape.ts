@@ -127,7 +127,8 @@ export const expressionVertex=/* glsl */`
     if(iris) {
       vec3 centre=vec3(sign(q.x)*.5,0.,-.248);
       vec3 eye=q-centre;
-      vec2 c=cos(uGaze),s=sin(uGaze);
+      vec2 fixation=uGaze-vec2(sign(q.x)*uVergence,0.);
+      vec2 c=cos(fixation),s=sin(fixation);
       eye.xz=mat2(c.x,-s.x,s.x,c.x)*eye.xz;
       eye.yz=mat2(c.y,-s.y,s.y,c.y)*eye.yz;
       transformed+=uEyes.w*(centre+eye-q);
@@ -158,10 +159,29 @@ export const expressionVertex=/* glsl */`
         smoothstep(uMouth-.103,uMouth+.047,2.*uMouth-q.y)*smoothstep(-2.25,-1.51,q.y);
       float corner=face*exp(-19.*pow(abs(ax-.34),2.)-29.*pow(abs(q.y-uMouth),2.));
       float cheek=face*exp(-7.1*pow(abs(ax-.626),2.)-7.8*pow(abs(q.y+.584),2.));
-      float smile=uFeeling.x;
-      transformed.y+=uEyes.w*(smile*(.101*corner+.056*cheek)-jaw*.086*uSpeech);
-      transformed.x+=uEyes.w*sign(q.x)*corner*(smile*.082-.021*uSpeech);
-      transformed.z+=uEyes.w*(.026*cheek*smile-.037*corner*smile-jaw*.018*uSpeech);
+      // Topology, not height, separates the lips. They often share the
+      // same Y in the resting pose, particularly at the corners. Follow
+      // the lower UV island with the jaw and keep the upper one in place.
+      float lipRow=uv.x*4096.-1504.;
+      bool inside=uv.y>.574&&uv.y<.659&&uv.x>.377&&uv.x<.462;
+      // The oral cavity has duplicate vertices along the cut. Map their
+      // UVs back to the matching fold to keep both sides welded on speech.
+      float archDistance=abs(lipRow-215.71);
+      if(inside)lipRow=mix(361.,350.,smoothstep(68.,81.,archDistance));
+      float lower=smoothstep(354.,360.,lipRow);
+      float opening=face*(1.-smoothstep(.161,.336,ax));
+      float lips=opening*smoothstep(306.,333.,lipRow)*(1.-smoothstep(379.,401.,lipRow));
+      float seal=(1.-uArticulation.y)*(1.-smoothstep(.0,.48,uSpeech));
+      float purse=uArticulation.x;
+      float smile=uFeeling.x*(1.-uArticulation.y);
+      jaw=mix(jaw,lower,lips);
+      float closeIn=mix(-.009,.022,lower)*seal;
+      float soften=uSpeech*(.026*exp(-151.*ax*ax)-.011*exp(-178.*pow(abs(ax-.177),2.)));
+      transformed.y+=uEyes.w*(smile*(.146*corner+.066*cheek)-jaw*.123*uSpeech+
+        lips*(closeIn+soften+.017*(1.-lower)*uSpeech));
+      transformed.x+=uEyes.w*sign(q.x)*corner*(smile*.081-.05*purse-.021*uSpeech);
+      transformed.z+=uEyes.w*(.026*cheek*smile-.037*corner*smile-jaw*.018*uSpeech+
+        lips*(lower*seal*.013+.042*purse));
     } else if(uv.x<.5 && uv.y>.66667) {
       // Comb the long front sweep up and out from the cornea while keeping
       // its roots and the silhouette behind each ear in the original pose.

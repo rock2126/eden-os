@@ -9,6 +9,7 @@ export interface Destination extends FootPoint {yaw?:number;visit?:ResidentVisit
 import type {Movement} from "./footPlant";
 import type {Activity} from "./residentMotion";
 export interface WalkerPose extends FootPoint,Movement {
+  eyeFrame?:import("./eyeContact").EyeFrame;
   y:number;yaw:number;speed:number;headY?:number;eyeY?:number;
   habits:Temperament;
   clock:number;

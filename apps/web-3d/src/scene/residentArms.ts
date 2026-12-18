@@ -1,3 +1,4 @@
+import {drinkingHand,sipAngle} from "./drink";
 import * as THREE from "three";
 import {Channel} from "./locomotion";
 import type {Bones} from "./footPlant";
@@ -42,7 +43,7 @@ export interface ArmPose {
   signal:number;
 }
 
-export function armRig(bones:Bones,side:string,s:number){
+export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3){
   const arm=bones[side+"Arm"],elbow=bones[side+"ForeArm"],hand=bones[side+"Hand"];
   const upper=elbow.position.clone().normalize(),fore=hand.position.clone().normalize();
   const lengthA=elbow.position.length(),lengthB=hand.position.length();
@@ -55,6 +56,8 @@ export function armRig(bones:Bones,side:string,s:number){
     base:finger(name,1),middle:finger(name,2),end:finger(name,3),amount:.79+i*.112
   }));
   const thumb=finger("Thumb",1),thumb2=finger("Thumb",2);
+  const firstAxis=thumb2.position.clone().normalize(),secondAxis=finger("Thumb",3).position.clone().normalize();
+  const localGrip=new THREE.Quaternion(),orientThumb=new THREE.Quaternion();
   const shoulder=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),pointer=new THREE.Vector3();
   const wristTarget=new THREE.Vector3(),chestInverse=new THREE.Quaternion();
   const proportion=(lengthA+lengthB)/.534;
@@ -115,9 +118,12 @@ export function armRig(bones:Bones,side:string,s:number){
       else reach(tend,.133*u,y-.047*u,.283*u,-.39,-.88,.48);
     }
     if(s<0&&meal>.001){
-      const lip=bodyPoint(bones.Head,target);
-      reach(meal,lerp(-.156*u,lip.x-.078*u,sip),lerp(y+.237*u,lip.y+.023*u,sip),
-        lerp(.386*u,lip.z+.188*u,sip),-.15,.1,.85);
+      const drink=drinkingHand(bones.Head,lip,hip.parent!.scale,target);
+      // The cup rises on an arc in front of the chin, then settles back
+      // against the lower lip. Straight-line interpolation clips the nose.
+      const arc=Math.sin(Math.PI*sip);
+      reach(meal,lerp(-.206*u,drink.x,sip),lerp(y+.237*u,drink.y,sip)+.025*arc,
+        lerp(.374*u,drink.z,sip)+.043*arc,-.054,-Math.sin(sipAngle*sip),Math.cos(sipAngle*sip));
     }
     reach(crate,s*.264*u,y+.126*u,.357*u,-.126,-.157,.971);
     const pull=t*3.7+(s<0?Math.PI:0);
@@ -137,7 +143,8 @@ export function armRig(bones:Bones,side:string,s:number){
     // Orienting only the wrist-to-index vector twists palms outward.
     hand.quaternion.setFromUnitVectors(index,pointer);
     across.copy(axis).applyQuaternion(hand.quaternion);
-    palm.set(-s*(1-wave),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)-.61*craft,.09+wave-.48*read-.47*drive);
+    palm.set(-s*(1-wave),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
+    if(s<0&&meal>0)palm.lerp(aim.set(1,0,0),meal);
     aim.crossVectors(pointer,palm).normalize();
     const twist=Math.atan2(pointer.dot(delta.crossVectors(across,aim)),across.dot(aim));
     hand.quaternion.premultiply(wristQ.setFromAxisAngle(pointer,twist)).premultiply(foreQ.invert());
@@ -146,7 +153,8 @@ export function armRig(bones:Bones,side:string,s:number){
     const grip=clamp(.34+.048*walk+.31*run+.77*held+.17*read+.23*craft-.18*gesture-.32*wave-.25*computer,.025,1);
     for(let i=0;i<fingers.length;i++){
       const {base,middle,end,amount}=fingers[i];
-      const curl=grip*amount+.092*computer*Math.sin(t*15+s*1.3+i*3);
+      const relaxed=grip*amount+.092*computer*Math.sin(t*15+s*1.3+i*3);
+      const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
       base.quaternion.setFromAxisAngle(axis,.79*curl-.082*wave);
       middle.quaternion.setFromAxisAngle(axis,1.14*curl);
       end.quaternion.setFromAxisAngle(axis,.63*curl);
@@ -154,6 +162,17 @@ export function armRig(bones:Bones,side:string,s:number){
     thumb.rotation.z=-s*(.23*grip-.14*wave);
     thumb2.quaternion.setFromAxisAngle(axisX,.42*grip);
     thumb2.rotation.z=-s*.41*held;
+    if(s<0&&meal>.002){
+      // Oppose the thumb over the upper curve of the handle. Transform
+      // from the cup's frame to the rotated palm, then to each joint.
+      localGrip.copy(hand.quaternion).invert().multiply(foreQ)
+        .multiply(wristQ.setFromAxisAngle(axisX,sipAngle*sip));
+      aim.set(.36,.46,.812).normalize().applyQuaternion(localGrip);
+      thumb.quaternion.slerp(orientThumb.setFromUnitVectors(firstAxis,aim),meal);
+      aim.set(.37,-.073,.926).normalize().applyQuaternion(localGrip)
+        .applyQuaternion(wristQ.copy(thumb.quaternion).invert());
+      thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),meal);
+    }
   };
 }
 

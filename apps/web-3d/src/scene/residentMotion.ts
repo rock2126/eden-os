@@ -1,3 +1,4 @@
+import {lowerLip} from "./drink";
 import * as THREE from "three";
 import {armRig,type ArmPose} from "./residentArms";
 import {makeLeg,type Movement} from "./footPlant";
@@ -30,7 +31,9 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   const left=makeLeg(mesh,bones,"Left",1,scale),right=makeLeg(mesh,bones,"Right",-1,scale);
   const length=.5*(left.length+right.length);
   const restY=.5*(left.restHeight+right.restHeight);
-  const moveLeft=armRig(bones,"Left",1),moveRight=armRig(bones,"Right",-1);
+  const lip=lowerLip(mesh);
+  const articulation=new THREE.Vector2();
+  const moveLeft=armRig(bones,"Left",1,lip),moveRight=armRig(bones,"Right",-1,lip);
   const ease=.15+((seed>>>6)%71)*.01;
   const period=11+(seed%9);
   const sample=makeSample(),other=makeSample();
@@ -91,7 +94,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     pose.signal=lerp(pose.signal,activity==="signal"?free:0,smooth);
     const {talk,read,craft,tend,computer,meal,sip,crate,haul}=pose;
     const sway=portrait?.1:1;
-    const focus=chatting?clamp(partnerAngle??0,-.87,.87):0;
+    const focus=chatting?clamp(partnerAngle??0,-.87,.87)*(1-.94*sip*meal):0;
     gaze=lerp(gaze,focus*idle+(root?.looking??0)+.102*turnSpeed,smooth*.74);
     const breath=.008*Math.sin(t*(1.36+ease*.56));
     const walkPower=walk*(1-.57*turning);
@@ -136,8 +139,14 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     head.rotation.set(.61*headPitch,.64*turn,.024*sway*Math.sin(.94*t)-.41*roll+.061*talk);
     moveLeft(pose,sample,chest);
     moveRight(pose,other,chest);
-    speech.value=talk*(.4+.27*Math.sin(16.6*t)+.19*Math.cos(26.2*t)+.099*Math.cos(8.1*t));
+    // Leave real closures between syllables. Lip rounding leads the
+    // vowel, while the jaw follows its amplitude. A drink interrupts both.
+    const syllable=16.6*t+.67*Math.sin(5.1*t);
+    const jaw=.4+.268*Math.sin(syllable)+.194*Math.cos(26.2*t)+.115*Math.cos(8.1*t);
+    const atRim=smoothstep(sip*meal,.68,.993);
+    speech.value=(1-atRim)*talk*smoothstep(jaw,.16,.95);
+    articulation.set((1-atRim)*talk*smoothstep(Math.sin(syllable*.633+.76),-.15,.97),atRim);
     return read;
   }
-  return Object.assign(gait,{pose});
+  return Object.assign(gait,{articulation,pose});
 }

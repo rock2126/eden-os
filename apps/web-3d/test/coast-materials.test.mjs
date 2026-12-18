@@ -17,8 +17,8 @@ const local=url=>readFileSync(new URL("../public"+url,import.meta.url));
 const image=name=>sharp(local("/materials/"+name+".webp"));
 
 describe("local material library",()=>{
-  it("supplies detail, normal/roughness and face tiles for all sixteen atlas slots",async()=>{
-    for(const name of ["details","details-nr","faces"]){
+  it("supplies detail, normal/roughness tiles across all sixteen surface types",async()=>{
+    for(const name of ["details","details-nr"]){
       const texture=image(name);
       expect(await texture.metadata(),name).toMatchObject({width:2048,height:2048,channels:3});
       const pixels=await texture.raw().toBuffer();

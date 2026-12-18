@@ -10,10 +10,10 @@ const {clamp,damp,smoothstep}=THREE.MathUtils;
 export function expression(seed:number){
   const values=new THREE.Vector4();
   const eyes=new THREE.Vector2();
-  const blink={value:0};
+  const blink={value:0},vergence={value:0};
   const phase=(seed%309)*.73;
   const reserve=((seed>>>13)%101)/101;
-  function update(t:number,dt:number,activity:Activity,speed:number,body?:WalkerPose,angle?:number){
+  function update(t:number,dt:number,activity:Activity,speed:number,body?:WalkerPose,angle?:number,focus?:THREE.Vector3,sipping=0){
     const close=activity==="portrait";
     const mood=clamp(((body?.mood??68)-54)/46,-1,1);
     const effort=body?.effort??0;
@@ -49,11 +49,19 @@ export function expression(seed:number){
     const x=watch?lookAt*.361:angle!=null?clamp(angle*.318,-.293,.293):
       reading?.086*glance:activity==="drive"?lookAt*.48:.088*glance;
     const y=reading?-.134:activity==="tend"?-.203:chat?.03:.037*glanceY;
-    eyes.x=damp(eyes.x,(x+.016*glance)*(1-asleep),29,dt);
-    eyes.y=damp(eyes.y,(y+.012*glanceY)*(1-asleep),31,dt);
+    // Gaze leads a head turn and briefly leaves the partner to check
+    // the rising cup. Each eye converges by half the optical baseline.
+    const glanceAway=focus?speech*smoothstep(Math.sin(time*1.33),.9,.98):0;
+    const inspect=THREE.MathUtils.smoothstep(sipping,.045,.71);
+    const seek=inspect*(1-.67*smoothstep(sipping,.726,1));
+    const xGoal=THREE.MathUtils.lerp(focus?.x??x,-.142*glance,glanceAway);
+    const yGoal=THREE.MathUtils.lerp(focus?.y??y,-.107,glanceAway);
+    eyes.x=damp(eyes.x,(xGoal*(1-inspect)+.016*glance)*(1-asleep),29,dt);
+    eyes.y=damp(eyes.y,(THREE.MathUtils.lerp(yGoal,-.347,seek)+.012*glanceY)*(1-asleep),31,dt);
+    vergence.value=damp(vergence.value,THREE.MathUtils.lerp(focus?.z??(reading?.058:.003),.092,inspect),25,dt);
     const natural=blinkAt(t,seed);
     const second=reserve>.65?blinkAt(t-.274,seed)*smoothstep(Math.cos(time*.37),.248,.991):0;
     blink.value=Math.max(asleep,natural,second);
   }
-  return {values,eyes,blink,update};
+  return {values,eyes,vergence,blink,update};
 }

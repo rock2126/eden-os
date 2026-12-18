@@ -1,0 +1,170 @@
+import {readFileSync} from "node:fs";
+import {describe, beforeAll, expect, it} from "vitest";
+import sharp from "sharp";
+import * as THREE from "three";
+import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
+import {MeshoptDecoder} from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import {residentModels,wardrobe,inheritAppearance} from "@eden/shared";
+import {coastWardrobe} from "../src/scene/coastMotion";
+import {combGeometry} from "../src/scene/hair";
+import {hairStyle} from "../src/scene/groom";
+import {faceOf,inheritFace} from "../src/scene/facialShape";
+import {portraitTile} from "../src/scene/faceMaterials";
+import {createGait} from "../src/scene/residentMotion";
+import {lipRadius,lipHeight,positionCup} from "../src/scene/drink";
+import {attachButtons} from "../src/scene/buttons";
+
+const local=path=>readFileSync(new URL("../public/"+path,import.meta.url));
+const binary=path=>{
+  const b=local(path);
+  return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);
+};
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  .register(()=>({name:"node",loadMaterial:async()=>new THREE.MeshStandardMaterial()}));
+const cast=[...residentModels,...Object.keys(coastWardrobe)];
+const models=new Map();
+const V=THREE.Vector3;
+describe("resident material and contact data",()=>{
+  beforeAll(async()=>{
+    for(const id of cast){
+      const {scene}=await loader.parseAsync(binary((id in coastWardrobe?"visitors/":"residents/")+id+".glb"),"");
+      models.set(id,scene);
+    }
+  },30000);
+
+  it("includes contact, transmission and close-range fibre data for every model",()=>{
+    for(const [id,scene] of models){
+      for(const lod of ["Citizen","Distant"]){
+        const {attributes}=scene.getObjectByName(lod).geometry;
+        const field=attributes._shelter;
+        expect(field.count,id).toEqual(attributes.position.count);
+        expect(field.itemSize).toBe(4);
+        expect(field.normalized).toBe(true);
+        let skin=0,thick=0,clear=0,fold=0;
+        for(let i=0;i<field.count;i++){
+          const u=attributes.uv.getX(i),v=attributes.uv.getY(i);
+          if(field.getX(i)<.05)clear++;
+          if(field.getZ(i)>.26)fold++;
+          if(u<.5&&v<2/3){
+            skin++;
+            if(field.getY(i)>.35)thick++;
+          }else if(field.getY(i)>0)throw Error(id+" has transmission outside of skin");
+        }
+        expect(clear,id).toBeGreaterThan(40);
+        expect(skin,id).toBeGreaterThan(200);
+        expect(thick,id).toBeGreaterThan(20);
+        expect(fold,id).toBeGreaterThan(12);
+      }
+      const hair=combGeometry(binary("materials/hair/paths/"+id+".bin"));
+      expect(hair.instanceCount,id).toBeGreaterThan(600);
+      for(let i=0;i<9;i++)expect(hair.getAttribute("k"+i).count).toBe(hair.instanceCount);
+      hair.dispose();
+    }
+  });
+
+  it("fits each resident and visitor with their own complexion at both distances",async()=>{
+    const layers=new Set(cast.map(portraitTile));
+    expect([...layers].sort((a,b)=>a-b)).toEqual(Array.from({length:28},(_,i)=>i));
+    const atlas=sharp(local("materials/faces.webp"));
+    expect(await atlas.metadata()).toMatchObject({width:7*288,height:4*288,channels:3});
+    const signatures=new Set();
+    for(const id of layers){
+      const {data}=await atlas.clone().extract({left:id%7*288+97,top:Math.floor(id/7)*288+110,
+        width:106,height:61}).raw().toBuffer({resolveWithObject:true});
+      if(new Set(data).size<10)throw Error("Blank face "+id);
+      signatures.add(data.toString("base64"));
+      expect(await sharp(local("materials/portrait/"+id+".webp")).metadata())
+        .toMatchObject({width:896,height:896,channels:3});
+    }
+    expect(signatures.size).toEqual(28);
+    const styles=new Set(cast.map(id=>id in coastWardrobe?hairStyle(coastWardrobe[id].skin,id):hairStyle(id)));
+    expect(styles.size).toBe(10);
+    for(const id of styles){
+      expect(await sharp(local("materials/hair/"+id+".webp")).metadata())
+        .toMatchObject({width:1280,height:1280,channels:4});
+    }
+    for(const [id,n] of [["textile",528],["dermis",512]]){
+      expect(await sharp(local("materials/"+id+".webp")).metadata())
+        .toMatchObject({width:n,height:n,channels:3});
+    }
+  });
+
+  it("moves all buttons with the shirt through a reach and a turn",()=>{
+    const matrix=new THREE.Matrix4();
+    for(const id of ["student","journal","harbor","iris","pearl","director"]){
+      const root=models.get(id),mesh=root.getObjectByName("Citizen"),gait=createGait(mesh,50);
+      const buttons=attachButtons(mesh,id);
+      expect(buttons.mesh.count,id).toBe(6);
+      for(let i=0;i<19;i++){
+        gait(i/10,.1,0,"meal",false,.66,{sitting:1,seatHeight:.465});
+        root.updateMatrixWorld(true);
+        buttons.update(.6);
+        for(let j=0;j<buttons.mesh.count;j++){
+          buttons.mesh.getMatrixAt(j,matrix);
+          expect(matrix.elements.every(Number.isFinite),id).toBe(true);
+          expect(matrix.determinant(),id).toBeGreaterThan(0);
+        }
+      }
+      buttons.update(30);
+      expect(buttons.mesh.visible).toBe(false);
+      buttons.mesh.removeFromParent();
+      buttons.mesh.dispose();
+    }
+  });
+
+  it("keeps the rim on the fitted lower lip while looking at either companion",()=>{
+    const rim=new V(0,lipHeight,-lipRadius);
+    const p=new V(),q=new V(),finger=new V();
+    const table=new THREE.Group(),cup=new THREE.Group();
+    table.position.set(-3,12,5);
+    table.rotation.set(.045,2.541,-.06);
+    table.add(cup);
+    const a={traits:{appearance:wardrobe(12,"journal","#123456","#445566")}};
+    const b={traits:{appearance:wardrobe(37,"atlas","#333333","#223355")}};
+    const child=inheritAppearance(a,b,32,2);
+    const source=name=>models.get(name).getObjectByName("Citizen").geometry;
+    for(const [i,id] of [...residentModels,child.model].entries()){
+      const root=models.get(id),mesh=root.getObjectByName("Citizen");
+      table.add(root);
+      const original=mesh.geometry;
+      const look=i===residentModels.length?child:wardrobe((i+734)*26759,id,"#004455","#445566");
+      if(look.blend)mesh.geometry=inheritFace(original,source(look.skin[0]),source(look.skin[1]),look);
+      const index=faceOf(mesh.geometry).landmarks.get(29989*65536+22577);
+      const head=mesh.skeleton.getBoneByName("Head");
+      head.scale.set(look.headWidth,look.headHeight,1);
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      const hand=mesh.skeleton.getBoneByName("RightHandMiddle1");
+      const fingers=["Index","Middle","Ring","Pinky"].map(k=>mesh.skeleton.getBoneByName("RightHand"+k+"3"));
+      const speech={value:0};
+      const gait=createGait(mesh,look.seed,speech);
+      const duration=8.07+((look.seed>>>6)%71)*.01;
+      let max=0,clearance=1,samples=0;
+      for(const angle of [0,-.64,.68]){
+        for(let step=0;step<=76;step++){
+          const time=27*duration+1.287+step/36-(look.seed%311)*.47;
+          gait(time,1/36,0,"meal",false,angle,{sitting:1,seatHeight:.467,speaking:.64});
+          if(gait.pose.sip<.999)continue;
+          samples++;
+          table.updateMatrixWorld(true);
+          mesh.getVertexPosition(index,p).applyMatrix4(mesh.matrixWorld);
+          positionCup(cup,hand,gait.pose.sip);
+          max=Math.max(max,cup.localToWorld(q.copy(rim)).distanceTo(p));
+          for(const bone of fingers){
+            cup.worldToLocal(bone.getWorldPosition(finger));
+            clearance=Math.min(clearance,Math.hypot(finger.x,finger.z));
+          }
+          if(speech.value>.003)throw Error("Speaking while sipping");
+        }
+      }
+      expect(samples,id).toBeGreaterThan(69);
+      expect(cup.rotation.x,id).toBeLessThan(0);
+      expect(max,id).toBeLessThan(.001);
+      expect(clearance,id).toBeGreaterThan(.046);
+      if(mesh.geometry!==original)mesh.geometry.dispose();
+      mesh.geometry=original;
+      head.scale.setScalar(1);
+      root.scale.setScalar(1);
+      table.remove(root);
+    }
+  });
+});
