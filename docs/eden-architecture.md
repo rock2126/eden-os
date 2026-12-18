@@ -157,7 +157,7 @@ flowchart LR
 - **主自动发布管道（Cloudflare Workers Builds，已在线启用）**：已在 Cloudflare 控制台为 `eden-os-world` 绑定 `rock2126/eden-os`（`main` 分支），每次推送 `main` 自动执行：
   - 构建：`pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build`
   - 部署：`pnpm --filter @eden/world-worker exec wrangler d1 migrations apply eden-world-db --remote -y && pnpm --filter @eden/world-worker exec wrangler deploy --var EDEN_ENV:production`
-- **备用 GitHub Actions 流水线**：[`.github/workflows/deploy-cloudflare.yml`](../.github/workflows/deploy-cloudflare.yml)（PR 校验 + `main` 发布；启用需配置 `CLOUDFLARE_API_TOKEN` Secret 及可用 GitHub Actions 额度）。
+- **GitHub Actions CI 检查**：[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)（仅负责 PR / `main` 的 `typecheck`、`test`、`build` 代码校验，不执行部署）。
 
 ### 常用开发与部署命令
 

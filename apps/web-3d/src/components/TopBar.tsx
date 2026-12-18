@@ -1,11 +1,15 @@
+import { useEffect, useRef, useState } from "react";
 import { EdenMark } from "./EdenMark";
 import { citizenCode } from "../residents";
 import {
+  ChevronDown,
   Clock,
+  CloudRain,
   Compass,
   Crosshair,
   Eye,
   FastForward,
+  Heart,
   Loader2,
   Moon,
   Pause,
@@ -15,6 +19,7 @@ import {
   Sun,
   Sunset,
   Tag,
+  TrendingUp,
   UserCheck,
   UserPlus,
   Volume2,
@@ -25,6 +30,7 @@ import {
   BIOME_META,
   formatWorldClock,
   getWorldSchedulePhase,
+  type MacroWeather,
   type MapSectorRecord,
   type WorldSnapshot,
 } from "@eden/shared";
@@ -47,6 +53,19 @@ const MODE_LABEL: Record<DayNightMode, string> = {
   auto: "自动昼夜",
 };
 const PRESET_ORDER: CameraPresetId[] = ["overview", "downtown", "beach", "countryside", "harbor", "mountains", "islands", "bridge"];
+
+const WEATHER_OPTIONS: Array<{
+  id: MacroWeather;
+  label: string;
+  desc: string;
+  icon: React.ReactNode;
+  color: string;
+}> = [
+  { id: "clear", label: "晴朗海岸", desc: "风和日丽 · 正常运转", icon: <Sun size={13} />, color: "#38bdf8" },
+  { id: "typhoon", label: "热带台风", desc: "雨幕闪电 · 农田双倍催熟", icon: <CloudRain size={13} />, color: "#22d3ee" },
+  { id: "bull_market", label: "算力牛市", desc: "悬赏与微店交易升温", icon: <TrendingUp size={13} />, color: "#facc15" },
+  { id: "love_festival", label: "恋爱狂欢节", desc: "花瓣雨 · 好感加速升温", icon: <Heart size={13} />, color: "#f472b6" },
+];
 
 /**
  * Industrial single-row floating Command TopBar (48px):
@@ -151,6 +170,45 @@ export function TopBar() {
   };
 
   const activeModal = useEdenStore((s) => s.activeModal);
+  const [weatherMenuOpen, setWeatherMenuOpen] = useState(false);
+  const weatherMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!weatherMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (weatherMenuRef.current && !weatherMenuRef.current.contains(e.target as Node)) {
+        setWeatherMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setWeatherMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [weatherMenuOpen]);
+
+  const handleTriggerWeather = async (weather: MacroWeather) => {
+    if (busy || !snapshot) return;
+    setBusy(true, "切换全城气象物理场...");
+    try {
+      const res = await apiRequest<{ title: string }>("/api/world/macro", {
+        method: "POST",
+        body: JSON.stringify({ weather }),
+      });
+      const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
+      setSnapshot(snap);
+      setWeatherMenuOpen(false);
+      setToast(`🌦️ 宏观气象已切换：${res.title}`, "info");
+    } catch (e) {
+      setToast(`切换天气失败: ${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <>
@@ -189,31 +247,113 @@ export function TopBar() {
           style={{ height: 18, width: 1, background: "rgba(255,255,255,0.1)", flexShrink: 0 }}
         />
 
-        {/* Sims-Style World Clock & Circadian Schedule Pill */}
-        <div
-          title={`${phase.zhLabel}：${phase.summary}`}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 5,
-            padding: "3px 8px",
-            borderRadius: 999,
-            background: "rgba(15, 23, 42, 0.72)",
-            border: "1px solid rgba(255,255,255,0.08)",
-            fontSize: 11,
-            whiteSpace: "nowrap",
-            flexShrink: 0,
-          }}
-        >
-          <Clock size={11} color={phase.accent} />
-          <strong style={{ color: "#f8fafc", fontFamily: "var(--font-mono)" }}>{formatWorldClock(worldHour)}</strong>
-          <span className="hide-on-xs" style={{ color: phase.accent, fontWeight: 700 }}>
-            {phase.zhLabel}
-          </span>
-          <span style={{ color: "#cbd5e1" }}>
-            {weatherEmoji}
-            <span className="hide-on-xs"> {weatherWord}</span>
-          </span>
+        {/* Sims-Style World Clock & Interactive Macro Weather Switcher Pill */}
+        <div ref={weatherMenuRef} style={{ position: "relative", flexShrink: 0 }}>
+          <button
+            type="button"
+            disabled={!snapshot}
+            onClick={() => setWeatherMenuOpen((v) => !v)}
+            aria-expanded={weatherMenuOpen}
+            aria-haspopup="menu"
+            title={`${phase.zhLabel}：${phase.summary}（点击切换全城气象）`}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "3px 8px",
+              borderRadius: 999,
+              background: weatherMenuOpen ? "rgba(30, 41, 59, 0.92)" : "rgba(15, 23, 42, 0.72)",
+              border: weatherMenuOpen ? "1px solid rgba(56, 189, 248, 0.55)" : "1px solid rgba(255,255,255,0.08)",
+              fontSize: 11,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+            }}
+          >
+            <Clock size={11} color={phase.accent} />
+            <strong style={{ color: "#f8fafc", fontFamily: "var(--font-mono)" }}>{formatWorldClock(worldHour)}</strong>
+            <span className="hide-on-xs" style={{ color: phase.accent, fontWeight: 700 }}>
+              {phase.zhLabel}
+            </span>
+            <span style={{ color: "#cbd5e1" }}>
+              {weatherEmoji}
+              <span className="hide-on-xs"> {weatherWord}</span>
+            </span>
+            <ChevronDown
+              size={11}
+              color="#94a3b8"
+              style={{
+                transform: weatherMenuOpen ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.16s ease",
+              }}
+            />
+          </button>
+
+          {weatherMenuOpen && (
+            <div
+              role="menu"
+              className="hud-glass-strong"
+              style={{
+                position: "absolute",
+                top: "calc(100% + 8px)",
+                left: 0,
+                width: 312,
+                maxWidth: "calc(100vw - 24px)",
+                borderRadius: 14,
+                padding: 12,
+                zIndex: 45,
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+                border: "1px solid rgba(56, 189, 248, 0.32)",
+              }}
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: "#38bdf8" }}>当前全城气象物理场</div>
+                <div style={{ fontSize: 11, color: "#cbd5e1", lineHeight: 1.4 }}>
+                  {cityState?.activeMacroTitle ?? "风和日丽：星湾海岸算力平稳运转"}
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                {WEATHER_OPTIONS.map((w) => {
+                  const active = (cityState?.activeWeather ?? "clear") === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleTriggerWeather(w.id)}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "flex-start",
+                        gap: 3,
+                        padding: "8px 10px",
+                        borderRadius: 10,
+                        background: active ? w.color : "rgba(30, 41, 59, 0.82)",
+                        color: active ? "#020617" : "#e2e8f0",
+                        border: `1px solid ${active ? w.color : "rgba(148,163,184,0.22)"}`,
+                        textAlign: "left",
+                      }}
+                    >
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 800 }}>
+                        {w.icon} {w.label}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          color: active ? "rgba(2, 6, 23, 0.78)" : "#94a3b8",
+                          lineHeight: 1.25,
+                        }}
+                      >
+                        {w.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Live Telemetry */}

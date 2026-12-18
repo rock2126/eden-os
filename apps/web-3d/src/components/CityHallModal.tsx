@@ -1,28 +1,17 @@
 import { citizenCode, occupation } from "../residents";
 import { useState } from "react";
 import {
-  CloudRain,
   Coins,
   Gavel,
-  Heart,
   Landmark,
   Newspaper,
-  Sun,
-  TrendingUp,
   Volume2,
 } from "lucide-react";
-import type { LawsuitRecord, MacroWeather, ProposalRecord, WorldSnapshot } from "@eden/shared";
+import type { LawsuitRecord, ProposalRecord, WorldSnapshot } from "@eden/shared";
 import { apiRequest, speakCyberVoice, useEdenStore } from "../store";
 import { ModalShell } from "./ModalShell";
 
 type CityTab = "parliament" | "court" | "news";
-
-const WEATHER_OPTIONS: Array<{ id: MacroWeather; label: string; icon: React.ReactNode; color: string }> = [
-  { id: "clear", label: "晴朗海岸", icon: <Sun size={13} />, color: "#38bdf8" },
-  { id: "typhoon", label: "热带台风", icon: <CloudRain size={13} />, color: "#22d3ee" },
-  { id: "bull_market", label: "算力牛市", icon: <TrendingUp size={13} />, color: "#facc15" },
-  { id: "love_festival", label: "恋爱狂欢节", icon: <Heart size={13} />, color: "#f472b6" },
-];
 
 export function CityHallModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const snapshot = useEdenStore((s) => s.snapshot);
@@ -130,22 +119,6 @@ export function CityHallModal({ open, onClose }: { open: boolean; onClose: () =>
     }
   };
 
-  const handleTriggerWeather = async (weather: MacroWeather) => {
-    setBusy(true, "切换全城气象物理场...");
-    try {
-      const res = await apiRequest<{ title: string }>("/api/world/macro", {
-        method: "POST",
-        body: JSON.stringify({ weather }),
-      });
-      await refresh();
-      setToast(`🌦️ 宏观气象已切换：${res.title}`, "info");
-    } catch (e) {
-      setToast(`切换天气失败: ${e instanceof Error ? e.message : String(e)}`, "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleFileLawsuit = async () => {
     if (effectivePlaintiff === effectiveDefendant) {
       setToast("原告与被告不能是同一个居民", "error");
@@ -204,50 +177,6 @@ export function CityHallModal({ open, onClose }: { open: boolean; onClose: () =>
         </>
       }
     >
-      {/* Macro Weather Physics Control Strip */}
-      <div
-        className="hud-card"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 10,
-          borderColor: "rgba(56, 189, 248, 0.28)",
-        }}
-      >
-        <div style={{ fontSize: 12, color: "#e2e8f0" }}>
-          <span style={{ color: "#38bdf8", fontWeight: 700 }}>当前全城气象物理场：</span>
-          {cityState?.activeMacroTitle ?? "风和日丽：星湾海岸算力平稳运转"}
-        </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {WEATHER_OPTIONS.map((w) => {
-            const active = cityState?.activeWeather === w.id;
-            return (
-              <button
-                key={w.id}
-                disabled={busy}
-                onClick={() => handleTriggerWeather(w.id)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  padding: "6px 11px",
-                  borderRadius: 9,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  background: active ? w.color : "rgba(30, 41, 59, 0.85)",
-                  color: active ? "#020617" : "#e2e8f0",
-                  border: `1px solid ${active ? w.color : "rgba(148,163,184,0.24)"}`,
-                }}
-              >
-                {w.icon} {w.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       {/* Tabs */}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button onClick={() => setTab("parliament")} style={tabBtn(tab === "parliament")}>
