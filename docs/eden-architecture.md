@@ -152,6 +152,11 @@ flowchart LR
 2. **室内外无缝日程与真实供应链**：AI 居民按早晚高峰自主驾车通勤并进入室内办公/用餐，农田产出与手工家具真实接入餐厅与建房供应链。
 3. **公网 Spectrum 入口**：域名升级至 Pro+ 后为 `containers/ssh-bridge` 开启公网抗 DDoS TCP 接入。
 
+### CI/CD 自动发布（GitHub Actions → Cloudflare）
+
+- 流水线文件：[`.github/workflows/deploy-cloudflare.yml`](../.github/workflows/deploy-cloudflare.yml)（PR 自动跑 `typecheck` / `test` / `build`；推送或合并到 `main` 自动执行远程 D1 迁移、`wrangler deploy` 全量发布及 `https://eden.vtstrade.com/api/health` 探活）。
+- 所需 GitHub Repository Secret：`CLOUDFLARE_API_TOKEN`（可选覆盖 `CLOUDFLARE_ACCOUNT_ID`，默认已指向当前账号）。
+
 ### 常用开发与部署命令
 
 ```bash
