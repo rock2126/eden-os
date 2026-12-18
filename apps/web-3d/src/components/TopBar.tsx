@@ -247,40 +247,55 @@ export function TopBar() {
           style={{ height: 18, width: 1, background: "rgba(255,255,255,0.1)", flexShrink: 0 }}
         />
 
-        {/* Sims-Style World Clock & Interactive Macro Weather Switcher Pill */}
-        <div ref={weatherMenuRef} style={{ position: "relative", flexShrink: 0 }}>
+        {/* Sims-Style World Clock & Circadian Schedule Pill */}
+        <div
+          title={`${phase.zhLabel}：${phase.summary}`}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            height: 28,
+            padding: "0 9px",
+            borderRadius: 999,
+            background: "rgba(15, 23, 42, 0.72)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            fontSize: 11,
+            whiteSpace: "nowrap",
+            flexShrink: 0,
+          }}
+        >
+          <Clock size={11} color={phase.accent} />
+          <strong style={{ color: "#f8fafc", fontFamily: "var(--font-mono)" }}>{formatWorldClock(worldHour)}</strong>
+          <span className="hide-on-xs" style={{ color: phase.accent, fontWeight: 700 }}>
+            {phase.zhLabel}
+          </span>
+        </div>
+
+        {/* Standalone Interactive Macro Weather Switcher Pill */}
+        <div ref={weatherMenuRef} className="topbar-weather-wrap">
           <button
             type="button"
             disabled={!snapshot}
             onClick={() => setWeatherMenuOpen((v) => !v)}
             aria-expanded={weatherMenuOpen}
             aria-haspopup="menu"
-            title={`${phase.zhLabel}：${phase.summary}（点击切换全城气象）`}
+            aria-label="切换全城气象"
+            title={`当前气象：${cityState?.activeMacroTitle ?? "风和日丽：星湾海岸算力平稳运转"}（点击切换）`}
+            className={`pill-btn ${weatherMenuOpen ? "active" : ""}`}
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              padding: "3px 8px",
-              borderRadius: 999,
+              height: 28,
+              padding: "0 9px",
+              gap: 4,
               background: weatherMenuOpen ? "rgba(30, 41, 59, 0.92)" : "rgba(15, 23, 42, 0.72)",
-              border: weatherMenuOpen ? "1px solid rgba(56, 189, 248, 0.55)" : "1px solid rgba(255,255,255,0.08)",
-              fontSize: 11,
-              whiteSpace: "nowrap",
-              cursor: "pointer",
+              borderColor: weatherMenuOpen ? "rgba(56, 189, 248, 0.55)" : "rgba(255,255,255,0.1)",
+              color: "#e2e8f0",
             }}
           >
-            <Clock size={11} color={phase.accent} />
-            <strong style={{ color: "#f8fafc", fontFamily: "var(--font-mono)" }}>{formatWorldClock(worldHour)}</strong>
-            <span className="hide-on-xs" style={{ color: phase.accent, fontWeight: 700 }}>
-              {phase.zhLabel}
-            </span>
-            <span style={{ color: "#cbd5e1" }}>
-              {weatherEmoji}
-              <span className="hide-on-xs"> {weatherWord}</span>
-            </span>
+            <span>{weatherEmoji}</span>
+            <span className="hide-on-xs">{weatherWord}</span>
             <ChevronDown
               size={11}
-              color="#94a3b8"
+              color={weatherMenuOpen ? "#38bdf8" : "#94a3b8"}
               style={{
                 transform: weatherMenuOpen ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.16s ease",
@@ -289,24 +304,7 @@ export function TopBar() {
           </button>
 
           {weatherMenuOpen && (
-            <div
-              role="menu"
-              className="hud-glass-strong"
-              style={{
-                position: "absolute",
-                top: "calc(100% + 8px)",
-                left: 0,
-                width: 312,
-                maxWidth: "calc(100vw - 24px)",
-                borderRadius: 14,
-                padding: 12,
-                zIndex: 45,
-                display: "flex",
-                flexDirection: "column",
-                gap: 10,
-                border: "1px solid rgba(56, 189, 248, 0.32)",
-              }}
-            >
+            <div role="menu" className="hud-glass-strong topbar-weather-popover">
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: "#38bdf8" }}>当前全城气象物理场</div>
                 <div style={{ fontSize: 11, color: "#cbd5e1", lineHeight: 1.4 }}>

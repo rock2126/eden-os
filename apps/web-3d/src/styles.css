@@ -450,6 +450,26 @@ select:focus {
   display: none;
 }
 
+.topbar-weather-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.topbar-weather-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 312px;
+  max-width: calc(100vw - 24px);
+  border-radius: 14px;
+  padding: 12px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
 .topbar-telemetry-secondary {
   display: inline-flex;
   align-items: center;
@@ -793,6 +813,17 @@ select:focus {
 @media (max-width: 520px) {
   .hide-on-xs {
     display: none !important;
+  }
+
+  .topbar-weather-wrap {
+    position: static;
+  }
+
+  .topbar-weather-popover {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
   }
 }
 
