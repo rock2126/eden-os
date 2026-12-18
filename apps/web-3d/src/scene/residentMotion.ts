@@ -3,7 +3,7 @@ import {pinDepth} from "./station";
 import {lowerLip} from "./drink";
 import * as THREE from "three";
 import {armRig,type ArmPose} from "./residentArms";
-import {makeLeg,type Movement} from "./footPlant";
+import {fitCuffs,makeLeg,type Movement} from "./footPlant";
 import {Channel as C,makeSample,running,sampleCycle,strideLength} from "./locomotion";
 export {strideAt} from "./locomotion";
 
@@ -27,6 +27,7 @@ export function softMinimum(a:number,b:number,smoothing:number){
 }
 
 export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},coastSway=0){
+  fitCuffs(mesh);
   const bones=Object.fromEntries(mesh.skeleton.bones.map(b=>[b.name,b]));
   const hips=bones.Hips,head=bones.Head;
   const scale=hips.parent!.scale;
@@ -35,7 +36,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   const restY=.5*(left.restHeight+right.restHeight);
   let field:ReturnType<typeof attachment>|undefined;
   const lip=lowerLip(mesh);
-  const articulation=new THREE.Vector2();
+  const articulation=new THREE.Vector2(),seat=new THREE.Vector2();
   const moveLeft=armRig(bones,"Left",1,lip,mesh),moveRight=armRig(bones,"Right",-1,lip,mesh);
   const ease=.15+((seed>>>6)%71)*.01;
   const arm=bones.LeftHand.position.length()+bones.LeftForeArm.position.length();
@@ -122,7 +123,8 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const standing=restY-length*.006+walkPower*(rise-length*dip)-.114*tend;
     // A rounded reach limit keeps knee velocity continuous instead of
     // snapping to full extension or dragging the head down at contact.
-    const sitting=(root?.seatHeight??.469)/scale.y+.137*length+(.023-.035*drive);
+    seat.set((root?.seatHeight??.469)/scale.y,smoothstep(sit,.81,.987)*(1-drive));
+    const sitting=seat.x+.137*length+(.028-.04*drive);
     hips.position.y=softMinimum(reach,lerp(standing,sitting,sit),.028);
     left.pose();right.pose();
 
@@ -164,5 +166,5 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     articulation.set((1-atRim)*talk*smoothstep(Math.sin(syllable*.633+.76),-.15,.97),atRim);
     return read;
   }
-  return Object.assign(gait,{articulation,pose});
+  return Object.assign(gait,{articulation,pose,seat});
 }

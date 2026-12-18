@@ -1,3 +1,4 @@
+import {WestMetro} from "./WestMetro";
 import {TennisClub} from "./tennis/TennisClub";
 import {memo,useMemo,useEffect,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
@@ -102,6 +103,7 @@ export const WestBay=memo(function WestBay(){
     </mesh>)}
     <TennisClub/>
     <WestRoads/>
+    <WestMetro/>
     <WestFleet/>
     <Trees type="oak" trees={trees}/>
   </group>;

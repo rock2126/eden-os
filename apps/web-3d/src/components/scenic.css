@@ -94,6 +94,7 @@
 .scenic-cards kbd { font: 11px var(--font-mono); background:#03102180; border: 1px solid #e1f4ff70; padding: 1px 5px; border-radius: 4px; }
 .scenic-menu footer { padding: 13px 0 0; color: #acc4d2; text-align:center; font-size: 11px; }
 .sailing-status { pointer-events:none; border-radius: 22px; font-size: 12px; padding: 7px 13px; gap: 7px; }
+.train-status {white-space:nowrap}
 .sailing-status i { height:6px; width:6px; border-radius:50%; background:#67e8c7; }
 .sailing-status span { color: #98f0e1; padding-left: 9px; border-left: 1px solid #c4ebfa36; }
 @media(max-width: 1310px) {

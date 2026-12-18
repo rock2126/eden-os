@@ -1,3 +1,4 @@
+import {RoomLighting} from "./RoomLighting";
 import {Screens} from "./Screens";
 import {Workbenches} from "./Workbenches";
 import {PortraitTracker,portraitFrame} from "./portraitCamera";
@@ -46,6 +47,14 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
   const lastTour=useRef("");
   const tennisCamera=useEdenStore(s=>s.tennisCamera);
   const lens=useRef(resetLens());
+  const railView=cameraMode==="tour"&&scenicView==="metro";
+  useEffect(()=>{
+    if(!railView)return;
+    const previous=camera.far;
+    camera.far=212;
+    camera.updateProjectionMatrix();
+    return ()=>{camera.far=previous;camera.updateProjectionMatrix()};
+  },[railView,camera]);
   const canvas=useThree(s=>s.gl.domElement);
   useEffect(()=>{
     if(cameraMode!=="tour")return;
@@ -217,7 +226,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
       isFlying.current=false;
       tourFrame(scenicView,clock.elapsedTime,snapshot?.cityState.activeWeather??"clear",isPortrait,desiredCam,desiredTarget,lens.current,size.width/size.height);
       const cut=scenicView==="tennis"?scenicView+lens.current.shot:scenicView;
-      const alpha=lastTour.current!==cut?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
+      const alpha=lastTour.current!==cut||scenicView==="metro"?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
       camera.position.lerp(desiredCam,alpha);
       lookAtVec.lerp(desiredTarget,alpha);
       camera.lookAt(lookAtVec);
@@ -361,7 +370,8 @@ function FirstFrame({onReady}:{onReady:()=>void}){
 function CentralStreets({children}:{children:ReactNode}){
   const streets=useRef<THREE.Group>(null);
   useFrame(({camera})=>{
-    if(streets.current)streets.current.visible=camera.position.x> -295;
+    const s=useEdenStore.getState();
+    if(streets.current)streets.current.visible=camera.position.x> -295&&!(s.cameraMode==="tour"&&s.scenicView==="metro");
   });
   return <group ref={streets} name="中央街区">{children}</group>;
 }
@@ -379,6 +389,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
     () => typeof window !== "undefined" && (window.innerWidth <= 820 || window.matchMedia?.("(pointer: coarse)")?.matches),
     []
   );
+  const metroTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="metro");
   const courtTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="tennis");
   const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const [renderScale, setRenderScale] = useState(isMobileViewport ? 1.35 : 1.5);
@@ -414,10 +425,11 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       {/* No sight line to the sea or its reflecting streets from inside
           the fenced tennis court. Retain the underwater layer controller. */}
       <group visible={!courtTour}><WaterfrontSurfaces /></group>
+      <Screens small={isMobileViewport}>
       <OpenWorldExpanse />
       <Skyline />
+      <RoomLighting/>
       <WeatherEffects />
-      <Screens small={isMobileViewport}>
       <CentralStreets>
         <EdenCityWorld />
         <WalkableInteriors />
@@ -460,7 +472,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
 
       <EffectComposer multisampling={0}>
         {isMobileViewport ? <></> : <N8AO halfRes quality="low" aoRadius={1.35} intensity={1.65} distanceFalloff={1.2} />}
-        {courtTour||portrait?<CinematicLens mobile={isMobileViewport}/>:<></>}
+        {courtTour||metroTour||portrait?<CinematicLens mobile={isMobileViewport}/>:<></>}
         <Bloom blendFunction={BlendFunction.ADD} mipmapBlur intensity={0.085} luminanceThreshold={1.28} luminanceSmoothing={0.54} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <SMAA preset={isMobileViewport ? SMAAPreset.LOW : SMAAPreset.MEDIUM} />

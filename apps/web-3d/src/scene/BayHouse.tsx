@@ -1,6 +1,5 @@
 import {Desks} from "./Desks";
 import {Pillows} from "./Pillows";
-import {RoomLighting} from "./RoomLighting";
 import {beachHeight} from "./terrain";
 import {readingLamp} from "./roomFinishes";
 import {Surface} from "./Surface";
@@ -267,7 +266,6 @@ export const BayHouse=memo(function BayHouse(){
     <Lift floors={floors}/>
     <Desks floors={floors}/>
     <Pillows floors={floors}/>
-    <RoomLighting/>
   </group>;
 });
 

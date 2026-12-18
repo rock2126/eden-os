@@ -22,6 +22,7 @@ export interface WalkerPose extends FootPoint,Movement {
   vehicleId?:string;
   deck?:{pitch:number;yaw:number;roll:number};
   indoors?:boolean;
+  dormant?:boolean;
   activityLabel?:string;
   seatId?:string;
   activity?:Activity;

@@ -1,3 +1,6 @@
+import {opticalFocus} from "./CinematicLens";
+import {platform,serviceAt,trackSpacing} from "./metro";
+import {metroZ,railStations} from "./westBay";
 import {getActiveInterior} from "./worldPhysics";
 import {memo,useMemo,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
@@ -14,10 +17,39 @@ export const RoomLighting=memo(function RoomLighting(){
   const key=useRef<THREE.SpotLight>(null);
   const target=useMemo(()=>new THREE.Object3D(),[]);
   const {lights,night}=useAtmosphere();
-  useFrame(({camera})=>{
+  const atRail=useMemo(()=>new THREE.Vector3(),[]);
+  useFrame(({camera,clock})=>{
     const main=key.current,bounce=fill.current;
     if(!main||!bounce)return;
     const p=camera.position;
+    const riding=useEdenStore.getState().cameraMode==="tour"&&useEdenStore.getState().scenicView==="metro";
+    main.shadow.autoUpdate=true;
+    if(p.x < -240&&p.x> -546&&p.y>platform-.21&&p.y<platform+3.354&&Math.abs(p.z-metroZ)<7.35){
+      // Centre one pool of light under the nearest coach or canopy.
+      // Moving the source with the carriage keeps seated faces stable.
+      camera.getWorldDirection(atRail).multiplyScalar(riding?opticalFocus.distance:2.84).add(p);
+      const lane=atRail.z>metroZ?1:-1;
+      const service=serviceAt(clock.elapsedTime,lane);
+      const stop=railStations.some(x=>Math.abs(x-atRail.x)<15.23);
+      const train=Math.abs(atRail.x-service.x)<14.48;
+      if(stop||train){
+        const onPlatform=stop&&Math.abs(p.z-metroZ)>3.011;
+        const side=onPlatform?3.739:trackSpacing;
+        const h=onPlatform?2.766:2.054;
+        const x=atRail.x,z=metroZ+lane*side;
+        main.visible=true;
+        const aisle=atRail.z>z?1:-1;
+        main.position.set(x-(onPlatform?.71:.46),h+platform,z+(onPlatform?.43*lane:-.243*aisle));
+        target.position.set(x+.086,platform+(onPlatform?.99:1.172),onPlatform?z-.217*lane:atRail.z);
+        main.color.set(onPlatform?"#ffe2bc":"#fff1db");
+        main.intensity=onPlatform?(night?8.64:6.17):(night?3.124:1.924);
+        bounce.position.set(x+.825,platform+h-.215,z-.613*(onPlatform?lane:aisle));
+        bounce.intensity=onPlatform?3.13:night?2.14:1.44;
+        bounce.color.set("#b4ddff");
+        target.updateMatrixWorld();
+        return;
+      }
+    }
     const {selectedAgentId,cameraMode}=useEdenStore.getState();
     // On a follow shot, use the subject's room when a wall separates the
     // bed from the optical centre, even before the fly-to has settled.
@@ -29,8 +61,12 @@ export const RoomLighting=memo(function RoomLighting(){
     const room=!hotel&&p.y<4.23?getActiveInterior(at.x,at.z):undefined;
     const publicRoom=room&&room.id!=="interior-lobby"&&!room.id.startsWith("hotel-");
     const inside=!!hotel||publicRoom||Math.abs(dx)<4.64&&Math.abs(dz)<4.67&&floor>=0;
-    main.visible=inside;
+    // Hold the shader's light count steady during rapid cuts between
+    // a coach and the viaduct. Do not render an unused shadow map.
+    main.visible=inside||riding;
+    main.shadow.autoUpdate=inside;
     if(!inside){
+      main.intensity=0;
       bounce.color.set("#ffe1bb");
       bounce.intensity=11*(1-THREE.MathUtils.smoothstep(Math.hypot(dx,dz,p.y-2),4.2,7));
       bounce.position.set(home.x,3.01,home.z+.931);

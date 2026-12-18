@@ -81,6 +81,7 @@ function Highway({length,width}:{length:number;width:number}){
 }
 
 export function OpenWorldExpanse() {
+  const railView=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="metro");
   const showLabels = useEdenStore((s) => s.showLabels);
   const flyToPoint = useEdenStore((s) => s.flyToPoint);
 
@@ -137,44 +138,45 @@ export function OpenWorldExpanse() {
       {/* Grand Western Cable-Stayed Suspension Bridge */}
       <GrandSuspensionBridge />
 
-      {/* 6. Southern Tropical Coral Atolls & Grand Rotating Lighthouse */}
-      {ISLANDS.map((isl) => (
-        <group
-          key={isl.name}
-          position={[isl.x, 0, isl.z]}
-          onClick={(e) => {
-            if (useEdenStore.getState().gamePhase === "playing") {
-              e.stopPropagation();
-              flyToPoint(isl.x, isl.z, isl.name, 22);
-            }
-          }}
-        >
-          <IslandTerrain island={isl} />
-          {showLabels && (
-            <Html position={[0, 12, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
-              <div className="agent-tag" style={{ borderColor: "#f472b6" }}>🏝️ {isl.name}</div>
-            </Html>
-          )}
-        </group>
-      ))}
-      <SouthernLighthouse />
+      {/* The rail corridor is screened from the outer islands by four
+          continuous blocks. Cull their geometry in the planar reflection
+          too: its oblique clip plane no longer culls at the camera far. */}
+      <group visible={!railView}>
+        {/* 6. Southern Tropical Coral Atolls & Grand Rotating Lighthouse */}
+        {ISLANDS.map((isl) => (
+          <group
+            key={isl.name}
+            position={[isl.x, 0, isl.z]}
+            onClick={(e) => {
+              if (useEdenStore.getState().gamePhase === "playing") {
+                e.stopPropagation();
+                flyToPoint(isl.x, isl.z, isl.name, 22);
+              }
+            }}
+          >
+            <IslandTerrain island={isl} />
+            {showLabels && (
+              <Html position={[0, 12, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
+                <div className="agent-tag" style={{ borderColor: "#f472b6" }}>🏝️ {isl.name}</div>
+              </Html>
+            )}
+          </group>
+        ))}
+        <SouthernLighthouse />
 
-      {/* 7. Dynamic Wind Farm Turbines (Eastern Highlands + Western Offshore) */}
-      {[
-        [140, 0, -20],
-        [178, 0, -32],
-        [218, 0, -18],
-        [258, 0, -34],
-        [-210, -0.5, 86],
-        [-242, -0.5, 114],
-        [-176, -0.5, 110],
-      ].map(([wx, wy, wz], idx) => (
-        <WindTurbine key={idx} position={[wx, wy, wz]} height={idx >= 4 ? 30 : 25} />
-      ))}
-
-      {/* 10. Animated Strait Cargo Ships, GPU Forests & Satellite Skylines */}
-
-
+        {/* 7. Dynamic Wind Farm Turbines (Eastern Highlands + Western Offshore) */}
+        {[
+          [140, 0, -20],
+          [178, 0, -32],
+          [218, 0, -18],
+          [258, 0, -34],
+          [-210, -0.5, 86],
+          [-242, -0.5, 114],
+          [-176, -0.5, 110],
+        ].map(([wx, wy, wz], idx) => (
+          <WindTurbine key={idx} position={[wx, wy, wz]} height={idx >= 4 ? 30 : 25} />
+        ))}
+      </group>
       <Skyline distant />
     </group>
   );

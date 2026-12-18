@@ -1,3 +1,4 @@
+import {fitCuffs} from "../src/scene/footPlant";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
@@ -12,6 +13,23 @@ import { unobstructed,distance,makePose,Walkways, residentDestinations,takeStep 
 import { inStreet } from "../src/scene/streetLayout";
 import { lanes } from "../src/scene/routes";
 import { ENTERABLE_INTERIORS, getGroundHeight, resolveHorizontalCollision } from "../src/scene/worldPhysics";
+
+function shoesOf(mesh,name){
+  const {position,uv,skinIndex}=mesh.geometry.attributes;
+  return ["LeftFoot","RightFoot"].map(label=>{
+    const bone=mesh.skeleton.getBoneByName(label);
+    const id=mesh.skeleton.bones.indexOf(bone);
+    const inv=new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[id],mesh.bindMatrix);
+    const sole=[];
+    for(let i=0;i<position.count;i++){
+      if(skinIndex.getX(i)!==id||uv.getX(i)<.5||uv.getX(i)>.75||uv.getY(i)<2/3)continue;
+      const v=new THREE.Vector3().fromBufferAttribute(position,i).applyMatrix4(inv);
+      if(v.y<-.008)sole.push(v);
+    }
+    expect(sole.length,name).toBeGreaterThan(4);
+    return {bone,sole};
+  });
+}
 
 describe("street-level identity and animation",()=>{
   it("looks up the public number with or without a generation prefix",()=>{
@@ -94,25 +112,96 @@ describe("resident assets",()=>{
       }
     }
   });
+  it("keeps sock tops on each calf and soles on the foot, on both resident LODs",()=>{
+    const p=new THREE.Vector3(),q=new THREE.Vector3();
+    for(const [name,root] of models){
+      const mesh=root.getObjectByName("Citizen");
+      const gait=createGait(mesh,345);
+      const far=root.getObjectByName("Distant");
+      fitCuffs(far);
+      for(let k=0;k<3;k++)gait(1.2+k*.6,.6,0,"idle",false,undefined,
+        {x:0,y:0,z:0,yaw:0,sitting:1,seatHeight:.522});
+      root.updateMatrixWorld(true);
+      for(const body of [mesh,far]){
+        const {skinIndex,position,uv}=body.geometry.attributes;
+        for(const side of ["Left","Right"]){
+          const bone=s=>body.skeleton.getBoneByName(side+s);
+          const foot=body.skeleton.bones.indexOf(bone("Foot"));
+          const leg=body.skeleton.bones.indexOf(bone("Leg"));
+          const inverse=i=>body.skeleton.boneInverses[i].clone().multiply(body.bindMatrix);
+          const toFoot=inverse(foot),toLeg=inverse(leg);
+          let top=0,sole=0,worst=0;
+          for(let i=0;i<position.count;i++){
+            if(uv.getX(i)<.5||uv.getX(i)>.75||uv.getY(i)<2/3||skinIndex.getX(i)!==foot)continue;
+            p.fromBufferAttribute(position,i).applyMatrix4(toFoot);
+            if(p.y>.085){
+              top++;
+              q.fromBufferAttribute(position,i).applyMatrix4(toLeg).applyMatrix4(bone("Leg").matrixWorld);
+            }else if(p.y<-.045){
+              sole++;
+              q.copy(p).applyMatrix4(bone("Foot").matrixWorld);
+            }else continue;
+            body.getVertexPosition(i,p).applyMatrix4(body.matrixWorld);
+            worst=Math.max(worst,p.distanceTo(q));
+          }
+          expect(top,name).toBeGreaterThan(2);
+          expect(sole,name).toBeGreaterThan(2);
+          expect(worst,name+" "+body.name).toBeLessThan(.001);
+        }
+      }
+    }
+  });
+  it("anchors the supporting foot through each stride and limits abrupt head motion",()=>{
+    const point=new THREE.Vector3();
+    for(const [name,root] of models){
+      const mesh=root.getObjectByName("Citizen");
+      const shoes=shoesOf(mesh,name);
+      const head=mesh.skeleton.getBoneByName("Head");
+      const seed=241+(residentModels.indexOf(name)+1)*271627;
+      const {width,height}=wardrobe(seed,name,"#334455","#889977");
+      root.scale.set(width,height,.96+((seed>>>15)%14)*.006);
+      const gait=createGait(mesh,seed);
+      const speed=1.12+.01*(seed%41),dt=1/120;
+      const heads=[];
+      const plants=shoes.map(()=>({frames:0,angle:0,z:0,steps:0}));
+      let gap=0,slide=0,headStep=0;
+      for(let i=0;i<480;i++){
+        const z=i*speed*dt;
+        root.position.set(0,0,z);
+        gait(i*dt,dt,speed/height,"idle",false,undefined,{x:0,y:0,z,yaw:0});
+        root.updateMatrixWorld(true);
+        if(i<120)continue;
+        let low=Infinity;
+        for(const [k,{bone,sole}] of shoes.entries()){
+          let bottom=Infinity;
+          for(const v of sole)bottom=Math.min(bottom,point.copy(v).applyMatrix4(bone.matrixWorld).y);
+          low=Math.min(low,bottom);
+          const state=plants[k],m=bone.matrixWorld.elements;
+          const angle=Math.atan2(m[6],m[5]);
+          if(bottom<.002&&Math.abs(state.angle-angle)<.00032){
+            if(state.frames++===0)state.z=m[14];
+            if(state.frames===15)state.steps++;
+            if(state.frames>=15)slide=Math.max(slide,Math.abs(state.z-m[14]));
+          }else state.frames=0;
+          state.angle=angle;
+        }
+        gap=Math.max(gap,Math.abs(low));
+        heads.push(head.matrixWorld.elements[13]);
+        if(heads.length>6)headStep=Math.max(headStep,Math.abs(heads[heads.length-1]-heads[heads.length-7]));
+      }
+      root.scale.setScalar(1);root.position.setScalar(0);root.updateMatrixWorld(true);
+      expect(plants.every(p=>p.steps>=2),name).toBe(true);
+      expect(gap,name).toBeLessThan(.002);
+      expect(slide,name).toBeLessThan(.003);
+      expect(headStep,name).toBeLessThan(.026);
+    }
+  },15000);
   it("rolls the supporting shoe along a compound slope for each resident",()=>{
     const floor=(x,z)=>.051*x+.094*z;
     const point=new THREE.Vector3();
     for(const [name,root] of models){
       const mesh=root.getObjectByName("Citizen");
-      const {position,uv,skinIndex}=mesh.geometry.attributes;
-      const shoes=["LeftFoot","RightFoot"].map(label=>{
-        const bone=mesh.skeleton.getBoneByName(label);
-        const id=mesh.skeleton.bones.indexOf(bone);
-        const inv=new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[id],mesh.bindMatrix);
-        const sole=[];
-        for(let i=0;i<position.count;i++){
-          if(skinIndex.getX(i)!==id||uv.getX(i)<.5||uv.getX(i)>.75||uv.getY(i)<2/3)continue;
-          const v=new THREE.Vector3().fromBufferAttribute(position,i).applyMatrix4(inv);
-          if(v.y<-.008)sole.push(v);
-        }
-        expect(sole.length,name).toBeGreaterThan(4);
-        return {bone,sole};
-      });
+      const shoes=shoesOf(mesh,name);
       const gait=createGait(mesh,345);
       const speed=1.34,dt=1/30;
       let error=0;

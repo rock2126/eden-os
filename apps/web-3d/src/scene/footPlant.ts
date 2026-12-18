@@ -34,6 +34,36 @@ const upperRotation=new THREE.Quaternion(),lowerRotation=new THREE.Quaternion();
 
 const resolution=80, zero=70, size=180;
 type Sole={ height:Float32Array; roll:Float32Array; flat:number };
+// The resident GLBs group the woven sock and the hard shoe under
+// a single foot joint. Blend the cuff towards the tibia once per LOD.
+// The ankle hinge is in metres even for quantized meshopt positions.
+const fitted=new WeakSet<THREE.BufferGeometry>();
+export function fitCuffs(mesh:THREE.SkinnedMesh){
+  const {geometry,skeleton}=mesh;
+  if(fitted.has(geometry)||geometry.hasAttribute("_kit"))return;
+  fitted.add(geometry);
+  const {position,skinIndex,skinWeight,uv}=geometry.attributes;
+  const joints=skeleton.bones.map((b,i)=>{
+    if(b.name!=="LeftFoot"&&b.name!=="RightFoot")return;
+    const shin=skeleton.bones.findIndex(other=>other.name===b.name.replace("Foot","Leg"));
+    if(shin<0)return;
+    return {shin,space:skeleton.boneInverses[i].clone().multiply(mesh.bindMatrix)};
+  });
+  const p=new THREE.Vector3();
+  for(let i=0;i<position.count;i++){
+    const foot=joints[skinIndex.getX(i)];
+    if(!foot||uv.getX(i)<.5||uv.getX(i)>.75||uv.getY(i)<2/3||skinWeight.getX(i)<1)continue;
+    p.fromBufferAttribute(position,i).applyMatrix4(foot.space);
+    const t=smoothstep(p.y,.004,.063)*(1-smoothstep(p.z,.045,.071));
+    const blend=Math.round(255*t)/255;
+    if(blend>0){
+      skinIndex.setY(i,foot.shin);
+      skinWeight.setXY(i,1-blend,blend);
+    }
+  }
+  skinIndex.needsUpdate=skinWeight.needsUpdate=true;
+}
+
 const shoeCache=new WeakMap<THREE.BufferGeometry,Map<number,Sole>>();
 // The fitted shoes are rigid with a different sole profile on each GLB.
 // Inverse bind matrices also undo meshopt's position quantization transform.
@@ -105,8 +135,24 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       const travel=walk*(1-turn);
       pitch=step.roll*travel+(sole.flat-zero)/resolution;
       yaw=sign*lerp(.134,.071,walk);
+      // On higher seats the forefoot pivots on the floor, leaving room
+      // for the underside of the thigh. A flat sole would pull the knee
+      // down through the cushion on short-shinned rigs.
+      const chair=smoothstep(sit,.34,.93)*(1-drive);
+      let targetHeight=0;
+      if(chair>0){
+        const seat=(root?.seatHeight??.469)/scale.y;
+        targetHeight=seat+.072*length-second;
+        let i=sole.flat;
+        const end=sole.flat+66;
+        while(i<end&&sole.height[i]<targetHeight)i++;
+        const fraction=clamp((targetHeight-sole.height[i-1])/Math.max(.00001,sole.height[i]-sole.height[i-1]),0,1);
+        const h=i===sole.flat?i:i-1+fraction;
+        pitch=lerp(pitch,(h-zero)/resolution,chair);
+      }
       const sample=zero+pitch*resolution,index=Math.floor(sample),blend=sample-index;
       let height=lerp(sole.height[index],sole.height[index+1],blend);
+      height+=Math.max(0,targetHeight-sole.height[sole.flat+66])*chair;
       const dz=lerp(sole.roll[index],sole.roll[index+1],blend)-sole.roll[sole.flat];
       const moving=walk>.06;
       const lift=step.lift*walk+turn*walk*.026*(1-step.support);
@@ -182,8 +228,9 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       }
       if(root?.lying)pitch+=root.lying*.788;
       previousPhase=phase;
-      ankle.set(footX+Math.sin(yaw)*dz*step.support,height+lift+previousFoot,
-        footZ+Math.cos(yaw)*dz*step.support);
+      const roll=lerp(dz*step.support,Math.min(.036,dz),chair);
+      ankle.set(footX+Math.sin(yaw)*roll,height+lift+previousFoot,
+        footZ+Math.cos(yaw)*roll);
       pivot.copy(thigh.position).applyQuaternion(hip.quaternion);
       const xDist=ankle.x-pivot.x-hip.position.x,zDist=ankle.z-pivot.z-hip.position.z;
       return ankle.y-pivot.y+Math.sqrt(Math.max(.001,(length-.0017)**2-xDist*xDist-zDist*zDist));

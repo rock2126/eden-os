@@ -1,3 +1,4 @@
+import {currentLine} from "../scene/metroCamera";
 import {courtSoundOn,listenToCourt,silenceCourt,subscribeAudio} from "../scene/tennis/courtAudio";
 import {shots,type TennisCamera} from "../scene/tennis/broadcast";
 import {useEffect,useRef,useState,useSyncExternalStore} from "react";
@@ -48,6 +49,17 @@ function CourtViews(){
   </nav>;
 }
 
+function TrainStatus(){
+  const [notice,setNotice]=useState("");
+  useEffect(()=>{
+    const update=()=>setNotice(currentLine.status+"  ·  "+currentLine.stop);
+    update();
+    const timer=window.setInterval(update,230);
+    return ()=>window.clearInterval(timer);
+  },[]);
+  return <div className="sailing-status train-status"><i/>西湾线<span>{notice}</span></div>;
+}
+
 function BoatStatus(){
   const [status,setStatus]=useState(fishingTrip.ops.phase);
   useEffect(()=>{
@@ -81,6 +93,7 @@ export function ScenicMenu({open,change}:Toggle){
     };
   },[open,change]);
   if(!open){
+    if(active&&view==="metro")return <TrainStatus/>;
     if(active&&view==="tennis")return <CourtViews/>;
     return active&&view==="fishing"?<BoatStatus/>:null;
   }

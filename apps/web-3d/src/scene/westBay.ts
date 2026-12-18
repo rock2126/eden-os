@@ -9,7 +9,7 @@ export const roadHalf=4.18;
 export const walkTop=WEST_BAY.level;
 export const roadTop=walkTop+.014;
 export const metroZ=streetsWest[1];
-export const railStations=[-509,-443,-334,-269];
+export const railStations=[-518,-452,-335.5,-266];
 
 export interface Block{
   x:number;z:number;w:number;d:number;
@@ -129,9 +129,17 @@ for(const {x,z,w,d,col,row} of blocks){
 export const wheel={x:-456,z:90.38,r:14.17,y:18.872};
 
 
-export const metroPiers=Array.from({length:21},(_,i)=>-532+i*13.538)
-  .filter(x=>avenues.every(a=>Math.abs(x-a)>5.214));
-
+// Keep the foundations on the road median outside junctions and
+// crosswalks. The outside lifts open flush with the station platforms.
+export const metroPiers=avenues.slice(1).flatMap((right,i)=>{
+  const left=avenues[i];
+  return [left+9.6,...(right-left>42?[(left+right)/2]:[]),right-9.6];
+});
+export const liftZ=5.967;
+for(const x of metroPiers)solid(x,metroZ,2.1,1.09,6.31);
+for(const x of railStations)for(const side of [-1,1]){
+  solid(x,metroZ+side*liftZ,2.44,2.012,10.712);
+}
 
 // End fences, side entrances, seats and net. Court +Z points east.
 for(const k of [-1,1]){

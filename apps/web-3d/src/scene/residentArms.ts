@@ -1,5 +1,5 @@
 import {contactPoint,type EquipmentPose} from "./reporting";
-import {clayGrip,handleGrip} from "./grasp";
+import {clayGrip,handleGrip,lapOffset} from "./grasp";
 import {bench,clayRadius,clayY,pinDepth,polishZ,pourAngle,pourX,pourY,rollingHeight,type Task} from "./station";
 import {homeKeys,labKeys,padLookup,typingPitch,typingYaw} from "./keyboard";
 import {drinkingHand,sipAngle} from "./drink";
@@ -69,6 +69,10 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
   const wristTarget=new THREE.Vector3(),chestInverse=new THREE.Quaternion();
   const proportion=(lengthA+lengthB)/.534;
   const hip=bones.Hips;
+  const thigh=bones[side+"UpLeg"],shin=bones[side+"Leg"];
+  const fullCount=mesh.geometry.attributes.position.count;
+  let seatFit:{height:number;geo:THREE.BufferGeometry;offset:number}|undefined;
+  const knee=new THREE.Vector3(),start=new THREE.Vector3();
   let pin:ReturnType<typeof handleGrip>|undefined;
   let clay:ReturnType<typeof clayGrip>|undefined;
   const rise=.061*proportion;
@@ -117,7 +121,13 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     const y=hip.position.y;
     const u=proportion;
 
-    reach(sit*(1-drive),s*.138*u,y+.123*u,.35*u,-.15,-.16,1);
+    const rest=sit*(1-drive);
+    if(rest>.001){
+      bodyPoint(thigh,start);bodyPoint(shin,knee);
+      const angle=(knee.y-start.y)/Math.max(.15,knee.z-start.z);
+      const p=target.copy(start).lerp(knee,.745);
+      reach(rest,p.x,p.y+.148*u+(seatFit?.offset??0),p.z,-.031,angle,1);
+    }
     reach(sleep,s*.21*u,y-.023*u,.074*u,-.14,-1,.04);
     const field=pose.equipment;
     const camera=field?.kind==="camera";
@@ -189,6 +199,8 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     hand.quaternion.setFromUnitVectors(index,pointer);
     across.copy(axis).applyQuaternion(hand.quaternion);
     palm.set(-s*(1-wave)*(1-computer),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
+    const lap=rest*(1-wave)*(1-computer)*(1-read)*(1-sleep)*(s<0?1-meal:1);
+    if(lap>.001)palm.lerp(aim.set(-s*.076,-1,.052),lap);
     if(task&&craft>.001){
       if(task==="roll"||task==="polish")palm.lerp(aim.set(s*.084,-1,0),craft);
       else if(s<0&&task==="pour"){
@@ -212,7 +224,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     const grip=clamp(.34+.048*walk+.31*run+.77*held+.17*read+.23*craft-.18*gesture-.32*wave-.25*computer,.025,1);
     for(let i=0;i<fingers.length;i++){
       const {base,middle,end,amount}=fingers[i];
-      let relaxed=grip*amount;
+      let relaxed=lerp(grip*amount,.063+.012*i,lap);
       if(pad&&computer>.001){
         const phase=t*6.54+Math.sin(2.85*t)+s*.83+i*1.67;
         const moving=smoothstep(Math.cos(.92*t+s*.37),-.963,-.47);
@@ -235,7 +247,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       middle.quaternion.setFromAxisAngle(axis,1.14*curl);
       end.quaternion.setFromAxisAngle(axis,.63*curl);
     }
-    thumb.rotation.z=-s*(.23*grip-.14*wave);
+    thumb.rotation.set(0,0,-s*(.23*grip-.14*wave));
     thumb2.quaternion.setFromAxisAngle(axisX,.42*grip);
     thumb2.rotation.z=-s*.41*held;
     if(task==="pour")thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,s<0?.294:-.322),craft);
@@ -259,6 +271,12 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         aim.normalize().applyQuaternion(localGrip).applyQuaternion(wristQ.copy(thumb.quaternion).invert());
         thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),read);
       }
+    }
+    if(lap>.001)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.516),lap);
+    if(lap>.9999&&mesh.geometry.attributes.position.count>=fullCount&&
+        (seatFit?.geo!==mesh.geometry||Math.abs(seatFit.height-y)>.012)){
+      const adjustment=lapOffset(mesh,hip,side);
+      seatFit={height:y,geo:mesh.geometry,offset:adjustment+(seatFit?.offset??0)};
     }
     if(computer>.001)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.42),computer);
     if(s<0&&meal>.002){

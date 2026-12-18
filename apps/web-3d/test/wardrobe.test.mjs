@@ -114,6 +114,65 @@ describe("dressing and resting at home",()=>{
     }
   },15000);
 
+  it("keeps knees clear of different cushions and rests both hands on the visible garment",()=>{
+    const p=new V();
+    const carriage=new THREE.Group();
+    carriage.position.set(-335.5,8.024,-20.355);
+    carriage.rotation.y=2.88;
+    for(const [i,model] of residentModels.entries()){
+      const root=models.get(model),mesh=root.getObjectByName("Citizen");
+      const look=wardrobe((i+401)*145903,model,"#004455","#445566");
+      carriage.add(root);
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      carriage.updateMatrixWorld(true);
+      const original=mesh.geometry;
+      const gait=createGait(mesh,look.seed,{value:0});
+      const {geo}=fitCloth(original,binary("materials/wardrobe/fit/"+model+".bin"));
+      const bones=mesh.skeleton.bones.map(b=>b.name);
+      for(const surface of [original,geo]){
+        mesh.geometry=surface;
+        const {skinIndex,uv}=surface.attributes;
+        const used=new Set(surface.index.array);
+        const names=Array.from(used,j=>[j,bones[skinIndex.getX(j)]]);
+        for(const h of [.46,.501,.522]){
+          for(let n=0;n<4;n++){
+            gait(6+n*.48,.48,0,"idle",false,undefined,{x:0,y:0,z:0,yaw:0,sitting:1,seatHeight:h});
+            carriage.updateMatrixWorld(true);
+          }
+          const local=carriage.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+          for(const s of ["Left","Right"]){
+            const label=model+" "+s+" @ "+h+(surface===geo?" fitted":" base");
+            const knee=mesh.skeleton.getBoneByName(s+"Leg").getWorldPosition(p).y-carriage.position.y;
+            expect(knee-h,label).toBeGreaterThan(.039);
+            let floor=Infinity,gap=Infinity;
+            const hand=[],lap=[];
+            for(const [j,name] of names){
+              if(name===s+"Foot"&&uv.getX(j)>.5&&uv.getY(j)>2/3){
+                floor=Math.min(floor,mesh.getVertexPosition(j,p).applyMatrix4(local).y);
+              }else if(name.startsWith(s+"Hand")){
+                hand.push(mesh.getVertexPosition(j,new V()).applyMatrix4(local));
+              }else if(name===s+"Leg"||name===s+"UpLeg"||name==="Hips"){
+                mesh.getVertexPosition(j,p).applyMatrix4(local);
+                if(p.z>.14&&p.y>h)lap.push(p.clone());
+              }
+            }
+            for(const a of hand)for(const b of lap){
+              if((a.x-b.x)**2+(a.z-b.z)**2<.023**2)gap=Math.min(gap,a.y-b.y);
+            }
+            expect(gap,label).toBeGreaterThan(-.009);
+            expect(gap,label).toBeLessThan(.011);
+            // On a high chair short shins can leave the forefoot dangling.
+            expect(floor,label).toBeGreaterThan(-.002);
+            expect(floor,label).toBeLessThan(.025+h-.46);
+          }
+        }
+      }
+      mesh.geometry=original;
+      geo.dispose();
+      root.removeFromParent();
+    }
+  },20000);
+
   it("presses keys with both sets of fingertips above the desk on each skeleton",()=>{
     const point=new V();
     for(const [i,model] of residentModels.entries()){

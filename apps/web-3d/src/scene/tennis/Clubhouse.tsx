@@ -164,7 +164,7 @@ function hedges(){
   return {oak,bush};
 }
 
-export const Clubhouse=memo(function Clubhouse(){
+export const Clubhouse=memo(function Clubhouse({distant=false}:{distant?:boolean}){
   const g=useMemo(stands,[]);
   const shrubs=useMemo(hedges,[]);
   const {lights}=useAtmosphere();
@@ -176,11 +176,15 @@ export const Clubhouse=memo(function Clubhouse(){
     <mesh geometry={g.frame} castShadow receiveShadow><Surface kind="steel" metalness={.48} roughness={.421}/></mesh>
     <mesh geometry={g.details} castShadow receiveShadow><Surface kind="enamel" metalness={.16} roughness={.49}/></mesh>
     <mesh geometry={g.wood} castShadow receiveShadow><Surface kind="oak" roughness={.636}/></mesh>
-    <mesh geometry={g.baffles} material={m.screen} castShadow receiveShadow/>
-    <mesh geometry={g.curtains} castShadow receiveShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide}/></mesh>
-    <mesh geometry={g.fences} material={m.wire} receiveShadow renderOrder={1}/>
-    <mesh geometry={g.nets} material={m.mesh} receiveShadow renderOrder={2}/>
-    <mesh geometry={g.shadows}><meshBasicMaterial transparent opacity={.24} depthWrite={false} vertexColors/></mesh>
+    {distant?<mesh key="simple" geometry={g.baffles} castShadow receiveShadow>
+      <meshStandardMaterial color="#1c514b" side={THREE.DoubleSide}/>
+    </mesh>:<>
+      <mesh geometry={g.baffles} material={m.screen} castShadow receiveShadow/>
+      <mesh geometry={g.curtains} castShadow receiveShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide}/></mesh>
+      <mesh geometry={g.fences} material={m.wire} receiveShadow renderOrder={1}/>
+      <mesh geometry={g.nets} material={m.mesh} receiveShadow renderOrder={2}/>
+      <mesh geometry={g.shadows}><meshBasicMaterial transparent opacity={.24} depthWrite={false} vertexColors/></mesh>
+    </>}
     <mesh geometry={g.lights}><meshStandardMaterial vertexColors emissive="#fff1d4" emissiveIntensity={lights*2.81}/></mesh>
     <Trees type="oak" trees={shrubs.oak}/>
     <Trees type="bush" trees={shrubs.bush}/>

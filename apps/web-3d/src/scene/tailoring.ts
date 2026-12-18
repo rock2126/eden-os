@@ -19,6 +19,25 @@ type Detail={count:number;color?:THREE.Texture;normal?:THREE.Texture;retired?:nu
 const cache=new Map<string,Detail>();
 const loader=new THREE.TextureLoader();
 
+// Keep decoding and format conversion off the frame that first draws
+// the face. The bitmap already uses glTF's top-left UV orientation.
+async function readPlate(path:string){
+  if(typeof createImageBitmap==="function"){
+    try{
+      const res=await fetch(path);
+      if(!res.ok)return;
+      const bitmap=await createImageBitmap(await res.blob(),{colorSpaceConversion:"none",premultiplyAlpha:"none"});
+      const texture=new THREE.Texture(bitmap);
+      texture.needsUpdate=true;
+      texture.addEventListener("dispose",()=>bitmap.close());
+      return texture;
+    }catch{
+      // Some browsers expose ImageBitmap without a WebP decoder.
+    }
+  }
+  return loader.loadAsync(path).catch(()=>undefined);
+}
+
 // Only close-ups pay for the original fabric weave and seam normals. Moving
 // between rooms never blocks a character's rig or changes the shader variant.
 function acquire(name:string){
@@ -28,14 +47,15 @@ function acquire(name:string){
     cache.set(name,item);
     const hair=name.startsWith("hair/");
     const singular=hair||name.startsWith("portrait/");
-    const load=(key:"color"|"normal",suffix:string)=>
-      loader.load("/materials/"+(singular?"":"wardrobe/")+name+suffix+".webp",tex=>{
-        if(cache.get(name)!==item){tex.dispose();return}
-        tex.flipY=false;
-        tex.anisotropy=4;
-        tex.colorSpace=!hair&&key==="color"?THREE.SRGBColorSpace:THREE.NoColorSpace;
-        item[key]=tex;
-      });
+    const load=async(key:"color"|"normal",suffix:string)=>{
+      const tex=await readPlate("/materials/"+(singular?"":"wardrobe/")+name+suffix+".webp");
+      if(!tex)return;
+      if(cache.get(name)!==item){tex.dispose();return}
+      tex.flipY=false;
+      tex.anisotropy=4;
+      tex.colorSpace=!hair&&key==="color"?THREE.SRGBColorSpace:THREE.NoColorSpace;
+      item[key]=tex;
+    };
     load("color","");
     if(!singular&&name!=="male_elegantsuit01")load("normal","-n");
     entry=item;

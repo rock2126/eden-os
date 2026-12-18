@@ -7,7 +7,7 @@ export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "cit
 export type DayNightMode = "auto" | "day" | "sunset" | "night";
 export type CameraMode = "orbit" | "first_person" | "follow" | "tour";
 export const SCENIC_VIEWS={
-  tennis:"西湾网球",whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步"
+  tennis:"西湾网球",metro:"西湾列车",whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步"
 } as const;
 export type ScenicView=keyof typeof SCENIC_VIEWS;
 export const scenicKeys=Object.keys(SCENIC_VIEWS) as ScenicView[];

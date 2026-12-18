@@ -35,15 +35,25 @@ describe("local material library",()=>{
     for(const id of residentModels)expect(portraitTile(id),id).toBeGreaterThanOrEqual(0);
     expect(portraitTile("unknown")).toBe(-1);
   });
-  it("loads only local garment maps on approach and reuses a shared outfit",()=>{
+  it.each(["loader","bitmap"])("loads only local garment maps on approach and shares them using %s",async mode=>{
     vi.useFakeTimers();
     vi.stubGlobal("window",globalThis);
     const requested=new Set();
     const released=vi.fn();
-    const load=vi.spyOn(THREE.TextureLoader.prototype,"load").mockImplementation((url,done)=>{
+    const inspect=url=>{
       requested.add(url);
       const bytes=local(url);
       expect(bytes.toString("ascii",8,12),url).toBe("WEBP");
+    };
+    const request=vi.fn(async url=>{
+      inspect(url);
+      return {ok:true,blob:async()=>({url})};
+    });
+    const decode=vi.fn(async()=>({width:128,height:128,close:released}));
+    vi.stubGlobal("createImageBitmap",mode==="bitmap"?decode:undefined);
+    vi.stubGlobal("fetch",request);
+    const load=vi.spyOn(THREE.TextureLoader.prototype,"load").mockImplementation((url,done)=>{
+      inspect(url);
       const t=new THREE.Texture();
       t.addEventListener("dispose",released);
       done(t);
@@ -54,19 +64,49 @@ describe("local material library",()=>{
     try {
       for(const entry of outfits)entry.update(52,.04);
       expect(load).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
+      for(const entry of outfits)entry.update(4,.04);
+      await vi.advanceTimersByTimeAsync(0);
       for(const entry of outfits){
         entry.update(4,.04);
         expect(entry.uniforms.uFabricColor.value?.isTexture).toBe(true);
         expect(entry.uniforms.uLoom.value.x).toBeGreaterThan(0);
       }
       expect(requested.size).toBeGreaterThan(12);
-      expect(load.mock.calls).toHaveLength(requested.size);
+      expect(load.mock.calls).toHaveLength(mode==="bitmap"?0:requested.size);
+      expect(request.mock.calls).toHaveLength(mode==="bitmap"?requested.size:0);
+      expect(decode.mock.calls).toHaveLength(request.mock.calls.length);
       for(const entry of outfits)entry.update(52,.04);
       vi.advanceTimersByTime(4000);
       expect(released).toHaveBeenCalledTimes(requested.size);
     } finally {
       for(const entry of outfits)entry.dispose();
       load.mockRestore();
+      material.dispose();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+  it("closes late bitmaps when a close-up leaves before the decode completes",async()=>{
+    vi.useFakeTimers();
+    vi.stubGlobal("window",globalThis);
+    vi.stubGlobal("fetch",async()=>({ok:true,blob:async()=>({})}));
+    const finish=[],close=vi.fn();
+    vi.stubGlobal("createImageBitmap",()=>new Promise(resolve=>finish.push(()=>resolve({close}))));
+    const material=new THREE.MeshStandardMaterial();
+    const detail=tailoring("artist",material);
+    try{
+      detail.update(1,.04);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(finish.length).toBeGreaterThan(2);
+      detail.dispose();
+      await vi.advanceTimersByTimeAsync(4000);
+      for(const done of finish)done();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(close).toHaveBeenCalledTimes(finish.length);
+      expect(detail.uniforms.uLoom.value.x).toBe(0);
+    }finally{
+      detail.dispose();
       material.dispose();
       vi.unstubAllGlobals();
       vi.useRealTimers();

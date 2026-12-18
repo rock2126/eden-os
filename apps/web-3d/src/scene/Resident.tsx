@@ -1,3 +1,4 @@
+import {fitCuffs} from "./footPlant";
 import {screenFor} from "./desktop";
 import {FieldKit} from "./FieldKit";
 import {fieldKit} from "./reporting";
@@ -77,6 +78,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const emotions=expression(seed);
   emotions.update(0,1,"portrait",0);
   const blink=emotions.blink,speech={value:0};
+  fitCuffs(distant);
   const coarse = distant.geometry;
   const resident=!visitor&&!athlete&&!uniform;
   const apron=resident?workApron(mesh):undefined;
@@ -155,6 +157,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.uniforms.uMouth={value:mouth};
     shader.uniforms.uBlink=blink;
     shader.uniforms.uSpeech=speech;
+    shader.uniforms.uSeat={value:gait.seat};
     shader.uniforms.uArticulation={value:gait.articulation};
     shader.uniforms.uFeeling={value:emotions.values};
     shader.uniforms.uGaze={value:emotions.eyes};
@@ -171,7 +174,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       uniform float uBlink,uSpeech,uMouth,uPart,uVergence;
       uniform vec4 uEyes,uFeeling;
       uniform bool uCoiled;
-      uniform vec2 uGaze,uArticulation;
+      uniform vec2 uGaze,uArticulation,uSeat;
     `+shader.vertexShader
     .replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
       ${opticalNormal}`)
@@ -183,6 +186,16 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       ${locks.pony?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+swayTail(vFace)*uEyes.w;":
         locks.fall?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+drapeHair(vFace)*uEyes.w;":""}
       ${fabric?coastVertex:athlete?wind:""}
+    `).replace("#include <skinning_vertex>",`#include <skinning_vertex>
+      // The trouser or skirt follows the bones until the fabric meets
+      // the chair; the forward edge releases progressively over the knee.
+      if(uSeat.y>0. && transformed.y<uSeat.x+.016){
+        float delta=uSeat.x-transformed.y;
+        float seatTop=uSeat.y*(1.-smoothstep(.223,.312,transformed.z))
+          *(1.-smoothstep(.167,.228,delta));
+        float bulge=.022-min(.022,abs(delta));
+        transformed.y+=seatTop*(max(0.,delta)+bulge*bulge/.088-.002);
+      }
     `);
     shader.fragmentShader=`${anatomy}
       ${textileDeclarations}
@@ -382,6 +395,7 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
   const previous=useRef(-1);
   useEffect(()=>()=>rig.dispose(),[rig]);
   useFrame(({camera,clock},dt)=>{
+    if(walker?.current.dormant)return;
     const time=clock.elapsedTime;
     rig.root.getWorldPosition(position);
     const d2=camera.position.distanceToSquared(position);

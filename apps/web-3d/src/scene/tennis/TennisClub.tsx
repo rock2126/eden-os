@@ -157,18 +157,22 @@ function Floodlight({end,power}:{end:number;power:number}){
 
 export const TennisClub=memo(function TennisClub(){
   const touring=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="tennis");
+  const railView=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="metro");
   const [near,setNear]=useState(false);
   useEffect(()=>touring?silenceCourt:undefined,[touring]);
   const {lights}=useAtmosphere();
   useFrame(({camera})=>{
     const {x,y,z}=camera.position;
-    const next=(x-court.x)**2+y*y+(z-court.z)**2<(near?13225:9409);
+    const next=!railView&&(x-court.x)**2+y*y+(z-court.z)**2<(near?13225:9409);
     if(next!==near)setNear(next);
   });
   return <group position={[court.x,court.y,court.z]} rotation={[0,PI/2,0]} name="西湾网球场">
-    <Clubhouse/>
-    {(near||touring)&&<>
+    <Clubhouse distant={railView}/>
+    {!railView&&(near||touring)&&<>
       <Suspense fallback={null}><Practice/></Suspense>
+      {/* The carriage never enters either light cone. Keeping this rig
+          out of the train view avoids relinking every lit material twice
+          when the camera crosses the neighbouring block. */}
       {lights>.31&&[-1,1].map(k=><Floodlight key={k} end={k} power={lights}/>)}
     </>}
   </group>;
