@@ -1,3 +1,4 @@
+import {panelFinish,vinylSphere} from "./beachBall";
 import {beachBalls,sandCollider} from "./coastLayout";
 import {beachHeight} from "./terrain";
 import { useEffect,useMemo, useRef } from "react";
@@ -112,20 +113,7 @@ function BouncyBall({ spec }: { spec: BallSpec }) {
   const rbRef = useRef<RapierRigidBody>(null);
   const shadow=beachBalls[Number(spec.id.substring(5))-1];
   useEffect(()=>()=>{shadow?.set(0,0,0,0);},[shadow]);
-  const ball=useMemo(()=>{
-    const geom=new THREE.SphereGeometry(spec.radius,40,26).toNonIndexed();
-    const uv=geom.attributes.uv;
-    const colors=[];
-    const white=new THREE.Color("#f6ebd4"),color=new THREE.Color(spec.color);
-    for(let i=0;i<uv.count;i+=3){
-      const u=(uv.getX(i)+uv.getX(i+1)+uv.getX(i+2))/3;
-      const v=uv.getY(i);
-      const c=v<.1||v>.9||Math.floor(u*8)%2===0?white:color;
-      for(let j=0;j<3;j++)colors.push(c.r,c.g,c.b);
-    }
-    geom.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
-    return geom;
-  },[spec]);
+  const ball=useMemo(()=>vinylSphere(spec.radius),[spec.radius]);
   useFrame(({clock},delta)=>{
     const rb=rbRef.current;
     if(!rb)return;
@@ -188,7 +176,8 @@ function BouncyBall({ spec }: { spec: BallSpec }) {
           }
         }}
       >
-        <meshStandardMaterial vertexColors roughness={.35}/>
+        <meshPhysicalMaterial color={spec.color} roughness={.394} clearcoat={.31}
+          clearcoatRoughness={.26} onBeforeCompile={panelFinish}/>
       </mesh>
     </RigidBody>
   );

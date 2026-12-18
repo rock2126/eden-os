@@ -11,12 +11,13 @@ const color=(r,g,b,t)=>"rgb("+[r,g,b].map(v=>Math.min(255,Math.round(t*v))).join
 for(const side of [-1,1]){
   for(let i=68;i>=0;i--){
     const f=(i+.25*random())/69;
-    const u=.078+.918*f;
+    const u=.078+.884*f;
     const base=h*(1-u);
     const sweep=(.78+random()*.29)*Math.sin(Math.PI*(.024+.962*f)**.831)**.543;
     const out=side*335*sweep;
     const width=(19+15*random())*(1-.41*f);
-    const lift=(48+295*f+41*random())*sweep;
+    // Keep the terminal leaflets intact when the lookup is minified.
+    const lift=Math.min((48+295*f+41*random())*sweep,base-12);
     const curl=(random()-.57)*59+15;
     function point(t,d){
       const bow=Math.sin(t*Math.PI);

@@ -186,6 +186,7 @@ export function WaterfrontSurfaces() {
   const mirror = useMemo(() => ({
     texture: surface.getRenderTarget().texture,
     projection: u.textureMatrix.value as THREE.Matrix4,
+    origin: surface.position,
   }), [surface,u]);
   return (
     <>

@@ -93,7 +93,7 @@ function pavementLightMap() {
   return map;
 }
 
-type Reflections = { texture: THREE.Texture; projection: THREE.Matrix4 };
+type Reflections = { texture: THREE.Texture; projection: THREE.Matrix4; origin: THREE.Vector3 };
 
 function useRoadMaterial(asphalt:boolean, reflection: Reflections, radiance:THREE.Texture) {
   const t = useCityTextures();
@@ -109,6 +109,7 @@ function useRoadMaterial(asphalt:boolean, reflection: Reflections, radiance:THRE
     mat.onBeforeCompile=(shader)=>{
       Object.assign(shader.uniforms,{
         uMirror:{value:reflection.texture}, uProjection:{value:reflection.projection},
+        uOrigin:{value:reflection.origin},
         uRadiance:{value:radiance}, uWetness:wetness, uLights:lights,
       });
       shader.vertexShader = "varying vec3 vStreet;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
@@ -119,10 +120,13 @@ function useRoadMaterial(asphalt:boolean, reflection: Reflections, radiance:THRE
         uniform sampler2D uMirror, uRadiance;
         uniform float uWetness, uLights;
         uniform mat4 uProjection;
+        uniform vec3 uOrigin;
         varying vec3 vStreet;
       `+shader.fragmentShader.replace("#include <opaque_fragment>",/* glsl */ `
         vec2 light = texture2D(uRadiance,vStreet.xz/128.+.5).rg;
-        vec4 mirrored = uProjection * vec4(vStreet.x,-vStreet.z,0.,1.);
+        // The reflector matrix includes the moving water patch's model transform.
+        vec2 street = vStreet.xz - uOrigin.xz;
+        vec4 mirrored = uProjection * vec4(street.x,-street.y,0.,1.);
         vec2 lookup = mirrored.xy / mirrored.w;
         vec2 slope = texture2D(normalMap, vNormalMapUv).rg-.5;
         float valley = texture2D(roughnessMap,vRoughnessMapUv*.19).g;
@@ -146,7 +150,21 @@ function useRoadMaterial(asphalt:boolean, reflection: Reflections, radiance:THRE
 
 function streetDetails() {
   const objects = new MeshBuilder(), emitters = new MeshBuilder();
+  const border = new MeshBuilder(), beds = new MeshBuilder();
   const shrubs:Tree[] = [];
+  function planter(x:number,z:number,w:number,d:number,color:string) {
+    // Leave a real recess for the soil and roots inside the stone rim.
+    border.box([x,.159,z],[w-.073,.383,d-.073],color);
+    border.box([x,.053,z],[w-.044,.072,d-.044],"#575452");
+    border.box([x,.328,z],[w-.026,.037,d-.026],"#736b62");
+    for (const side of [-1,1]) {
+      border.box([x,.377,z+(d-.097)*.5*side],[w,.073,.097],color);
+      border.box([x+(w-.097)*.5*side,.377,z],[.097,.073,d-.194],color);
+    }
+    const a=(w-.189)*.5,b=(d-.189)*.5;
+    beds.quad([x-a,.365,z+b],[x+a,.365,z+b],[x+a,.365,z-b],[x-a,.365,z-b],
+      "#bfaa90",w*.97,d*.97);
+  }
   const steel="#424958", warm="#ffce89";
   for(const [x,z] of lamps) {
     const offset = -Math.sign(x);
@@ -159,19 +177,18 @@ function streetDetails() {
     emitters.box([x,.62,z],[.17,.086,.17],warm);
   }
   for (let x=-32;x<45;x+=8) {
-    objects.box([x,.19,33.3],[3.6,.44,1.2],"#b7ad98");
-    objects.box([x,.4,33.3],[3.34,.07,.97],"#493a2a");
-    for(let j=-2;j<=2;j++) shrubs.push([x+j*.68,.4,33.3,.71]);
+    planter(x,33.3,3.6,1.2,"#b7ad98");
+    for(let j=-2;j<=2;j++) shrubs.push([x+j*.68,.351,33.3+.07*Math.sin(j*2+x),.82+.09*Math.cos(x+j)]);
   }
   for (const side of [-1,1]) {
     for (const z of planterRows) {
       const x=5.46*side;
-      objects.box([x,.19,z],[.89,.44,2.32],"#8e8b7f");
-      for(let j=-1;j<=1;j++) shrubs.push([x,.35,z+j*.73,.712]);
+      planter(x,z,.89,2.32,"#918a7b");
+      for(let j=-1;j<=1;j++) shrubs.push([x,.35,z+j*.73,.75+.068*Math.cos(z+j)]);
       emitters.box([x-.445*side,.25,z],[.03,.05,1.96],warm);
     }
   }
-  return {objects:objects.build(),lights:emitters.build(),shrubs};
+  return {objects:objects.build(),lights:emitters.build(),border:border.build(),beds:beds.build(),shrubs};
 }
 
 export function Boulevards({ mirror, surfaces }: { mirror: Reflections; surfaces:RefObject<THREE.Group> }) {
@@ -181,6 +198,7 @@ export function Boulevards({ mirror, surfaces }: { mirror: Reflections; surfaces
   useEffect(()=>()=>lightMap.dispose(),[lightMap]);
   const roads = useMemo(buildStreets,[]);
   const details = useMemo(streetDetails,[]);
+  const {soil} = useCityTextures();
   const asphalt = useRoadMaterial(true,mirror,lightMap);
   const tiles = useRoadMaterial(false,mirror,lightMap);
   return (
@@ -194,6 +212,12 @@ export function Boulevards({ mirror, surfaces }: { mirror: Reflections; surfaces
       <mesh geometry={roads.paint} receiveShadow><Surface kind="stucco" roughness={.63} bevel={0}/></mesh>
       <mesh geometry={details.objects} castShadow receiveShadow>
         <Surface kind="steel" metalness={.31} roughness={.54} />
+      </mesh>
+      <mesh geometry={details.border} castShadow receiveShadow>
+        <Surface kind="cement" relief={.88} roughness={.87} bevel={.006}/>
+      </mesh>
+      <mesh geometry={details.beds} receiveShadow>
+        <meshStandardMaterial map={soil} vertexColors roughness={.98}/>
       </mesh>
       <mesh geometry={details.lights}>
         <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.66+lights*4.1)} />
