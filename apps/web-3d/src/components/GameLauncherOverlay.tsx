@@ -1,3 +1,4 @@
+import { EdenMark } from "./EdenMark";
 import { useProgress } from "@react-three/drei";
 import { ResidentPortrait } from "./ResidentPortrait";
 import { citizenCode } from "../residents";
@@ -172,22 +173,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
           }}
         >
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-            <div
-              style={{
-                width: 62,
-                height: 62,
-                borderRadius: 18,
-                background: "linear-gradient(135deg, #06b6d4, #6366f1 52%, #ec4899)",
-                display: "grid",
-                placeItems: "center",
-                fontWeight: 900,
-                fontSize: 30,
-                color: "#fff",
-                boxShadow: "0 0 42px rgba(56, 189, 248, 0.45)",
-              }}
-            >
-              E
-            </div>
+            <EdenMark size={62} />
             <div style={{ textAlign: "center" }}>
               <div style={{ fontSize: 32, fontWeight: 900, letterSpacing: "0.08em", color: "#f8fafc" }}>
                 EDEN<span style={{ color: "#38bdf8" }}>OS</span>

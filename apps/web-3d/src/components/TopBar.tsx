@@ -1,3 +1,4 @@
+import { EdenMark } from "./EdenMark";
 import { citizenCode } from "../residents";
 import {
   Clock,
@@ -158,6 +159,7 @@ export function TopBar() {
       <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         <button
           onClick={returnToTitle}
+          aria-label="EdenOS · 返回主菜单"
           title="返回游戏主菜单首页"
           style={{
             display: "flex",
@@ -168,22 +170,7 @@ export function TopBar() {
             padding: 0,
           }}
         >
-          <div
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: 8,
-              background: "linear-gradient(135deg, #06b6d4, #ec4899)",
-              display: "grid",
-              placeItems: "center",
-              fontWeight: 900,
-              fontSize: 13,
-              color: "#fff",
-              boxShadow: "0 2px 10px rgba(6, 182, 212, 0.35)",
-            }}
-          >
-            E
-          </div>
+          <EdenMark size={26} />
           <span
             className="hide-on-xs"
             style={{ fontWeight: 800, fontSize: 13, letterSpacing: "0.02em", color: "#f8fafc" }}
