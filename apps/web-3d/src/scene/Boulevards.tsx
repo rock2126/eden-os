@@ -40,6 +40,14 @@ function buildStreets() {
       }
     }
   }
+  // Asphalt lay-by, cut into the promenade. Centre of the wheels
+  // follows the same shallow S curve as the exiting car.
+  const x=BERTH.x;
+  road.quad([x-4.48,.033,31.12],[x-3.28,.033,32.56],[x+3.28,.033,32.56],[x+4.48,.033,31.12],"white",1.85,.37);
+  for(const s of [-1,1]){
+    paint.box([x+s*2.78,.042,31.97],[.08,.01,1.012],cream);
+    paint.box([x+s*2.53,.042,32.44],[.56,.01,.08],cream);
+  }
   // A paved circulatory lane around the raised square, with dashed yield marks.
   for(let i=0;i<128;i++){
     const a=i*Math.PI/64,b=(i+1)*Math.PI/64;
@@ -156,10 +164,10 @@ function streetDetails() {
   }
   for (const side of [-1,1]) {
     for (const z of planterRows) {
-      const x=5.59*side;
-      objects.box([x,.19,z],[1.37,.44,2.7],"#8e8b7f");
-      for(let j=-1;j<=1;j++) shrubs.push([x,.35,z+j*.8,.95]);
-      emitters.box([x-.69*side,.25,z],[.03,.05,2.23],warm);
+      const x=5.46*side;
+      objects.box([x,.19,z],[.89,.44,2.32],"#8e8b7f");
+      for(let j=-1;j<=1;j++) shrubs.push([x,.35,z+j*.73,.712]);
+      emitters.box([x-.445*side,.25,z],[.03,.05,1.96],warm);
     }
   }
   return {objects:objects.build(),lights:emitters.build(),shrubs};

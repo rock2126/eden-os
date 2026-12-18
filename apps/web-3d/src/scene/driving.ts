@@ -26,7 +26,7 @@ function parkingSpace(){
 }
 
 const startOfTour=parkingSpace();
-const curbZ=31.46;
+const curbZ=31.56;
 export const driverSeat={x:-.392,z:-.146,height:.402};
 export const knobAngle=()=>-roadster.car.motion.steer*1.67;
 export function seatPosition(pose:LiveVehicleState){
@@ -227,6 +227,14 @@ export function drive(car:Motor,dt:number,time:number,wet=false,player?:{x:numbe
   pose.yaw=yaw;pose.distance=motion.distance;
   // Claim the lane as soon as the merge starts, including a red-light stop
   // before the rear axle has physically left the bay.
+  // Reserve the zebra by arc length once the front bumper has passed
+  // the line. A slow vehicle turning into a crossing can otherwise appear
+  // safe in a purely straight-line estimate of its time of arrival.
+  pose.crossingId=undefined;
+  for(const hit of gates[lane]){
+    const gap=cycle(hit.distance-motion.distance+length/2,length)-length/2;
+    if(gap<nose+1.78&&gap> -nose-1.14)pose.crossingId=hit.crossing.id;
+  }
   pose.parked=trip&&startOfTour+length-motion.distance<.003;
   LIVE_VEHICLES.set(id,pose);
   return trip && startOfTour+length-motion.distance<.003;

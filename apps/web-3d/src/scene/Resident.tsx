@@ -9,6 +9,7 @@ import { useAtmosphere } from "./Atmosphere";
 import { inheritFace, faceOf, eyeLevel, blinkAt,expressionVertex } from "./facialShape";
 import type {WalkerPose} from "./pedestrians";
 import { GardenTool,Tablet,PorcelainCup } from "./WorkTools";
+import {Bedding} from "./Bedding";
 import { createGait, type Activity } from "./residentMotion";
 
 interface Props {
@@ -238,6 +239,7 @@ function Character({appearance, citizen, watering=false, speed, activity, select
     <group ref={posture} position={headshot?[0,-rig.headCentre.y-.022,0]:[0,0,0]}>
       <primitive object={rig.root} dispose={null}/>
     </group>
+    {citizen&&walker&&<Bedding body={walker.current} seed={appearance.seed} height={rig.height}/>}
     {activity==="meal"&&<group ref={cup} visible={false}><PorcelainCup/></group>}
     {activity==="carry"&&<group ref={bag}>
       <mesh position={[0,-.047,0]} rotation={[0,Math.PI/2,0]}><torusGeometry args={[.078,.006,5,18]}/><meshStandardMaterial color="#785439"/></mesh>

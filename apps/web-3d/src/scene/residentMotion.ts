@@ -113,7 +113,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
     const work=.086*read+.078*computer+.138*craft;
     const tired=activity==="rest"?.11:0;
     const bend=.56*tend+.445*transition+.081*sit+work+tired;
-    const lean=(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.03;
+    const lean=(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188;
     const chestYaw=sample[C.ChestYaw]*walkPower+.03*turnSpeed+
       (.019*sway*idle*free+.044*talk)*Math.sin(1.45*t)+.24*gaze-.042*steering;
     const roll=sample[C.ChestRoll]*walkPower-.021*turnSpeed*walk;
@@ -127,7 +127,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
     const nod=root?.nod??0;
     const headPitch=.026*sway*Math.cos(t*1.38)+sample[C.HeadPitch]*walkPower*.47+
       .44*read+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
-      .36*tired+.29*craft+.081*transition+.054*walk-.72*lean;
+      .36*tired+.29*craft+.081*transition+.054*walk-.72*lean+.102*sleep;
     bones.Neck.rotation.set(headPitch*.39,turn*.36,-roll*.36);
     head.rotation.set(.61*headPitch,.64*turn,.024*sway*Math.sin(.94*t)-.41*roll+.061*talk);
     moveLeft(pose,sample,chest);

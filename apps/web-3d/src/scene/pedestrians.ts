@@ -2,7 +2,7 @@ import type { AgentProfile,BuiltStructureRecord,FarmPlotRecord } from "@eden/sha
 import { LIVE_VEHICLES, furnitureColliders,STATIC_COLLIDERS,type AabbCollider } from "./worldPhysics";
 import { lamps,marketStalls,cityStands,planterRows,restPods,inStreet,streets } from "./streetLayout";
 
-import {placeById,type ResidentVisit} from "@eden/shared";
+import {BERTH,placeById,type ResidentVisit} from "@eden/shared";
 import {crossings,curb,crossesOnRed,safeToEnter,signalAt,temperament,type Crossing,type Temperament} from "./trafficRules";
 export interface FootPoint {x:number;z:number;crossing?:Crossing}
 export interface Destination extends FootPoint {yaw?:number;visit?:ResidentVisit}
@@ -27,6 +27,9 @@ export interface WalkerPose extends FootPoint,Movement {
   partnerId?:string;
   liftFloor?:number;
   liftOpen?:number;
+  liftQueue?:FootPoint;
+  inHall?:boolean;
+  detour?:FootPoint;
   interest?:number;
   effort?:number;
 }
@@ -42,8 +45,9 @@ const stalls=[
 const furniture=[
   ...furnitureColliders,
   ...stalls,
-  ...planterRows.flatMap(z=>[-5.59,5.59].map(x=>box(x,z,1.37,2.7))),
+  ...planterRows.flatMap(z=>[-5.46,5.46].map(x=>box(x,z,.89,2.32))),
   ...Array.from({length:10},(_,i)=>box(-32+i*8,33.3,3.6,1.2)),
+  box(BERTH.x,31.56,4.53,1.856),box(-20.86,34.55,.59,.59),
   box(0,0,2.7,2.7),
 ];
 
@@ -92,7 +96,7 @@ export class Walkways {
     const boxes=[...STATIC_COLLIDERS,...buildings.map(b=>box(b.posX,b.posZ,5.3,4.7))];
     const crops=beds.map(b=>box(b.posX,b.posZ,3.14,3.14));
     this.walls=[...boxes,...stalls,box(0,0,2.4,2.4)].map(b=>expand(b,.14));
-    this.scenery=[...furnitureColliders,...crops,...planterRows.flatMap(z=>[-5.59,5.59].map(x=>box(x,z,1.39,2.7)))]
+    this.scenery=[...furnitureColliders,...crops,...planterRows.flatMap(z=>[-5.46,5.46].map(x=>box(x,z,.89,2.32)))]
       .map(b=>expand(b,.185));
     this.solids=[...boxes,...furniture,...crops].map(b=>expand(b,.34));
     // Corners on the inside of a pavement, and points on both sides of
@@ -192,12 +196,19 @@ export class Walkways {
           if(!q||q.to!==path[j+1])continue;
           const a=path[j],b=q.to;
           const len=distance(a,b);
-          const offset=(p:FootPoint)=>({x:p.x-(b.z-a.z)*.355/len,z:p.z+(b.x-a.x)*.355/len});
+          const offset=(p:FootPoint)=>({x:p.x-(b.z-a.z)*.402/len,z:p.z+(b.x-a.x)*.402/len});
           const first=offset(a),last=offset(b);
-          const shift=this.walkable(path[j-1]??start,first)&&this.walkable(last,path[j+2]??end)&&this.clear(first,last);
-          path[j]=shift?first:a;
-          path[j+1]={...(shift?last:b),crossing:q.crossing};
-          j++;
+          // Keep the same lateral separation even when arriving at the
+          // curb obliquely. Use the portal as an extra waypoint on the
+          // pavement instead of sending one stream down the centre line.
+          const approach=path[j-1]??start;
+          const exit=path[j+2]??end;
+          const valid=this.clear(first,last)&&this.walkable(a,first)&&this.walkable(b,last);
+          const strip=valid?[first,{...last,crossing:q.crossing}]:[a,{...b,crossing:q.crossing}];
+          if(valid&&!this.walkable(approach,first))strip.unshift(a);
+          if(valid&&!this.walkable(last,exit))strip.push(b);
+          path.splice(j,2,...strip);
+          j+=strip.length-1;
         }
         return path;
       }
@@ -284,10 +295,40 @@ function stopAtRoad(body:WalkerPose,q:Crossing,time:number){
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const angleDiff=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 
+function room(p:FootPoint,b:WalkerPose){
+  let nearest=3;
+  for(const other of livePedestrians.values()){
+    if(other===b||other.vehicleId||Math.abs(b.y-other.y)>.7)continue;
+    const x=p.x-other.x,z=p.z-other.z;
+    nearest=Math.min(nearest,x*x+z*z);
+  }
+  return nearest;
+}
+function sidestep(b:WalkerPose,goal:FootPoint,tx:number,tz:number,layout:Walkways,dt:number){
+  const r=room(b,b);
+  if(r>.94)return;
+  let best=-Infinity,winner;
+  for(const sign of [-1,1]){
+    for(const step of [.58,.29,.117,.068,.031]){
+      const p={x:b.x+tz*step*sign,z:b.z-tx*step*sign};
+      if(!layout.walkable(b,p)||!layout.walkable(p,goal))continue;
+      const clearance=room(p,b);
+      const score=Math.min(.96,clearance)+step*.13-sign*.019;
+      if(clearance<r+.004||score<=best)continue;
+      const u=Math.min(.61*dt,step)*sign;
+      const end={x:b.x+tz*u,z:b.z-tx*u};
+      if(room(end,b)<Math.min(.211,r)-1e-5)continue;
+      winner=end;best=score;
+    }
+  }
+  return winner;
+}
+
 /** Steer into a corner before reaching the vertex, only on clear pavement.
  * At a crossing the curb itself must be reached before making a decision. */
 export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,layout:Walkways,time?:number){
   body.clock=time??body.clock+dt;
+  const queued=body.yieldTime;
   body.wait=undefined;
   if(dt<=0)return;
   if(path.length===0){body.speed=0;body.turnRate=0;body.crossingChoice=undefined;return;}
@@ -353,8 +394,9 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
     const predicted=sign+Math.sin(other.yaw-heading)*other.speed*approach;
     if(Math.abs(sign)>.69&&Math.abs(predicted)>.59)continue;
     if(otherFwd>desired+.03&&ahead>.66)continue;
-    if(d<.79 && !crossing && !other.wait)continue;
-    const queue=otherFwd>.16&&Math.abs(otherFwd-other.speed)<.19||other.wait;
+    if(d<.79&&!crossing&&ahead>d+.44)continue;
+    if(crossing&&other.crossingChoice?.id!==crossing.id&&ahead<.28&&Math.abs(sign)>.39)continue;
+    const queue=Math.cos(other.yaw-heading)>.7&&(otherFwd>.16||other.wait);
     nearest=ahead;
     if(!queue&&!crossing){
       const right=sign>-.17?-1:1;
@@ -366,21 +408,37 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
         if(layout.walkable(body,alternate)&&layout.walkable(alternate,goal))avoid=-right*amount;
       }
     }
-    if(Math.abs(sign)<.53&&(!avoid||ahead<.78)){
-      desired=Math.min(desired,Math.sqrt(6.1*Math.max(0,ahead-.69)));
+    if(Math.abs(sign)<(crossing?.472:.498)&&(!avoid||ahead<.78)){
+      desired=Math.min(desired,Math.sqrt(6.1*Math.max(0,ahead-Math.sqrt(.63*.63-sign*sign))));
       if(desired<.04)body.wait="queue";
     }
   }
   body.yieldTime=body.wait==="queue"?body.yieldTime+dt:0;
-  if(body.yieldTime>2 && !crossing){
-    // A stationary queue may have moved to the doorway. Try another
-    // legal approach instead of pushing through the person in front.
-    for(const s of [-1,1]){
-      const p={x:body.x+tz*s*.74,z:body.z-tx*s*.74};
-      if(layout.walkable(body,p)&&layout.walkable(p,goal)){
-        path.unshift(p);
-        body.yieldTime=0;
-        break;
+  // A passing step may need to be much shorter than a metre beside
+  // furniture. If the other walker is head-on, sidestep before advancing.
+  if((body.yieldTime>.28||queued>.28)&&!crossing){
+    if(body.detour===path[0]&&body.yieldTime>1.08&&path.length>1){
+      path.shift();
+      body.detour=undefined;
+      body.yieldTime=0;
+      return;
+    }
+    const side=sidestep(body,goal,tx,tz,layout,dt);
+    if(side){
+      body.yieldTime=queued+dt;
+      body.speed=distance(body,side)/dt;
+      body.x=side.x;body.z=side.z;
+      return;
+    }
+    if(body.yieldTime>1.48&&body.detour!==path[0]){
+      for(const s of [-1,1]){
+        const p={x:body.x+tz*s*.73-tx*.21,z:body.z-tx*s*.73-tz*.21};
+        if(layout.walkable(body,p)&&layout.walkable(p,goal)&&room(p,body)>.286){
+          body.detour=p;
+          path.unshift(p);
+          body.yieldTime=0;
+          break;
+        }
       }
     }
   }
@@ -392,9 +450,21 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
     const lateral=body.sidestep*step;
     const to={x:body.x+dx+tz*lateral,z:body.z+dz-tx*lateral};
     if(layout.walkable(body,to)&&layout.walkable(to,goal)){
-      dx+=tz*lateral;dz-=tx*lateral;
+      // A steering correction rotates the velocity. Adding it to the
+      // existing velocity would compound the extra speed every frame.
+      const inv=1/Math.hypot(1,body.sidestep);
+      dx=(dx+tz*lateral)*inv;dz=(dz-tx*lateral)*inv;
       body.yaw=turn(body.yaw,Math.atan2(dx,dz),dt*6);
     }
+  }
+  // The forecast is a comfort distance. Also apply a hard shoulder
+  // clearance at the actual position, independent of the rendering rate.
+  const candidate={x:body.x+dx,z:body.z+dz};
+  if(room(candidate,body)<.213&&room(candidate,body)<room(body,body)-1e-6){
+    body.speed=0;
+    body.wait="queue";
+    body.yieldTime=queued+dt;
+    return;
   }
   body.speed=Math.hypot(dx,dz)/dt;
   body.x+=dx;body.z+=dz;

@@ -18,7 +18,7 @@ export interface Place {
 
 export const APARTMENTS = { x:-29, z:12, width:7.64, depth:7.56, lobbyHeight:3.66, floor:3.09 };
 export const LIFT = {x:APARTMENTS.x,z:APARTMENTS.z-2.55};
-export const BERTH = {x:-21.2,z:32.62};
+export const BERTH = {x:-19.79,z:32.974};
 export function apartmentFor(number:number) {
   const index=Math.max(0,number-1);
   const floor=Math.floor(index/4)+1;
@@ -39,7 +39,7 @@ export const benches = [
   {id:"north",venue:"plaza",x:0,z:-4.89,yaw:0,ground:.3},
   {id:"reading",venue:"lobby",x:-31.98,z:12.23,yaw:Math.PI/2,ground:.14},
   {id:"meeting",venue:"lobby",x:-26.02,z:12.23,yaw:-Math.PI/2,ground:.14},
-  ...Array.from({length:10},(_,i)=>({id:"sea-"+i,venue:"coast" as const,x:-30.5+i*8,z:35.2,yaw:0,ground:-.067})),
+  ...Array.from({length:10},(_,i)=>({id:"sea-"+i,venue:"coast" as const,x:-30.5+i*8,z:36.06,yaw:0,ground:-.067})),
 ] as const;
 
 function makePlaces(): Place[] {
@@ -83,7 +83,7 @@ function makePlaces(): Place[] {
     stand("plaza",3.06*Math.sin(angle),3.06*Math.cos(angle));
   }
   for(const x of [-22,-18,-14])for(const dx of [-.72,.72])stand("market",x+dx,x===-18?-12.12:-11.27,Math.PI);
-  for(const x of [-30,-25,-21,-16,-12,-4,1,5,12,17,20,27])stand("coast",x,32.32,0);
+  for(const x of [-30,-25,-22.88,-16,-12,-4,1,5,12,17,20,27])stand("coast",x,32.32,0);
   places.push({venue:"road",id:"roadster",x:BERTH.x-1.24,z:BERTH.z,yaw:Math.PI});
   return places;
 }

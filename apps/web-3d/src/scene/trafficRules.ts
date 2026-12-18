@@ -71,6 +71,8 @@ export function crossesOnRed(traits:Temperament,crossing:Crossing,visit:number){
 
 export function safeToEnter(q:Crossing,vehicles:Iterable<LiveVehicleState>,againstSignal:boolean){
   for(const car of vehicles){
+    if(car.parked)continue;
+    if(car.crossingId===q.id)return false;
     const x=car.x-q.x,z=car.z-q.z;
     const across=q.nx*x+q.nz*z;
     const along=q.nz*x-q.nx*z;

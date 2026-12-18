@@ -144,6 +144,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
           previousFoot=lerp(previousFoot,clamp((level-root.y)/scale.y,-.16,.18),.35);
         }else previousFoot=0;
       }
+      if(root?.lying)pitch+=root.lying*.788;
       previousPhase=phase;
       ankle.set(footX+Math.sin(yaw)*dz*step.support,height+lift+previousFoot,
         footZ+Math.cos(yaw)*dz*step.support);

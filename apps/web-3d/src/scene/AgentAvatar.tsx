@@ -50,10 +50,9 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
   const activity=dailyActivity(agent,destination);
   const label=useRef<HTMLSpanElement>(null);
   useEffect(()=>{
-    if(hidden)return;
     livePedestrians.set(agent.id,trip.body);
     return ()=>trip.dispose();
-  },[agent.id,trip,hidden]);
+  },[agent.id,trip]);
 
   useFrame(({clock},delta)=>{
     const group=groupRef.current;
@@ -99,7 +98,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
       }}
     >
       {/* Ground selection aura */}
-      {(isSelected || hovered) && (
+      {!agent.visit?.stop.startsWith("home/")&&(isSelected || hovered) && (
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.5, 0.53, 40]} />
           <meshStandardMaterial
@@ -111,7 +110,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
           />
         </mesh>
       )}
-      {detail && <mesh position={[0, 0.065, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      {detail&&!agent.visit?.stop.startsWith("home/") && <mesh position={[0, 0.065, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.38, 0.43, 24]} />
         <meshBasicMaterial color={moodColor} transparent opacity={energyOpacity} side={THREE.DoubleSide} />
       </mesh>}
@@ -120,7 +119,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
         activity={activity} selected={isSelected} attention={attention}/>
       {/* Clean Hover/Selected/Toggle Nameplate (Human Digital Avatar stays visibly badged!) */}
       {(!inInspector||showLabels) && (isSelected || hovered || showLabels || isMyAvatar) && (
-        <Html position={[0, 2.35, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
+        <Html position={[0, destination.visit?.venue==="home"?1.872:2.35, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
             {(isSelected || hovered) && agent.thought && (
               <div
@@ -162,7 +161,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
               <span style={{ color: ringColor, marginLeft: 5 }}>{agent.balanceCredits}¢</span>
 
             </div>
-            {(isSelected || hovered) && (
+            {!agent.visit?.stop.startsWith("home/")&&(isSelected || hovered) && (
               <div className="agent-vitals">
                 <span style={{ color: moodColor }}>● {Math.round(agent.mood)} 心情</span>
                 <span ref={label}>{actionLabel}</span>

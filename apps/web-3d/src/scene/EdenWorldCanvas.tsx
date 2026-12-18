@@ -6,6 +6,7 @@ import { Bloom, EffectComposer, SMAA, N8AO, ToneMapping } from "@react-three/pos
 import { BlendFunction, SMAAPreset, ToneMappingMode } from "postprocessing";
 import { Atmosphere } from "./Atmosphere";
 import * as THREE from "three";
+import { APARTMENTS, LIFT } from "@eden/shared";
 import { CAMERA_PRESETS, useEdenStore } from "../store";
 import { EdenCityWorld } from "./EdenCityWorld";
 import { EcoFarmAndBuilds3D } from "./EcoFarmAndBuilds3D";
@@ -53,6 +54,37 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     const body=livePedestrians.get(id);
     if(!body)return false;
     const mobile=size.width<=820;
+    const sheet=mobile&&!cleanView;
+    if(body.liftFloor!=null&&Math.abs(body.z-LIFT.z)<1.5){
+      const lead=Math.min(body.z+.811,LIFT.z+.87);
+      desiredCam.set(LIFT.x+.73,body.y+1.88,lead);
+      desiredTarget.set(LIFT.x,body.y+(sheet?.925:1.32),body.z);
+      return true;
+    }
+    if(body.apartment){
+      const room=(body.apartment%100)-1;
+      const side=room%2?1:-1,wing=room<2?-1:1;
+      const h=body.y;
+      const edge=APARTMENTS.x+side;
+      if(body.inHall&&Math.abs(body.x-APARTMENTS.x)<1.02){
+        desiredCam.set(APARTMENTS.x+.36,h+1.84,Math.min(APARTMENTS.z+3.55,body.z+1.92));
+        desiredTarget.set(body.x,h+(sheet?.717:1.15),body.z);
+      }else if(body.lying||Math.abs(body.x-APARTMENTS.x)>2.21){
+        desiredCam.set(edge+side*.124,h+2.169,APARTMENTS.z+wing*1.477);
+        desiredTarget.set(body.x,h+(sheet?.331:.727),body.z+wing*.209);
+      }else{
+        desiredCam.set(APARTMENTS.x+side*3.47,h+1.58,APARTMENTS.z+wing*2.926);
+        desiredTarget.set(body.x,h+(sheet?.454:1.022),body.z+wing*.117);
+      }
+      return true;
+    }
+    if(body.vehicleId){
+      const yaw=body.yaw-.825;
+      const ahead=body.driving??0;
+      desiredCam.set(body.x+3.61*Math.sin(yaw),body.y+1.827,body.z+3.61*Math.cos(yaw));
+      desiredTarget.set(body.x+.56*ahead*Math.sin(body.yaw),body.y+(sheet?.062:.846),body.z+.56*ahead*Math.cos(body.yaw));
+      return true;
+    }
     const previous=lastView.current;
     if(previous.id!==id||previous.checkAt<time){
       const chosen=findView(body,layout,mobile,previous.id===id?previous.angle:undefined);
@@ -62,7 +94,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     const x=Math.sin(angle),z=Math.cos(angle);
     const offset=mobile||cleanView?0:radius*Math.min(.33,165/size.height);
     const fov=camera instanceof THREE.PerspectiveCamera?camera.getEffectiveFOV():58;
-    const {height,aim}=followFrame(radius,body.headY??1.64,fov,size.height,
+    const {height,aim}=followFrame(radius,(body.headY??1.64)-.43*(body.sitting??0),fov,size.height,
       mobile&&!cleanView,cleanView?0:topBarBottom.current);
     desiredCam.set(body.x+x*radius,body.y+height,body.z+z*radius);
     desiredTarget.set(body.x+z*offset,body.y+aim,body.z-x*offset);
@@ -123,8 +155,12 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     if (cameraMode === "follow" && selectedAgentId && snapshot) {
       isFlying.current = false;
       if (followResident(selectedAgentId,clock.elapsedTime)) {
-        controlsRef.current.target.lerp(desiredTarget,1-Math.exp(-dt*5.4));
-        camera.position.lerp(desiredCam,1-Math.exp(-dt*4.7));
+        const body=livePedestrians.get(selectedAgentId);
+        const lift=body?.liftFloor!=null;
+        const response=lift?28:body?.vehicleId?9.3:5.46;
+        const alpha=1-Math.exp(-dt*response);
+        controlsRef.current.target.lerp(desiredTarget,alpha);
+        camera.position.lerp(desiredCam,alpha);
         controlsRef.current.update();
       }
       return;
@@ -161,7 +197,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
         ONE: THREE.TOUCH.ROTATE,
         TWO: THREE.TOUCH.DOLLY_PAN,
       }}
-      minDistance={1.22}
+      minDistance={cameraMode==="follow"?.71:1.22}
       maxDistance={720}
       maxPolarAngle={Math.PI / 2.002}
       onStart={() => {

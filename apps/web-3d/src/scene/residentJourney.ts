@@ -15,6 +15,26 @@ const {smoothstep,clamp,lerp,damp}=THREE.MathUtils;
 const face=(angle:number)=>Math.atan2(Math.sin(angle),Math.cos(angle));
 const ease=(u:number)=>smoothstep(u,0,1);
 const outsideLift={x:LIFT.x,z:LIFT.z+1.488};
+function placeInLobby(b:WalkerPose){
+  if(b.liftQueue)return b.liftQueue;
+  const others=[...livePedestrians.values()].filter(p=>p!==b);
+  for(let i=0;i<30;i++){
+    const point=i<10?{x:LIFT.x+(i%2?-1:1)*1.35,z:11.29+Math.floor(i/2)*.81}:
+      {x:LIFT.x+(i%2?-1:1)*(1.89+.82*(Math.floor((i-10)/2)%4)),z:16.58+Math.floor((i-10)/8)*.81};
+    if(others.every(p=>!p.liftQueue||distance(p.liftQueue,point)>.61))return b.liftQueue=point;
+  }
+  return b.liftQueue={x:LIFT.x,z:15.21};
+}
+function floorBusy(body:WalkerPose){
+  const apt=body.apartment;
+  if(!apt)return false;
+  for(const other of livePedestrians.values()){
+    if(other===body)continue;
+    if(other.inHall&&other.apartment&&Math.floor(apt/100)===Math.floor(other.apartment/100))return true;
+    if(other.liftFloor===Math.floor(apt/100))return true;
+  }
+  return false;
+}
 export const bedHeight=.506;
 
 export function suite(number:number){
@@ -169,7 +189,9 @@ export class ResidentJourney {
     const b=this.body;
     this.setTarget(d);
     if(!layout.canStand(b))Object.assign(b,layout.nearest({x:b.x,z:b.z}));
-    const target=d.visit?.venue==="home"?outsideLift:d;
+    b.inHall=false;
+    if(d.visit?.venue!=="home")b.liftQueue=undefined;
+    const target=d.visit?.venue==="home"?placeInLobby(b):d;
     this.path=distance(b,target)>.05?layout.route(b,target):[];
     this.enter("outside");
     if(!this.path.length&&distance(b,target)<.06)this.arrive();
@@ -220,6 +242,7 @@ export class ResidentJourney {
       b.liftFloor=b.liftOpen=undefined;
       b.apartment=this.up?u.number:undefined;
       if(this.up){
+        b.inHall=true;
         this.path=[u.corridor,u.threshold,u.aisle];
         this.enter("floor");
       }else{
@@ -346,8 +369,8 @@ export class ResidentJourney {
     const appointment=v&&["work","meet","craft","drive","tend"].includes(v.kind);
     b.habits.urgency=v?clamp((appointment?.21:.034)+deadline*(appointment?.66:.38)+
       (this.temperamentSeed%81)*.002-.09*clamp((40-agent.energy)/30,0,1),0,1):.08;
-    if(this.phase==="rest"&&changed){
-      if(this.seat)this.enter("depart");
+    if(this.phase==="rest"&&changed&&!(b.apartment&&floorBusy(b))){
+      if(this.seat){b.inHall=!!b.apartment;this.enter("depart");}
       else this.newRoute(layout,d);
     }else if(this.phase==="outside"&&(changed||this.layout!==layout)&&!b.crossingChoice?.entered){
       this.newRoute(layout,d);
@@ -376,7 +399,7 @@ export class ResidentJourney {
     }
     switch(this.phase){
       case "outside":{
-        if(!this.path.length&&distance(b,this.target.visit?.venue==="home"?outsideLift:this.target)>.09){
+        if(!this.path.length&&distance(b,this.target.visit?.venue==="home"?b.liftQueue??outsideLift:this.target)>.09){
           // An incomplete graph after a new building arrives cannot be
           // resolved by moving the resident straight through it.
           this.progress+=dt;
@@ -395,7 +418,24 @@ export class ResidentJourney {
         if(!this.path.length)this.arrive();
         break;
       }
-      case "lobby":this.enter("lift");break;
+      case "lobby":{
+        b.activityLabel="在大厅等电梯";
+        if(!b.inHall){
+          b.yaw=turn(b.yaw,Math.atan2(LIFT.x-b.x,LIFT.z-b.z),dt*3.5);
+          const occupied=[...livePedestrians.values()].some(p=>p!==b&&
+            (p.liftFloor!=null||p.inHall&&(!p.apartment||Math.floor(p.apartment/100)===this.unit.floor)));
+          if(occupied)break;
+          b.inHall=true;
+          b.liftFloor=0;
+          this.path=layout.route(b,outsideLift);
+        }
+        takeStep(b,this.path,1.22,dt,layout,time);
+        if(!this.path.length){
+          b.liftQueue=undefined;
+          this.enter("lift");
+        }
+        break;
+      }
       case "lift":this.moveLift(dt);break;
       case "floor":
         b.activityLabel=this.up?"走回房间":"出门去电梯";
@@ -419,6 +459,7 @@ export class ResidentJourney {
         b.yaw=this.baseYaw+face(b.yaw-this.baseYaw)*ease(u*3.8);
         if(u>=1){
           if(sit){
+            b.inHall=false;
             this.baseYaw=this.seat!.yaw;
             this.enter("rest");
           }else{

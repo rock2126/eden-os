@@ -579,6 +579,7 @@ export interface LiveVehicleState {
   lane?:number;
   distance?:number;
   parked?:boolean;
+  crossingId?:string;
 }
 
 export const LIVE_VEHICLES = new Map<string, LiveVehicleState>();
