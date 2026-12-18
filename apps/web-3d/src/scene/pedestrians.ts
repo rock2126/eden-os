@@ -378,6 +378,7 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
   if(stopped){
     body.yaw+=.003*Math.sin(body.clock*2.9);
     body.speed=0;
+    body.yieldTime=0;
     return;
   }
 
@@ -421,7 +422,15 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
   body.yieldTime=body.wait==="queue"?body.yieldTime+dt:0;
   // A passing step may need to be much shorter than a metre beside
   // furniture. If the other walker is head-on, sidestep before advancing.
-  if((body.yieldTime>.28||queued>.28)&&!crossing){
+  if(body.yieldTime>.28&&!crossing){
+    // If the bend has cleared, don't keep pushing sideways just to touch
+    // the same virtual corner as an oncoming person. Never skip a kerb.
+    if(d<1.26&&next&&path[0]!==next&&!next.crossing&&layout.walkable(body,next)){
+      path.shift();
+      body.detour=undefined;
+      body.yieldTime=0;
+      return;
+    }
     if(body.detour===path[0]&&body.yieldTime>1.08&&path.length>1){
       path.shift();
       body.detour=undefined;
