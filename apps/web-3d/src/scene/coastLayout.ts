@@ -13,12 +13,33 @@ export const beachFurniture=umbrellas.flatMap(({x,z,y})=>[
   ...[-1,1].map(s=>[x+s*.923,z+.608,.795,2.062,.43,y])
 ]);
 
+const extent={x:-62,z:33,width:130,depth:26,nx:320,nz:100};
+
 export function shoreMesh(){
-  const geometry=ground(130,26,4.18,320,100).translate(3,0,46);
+  const {x,z,width,depth,nx,nz}=extent;
+  const geometry=ground(width,depth,4.18,nx,nz).translate(x+width/2,0,z+depth/2);
   const p=geometry.attributes.position;
   for(let i=0;i<p.count;i++)p.setY(i,beachHeight(p.getX(i),p.getZ(i)));
   geometry.computeVertexNormals();
   return geometry;
+}
+
+// The first two metres below the waterline share the rendered sand grid.
+// Sampling at texel centres keeps the edge of the wash fixed in world space
+// even when the camera re-centres the much coarser, moving sea mesh.
+export function shoreDepth(){
+  const {x,z,width,depth,nx,nz}=extent;
+  const data=new Uint8Array((nx+1)*(nz+1));
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+    const bed=beachHeight(x+width*i/nx,z+depth*j/nz);
+    data[j*(nx+1)+i]=Math.min(255,Math.round(-bed*127.5));
+  }
+  const map=new THREE.DataTexture(data,nx+1,nz+1,THREE.RedFormat);
+  map.minFilter=map.magFilter=THREE.LinearFilter;
+  map.needsUpdate=true;
+  const dx=nx/(width*(nx+1)),dz=nz/(depth*(nz+1));
+  const uv=new THREE.Vector4(dx,dz,.5/(nx+1)-x*dx,.5/(nz+1)-z*dz);
+  return {map,uv};
 }
 
 export function sandCollider():[Float32Array,Uint32Array]{

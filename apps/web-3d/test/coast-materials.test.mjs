@@ -4,7 +4,7 @@ import sharp from "sharp";
 import * as THREE from "three";
 import {residentModels} from "@eden/shared";
 import {vinylSphere} from "../src/scene/beachBall";
-import {sandCollider,shoreMesh} from "../src/scene/coastLayout";
+import {sandCollider,shoreMesh,shoreDepth} from "../src/scene/coastLayout";
 import {beachHeight} from "../src/scene/terrain";
 import {palmTrunk,palmCrown} from "../src/scene/palm";
 import {makeTracks} from "../src/scene/SandTracks";
@@ -123,6 +123,21 @@ describe("shore contact",()=>{
     expect(surface.attributes.normal.array.every((v,i)=>i%3!==1||v>0)).toBe(true);
     surface.dispose();
     expect(JUMP_VELOCITY**2/(-2*GRAVITY)).toBeCloseTo(.59,2);
+  });
+  it("projects the shallow water map onto the Rapier sand grid within 4 mm",()=>{
+    const {map,uv}=shoreDepth();
+    const {width,height,data}=map.image;
+    const surface=shoreMesh(),p=surface.attributes.position;
+    let error=0;
+    for(let i=0;i<p.count;i++){
+      const u=Math.floor((p.getX(i)*uv.x+uv.z)*width);
+      const v=Math.floor((p.getZ(i)*uv.y+uv.w)*height);
+      const bed=-2*data[u+width*v]/255;
+      error=Math.max(error,Math.abs(bed-Math.max(-2,p.getY(i))));
+    }
+    expect(error).toBeLessThan(.004);
+    surface.dispose();
+    map.dispose();
   });
   it("keeps the inflated panels on or just inside the rolling sphere",()=>{
     const radius=.25;
