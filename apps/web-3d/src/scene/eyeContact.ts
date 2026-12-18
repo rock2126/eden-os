@@ -14,7 +14,7 @@ export function eyeFrame(body:THREE.SkinnedMesh,head:THREE.Bone){
   const local=new THREE.Vector3(frame.x,frame.y,frame.z).applyMatrix4(bind);
   const span=frame.w*bind.getMaxScaleOnAxis();
   const center=new THREE.Vector3(),forward=new THREE.Vector3(),up=new THREE.Vector3(),right=new THREE.Vector3();
-  const target=new THREE.Vector3();
+  const target=new THREE.Vector3(),toHead=new THREE.Matrix3();
   const view:EyeFrame={center,forward,up,right,spacing:span};
   return {view,update(){
     head.updateWorldMatrix(true,false);
@@ -28,16 +28,21 @@ export function eyeFrame(body:THREE.SkinnedMesh,head:THREE.Bone){
     return view;
   },lookAt(point?:THREE.Vector3){
     if(!point)return;
-    target.subVectors(point,center);
-    const depth=target.dot(forward);
-    if(depth<.136)return;
-    // Express the fixation in the already-turned head's coordinate
-    // system. Reapplying the body-to-partner yaw would overshoot.
-    const x=target.dot(right),y=target.dot(up);
+    // Undo both the resident proportions and the head scale. The world
+    // columns aren't orthogonal when a scaled character bows their head.
+    toHead.setFromMatrix4(head.matrixWorld).invert();
+    target.subVectors(point,center).applyMatrix3(toHead);
+    const {x,y,z}=target;
+    if(z<.136)return;
+    // Start at the two globe pivots in expressionVertex. It turns XZ
+    // first, then YZ. Store their average yaw and half-difference.
+    const depth=z+.248*span;
+    const range=Math.hypot(y,depth);
+    const a=Math.atan2(x+.5*span,range),b=Math.atan2(x-.5*span,range);
     return target.set(
-      THREE.MathUtils.clamp(Math.atan2(x,depth),-.428,.428),
-      THREE.MathUtils.clamp(Math.atan2(y,Math.hypot(x,depth)),-.366,.273),
-      Math.min(.097,Math.atan2(view.spacing*.5,depth)),
+      THREE.MathUtils.clamp(.5*(a+b),-.428,.428),
+      THREE.MathUtils.clamp(Math.atan2(y,depth),-.366,.273),
+      Math.min(.142,.5*(a-b))
     );
   }};
 }

@@ -108,9 +108,12 @@ describe("resident material and contact data",()=>{
         const {center,forward,right,spacing}=vision.update();
         const target=center.clone().addScaledVector(forward,1.18).addScaledVector(right,.137);
         const gaze=vision.lookAt(target);
-        expect(gaze.x,id).toBeCloseTo(Math.atan2(.137,1.18),5);
+        const depth=1.18+.248*spacing;
+        for(const sign of [-1,1]){
+          const x=sign*.5*spacing+Math.tan(gaze.x-sign*gaze.z)*depth;
+          expect(x,id).toBeCloseTo(.137,5);
+        }
         expect(gaze.y,id).toBeCloseTo(0,5);
-        expect(gaze.z,id).toBeCloseTo(Math.atan2(.5*spacing,1.18),5);
         expect(vision.lookAt(center.clone().sub(forward))).toBeUndefined();
         const d=arch.getWorldPosition(new V()).distanceTo(center);
         expect(d,id).toBeGreaterThan(.042);

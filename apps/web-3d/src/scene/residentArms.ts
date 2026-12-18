@@ -1,3 +1,4 @@
+import {tabletGrip,type TabletPose} from "./tablet";
 import {steeringGrip} from "./steering";
 import {contactPoint,type EquipmentPose} from "./reporting";
 import {clayGrip,handleGrip,lapOffset} from "./grasp";
@@ -36,6 +37,7 @@ export interface ArmPose {
   tend:number;
   craft:number;
   equipment?:EquipmentPose;
+  tablet?:TabletPose;
   task?:Task;
   carry:number;
   sit:number;
@@ -78,6 +80,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
   let pin:ReturnType<typeof handleGrip>|undefined;
   let clay:ReturnType<typeof clayGrip>|undefined;
   let rim:ReturnType<typeof steeringGrip>|undefined;
+  let device:ReturnType<typeof tabletGrip>|undefined;
   const rise=.061*proportion;
   let pad:ReturnType<typeof padLookup>|undefined;
 
@@ -106,7 +109,9 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
   }
 
   return (pose:ArmPose,frame:Float32Array,chest:THREE.Quaternion)=>{
-    const {t,walk,run,talk,read,tend,craft,carry,sit,drive,steering,computer,meal,sip,sleep,crate,haul,helm,signal}=pose;
+    const {t,walk,run,talk,tend,craft,carry,sit,drive,steering,computer,meal,sip,sleep,crate,haul,helm,signal}=pose;
+    // Close the grip at lap height, then lift the rigid device.
+    const read=pose.tablet?smoothstep(pose.read,.05,.63):pose.read;
     const loaded=s>0?carry:0,can=s<0?tend:0;
     const wave=s<0?pose.wave:0;
     const beat=.5+.5*Math.sin(t*3.4+s+.42*Math.sin(t*1.1));
@@ -159,7 +164,12 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       }
       if(camera||s<0)aim.applyQuaternion(field.rotation);
       reach(read,point.x,point.y,point.z,aim.x*s,aim.y,aim.z,camera?field.lift:monitor*.95);
-    }else reach(read,s*.122,y+.214*u+(s<0?.009:0),.372*u,.17,.31,1);
+    }else if(pose.tablet){
+      device??=tabletGrip(s,middle.position.length());
+      device.update(pose.tablet,hip.parent!.scale);
+      const {point,pointer:direction}=device;
+      reach(read,point.x,point.y,point.z,s*direction.x,direction.y,direction.z);
+    }
     if(computer>.001){
       const k=hip.parent!.scale;
       const keys=pose.lab?labKeys:homeKeys;
@@ -218,6 +228,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     across.copy(axis).applyQuaternion(hand.quaternion);
     palm.set(-s*(1-wave)*(1-computer),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
     if(rim&&drive>.001)palm.lerp(rim.face,drive);
+    if(pose.tablet&&device)palm.lerp(device.face,read);
     const lap=rest*(1-wave)*(1-computer)*(1-read)*(1-sleep)*(s<0?1-meal:1);
     if(lap>.001){
       const roll=liftHand*(2.049+.612*beat);
@@ -265,6 +276,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
           camera?.314-.024*i:lerp(.221+i*.028,.029+i*.019,monitor);
         relaxed=lerp(relaxed,squeeze,read);
       }
+      if(pose.tablet&&device)relaxed=lerp(relaxed,device.curl[i],read);
       if(drive>.001)relaxed=lerp(relaxed,i===3?.264:i===2?.584:i===0?.625:.677,drive);
       const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
       base.quaternion.setFromAxisAngle(axis,.79*curl-.082*wave);
@@ -296,12 +308,14 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),read);
       }
     }
-    if(rim&&drive>.001){
+    const clasp=pose.tablet?device:rim;
+    const pressure=pose.tablet?read:drive;
+    if(clasp&&pressure>.001){
       localGrip.copy(hand.quaternion).invert().multiply(foreQ);
-      aim.copy(rim.first).applyQuaternion(localGrip);
-      thumb.quaternion.slerp(orientThumb.setFromUnitVectors(firstAxis,aim),drive);
-      aim.copy(rim.second).applyQuaternion(localGrip).applyQuaternion(wristQ.copy(thumb.quaternion).invert());
-      thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),drive);
+      aim.copy(clasp.first).applyQuaternion(localGrip);
+      thumb.quaternion.slerp(orientThumb.setFromUnitVectors(firstAxis,aim),pressure);
+      aim.copy(clasp.second).applyQuaternion(localGrip).applyQuaternion(wristQ.copy(thumb.quaternion).invert());
+      thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),pressure);
     }
     if(lap>.001)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.516),lap);
     if(lap>.9999&&liftHand<.002&&mesh.geometry.attributes.position.count>=fullCount&&

@@ -1,3 +1,4 @@
+import {readingPose} from "./tablet";
 import {attachment,shotTime} from "./reporting";
 import {pinDepth} from "./station";
 import {lowerLip} from "./drink";
@@ -35,6 +36,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   const length=.5*(left.length+right.length);
   const restY=.5*(left.restHeight+right.restHeight);
   let field:ReturnType<typeof attachment>|undefined;
+  let tablet:ReturnType<typeof readingPose>|undefined;
   const lip=lowerLip(mesh);
   const articulation=new THREE.Vector2(),seat=new THREE.Vector2();
   const moveLeft=armRig(bones,"Left",1,lip,mesh),moveRight=armRig(bones,"Right",-1,lip,mesh);
@@ -145,12 +147,17 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     bones.Spine1.rotation.set(lean*.32,twist*.23,(roll-pelvisRoll)*.2);
     bones.Spine2.rotation.set(lean*.16,twist*.25,(roll-pelvisRoll)*.05);
     chest.copy(hips.quaternion).multiply(bones.Spine.quaternion).multiply(bones.Spine1.quaternion).multiply(bones.Spine2.quaternion);
+    if(read>.001&&!kit){
+      tablet??=readingPose();
+      tablet.update(t,hips.position.y*scale.y,arm/.534*scale.y,read);
+      pose.tablet=tablet;
+    }else pose.tablet=undefined;
     const turn=watching*.134*Math.sin(.81*t)+gaze-.78*chestYaw+sample[C.HeadYaw]*walkPower*.41+
-      sway*(.117*idle*free*Math.sin(.79*t)+.052*Math.sin(1.32*t)*(1-sleep))+
+      (pose.tablet?.turn??0)*read+(1-(kit?0:read)*.91)*sway*(.117*idle*free*Math.sin(.79*t)+.052*Math.sin(1.32*t)*(1-sleep))+
       sleep*pillowSide*(.95+.05*Math.sin(.123*t));
     const nod=root?.nod??0;
     const headPitch=.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
-      .44*read-.47*watching+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
+      (pose.tablet?.nod??.44)*read-.47*watching+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
       .36*tired+(pose.task?.578:.29)*craft+.081*transition+.054*walk-.72*lean+.102*sleep+.22*haul+.098*crate-.282*pose.signal;
     bones.Neck.rotation.set(headPitch*.39,turn*.36,-roll*.36);
     head.rotation.set(.61*headPitch,.64*turn,.024*sway*Math.sin(.94*t)*(1-sleep)-.41*roll+.061*talk+.102*sleep*pillowSide);

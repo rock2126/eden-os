@@ -1,3 +1,5 @@
+import type {ArmPose} from "./residentArms";
+import {slate} from "./tablet";
 import * as THREE from "three";
 import {createContext,useContext,useEffect,useMemo,useRef,type ReactNode} from "react";
 import {useFrame} from "@react-three/fiber";
@@ -42,14 +44,27 @@ export function useScreen(){
   return useContext(materialContext);
 }
 
-export function ReadingScreen({app}:{app:Desktop}){
+export function ReadingScreen({app,pose}:{app:Desktop;pose:ArmPose}){
   const display=useScreen();
   const plane=useMemo(()=>{
     const face=new THREE.PlaneGeometry(.233,.143);
     face.setAttribute("application",new THREE.BufferAttribute(new Float32Array(4).fill(apps.indexOf(app)),1));
+    (face.attributes.uv as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
     return face;
   },[app]);
-  return <mesh geometry={plane} material={display} position={[0,0,-.0066]} rotation={[0,Math.PI,0]}/>;
+  // Match the right thumb's two taps to the picture inside the article.
+  // Move only these four UVs. Other tablets retain their own page and zoom.
+  useFrame(()=>{
+    const a=app==="brief"||app==="notes"?pose.tablet?.zoom??0:0;
+    const uv=plane.attributes.uv;
+    const left=a*.486;
+    if(Math.abs(uv.getX(0)-left)<.00001)return;
+    const right=1-a*.034,top=1-a*.223,bottom=a*.221;
+    uv.setXY(0,left,top);uv.setXY(1,right,top);
+    uv.setXY(2,left,bottom);uv.setXY(3,right,bottom);
+    uv.needsUpdate=true;
+  });
+  return <mesh geometry={plane} material={display} position={[0,0,slate.screen]} rotation={[0,Math.PI,0]}/>;
 }
 
 export function Workstations(){

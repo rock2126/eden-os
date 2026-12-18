@@ -438,7 +438,9 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
       const view=rig.vision.update();
       if(body)body.eyeFrame=view;
       const partner=body?.partnerId?livePedestrians.get(body.partnerId):undefined;
-      const fixation=rig.vision.lookAt(partner?.eyeFrame?.center);
+      const book=rig.gait.pose.tablet;
+      const page=book&&reading>.82&&!partner&&device.current?.parent;
+      const fixation=rig.vision.lookAt(book&&page?page.localToWorld(position.copy(book.line)):partner?.eyeFrame?.center);
       const {meal,sip}=rig.gait.pose;
       rig.emotions.update(time,Math.min(.36,Math.max(dt,since)),actual,speed.current,body,
         attention?.current,fixation,meal*sip,rig.gait.pose.equipment?.lift);
@@ -466,26 +468,11 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
     }
     const tablet=device.current;
     if(tablet?.parent){
-      tablet.visible=d2<784&&actual==="read"&&reading>.14;
-      if(kit){
-        const frame=rig.gait.pose.equipment;
-        tablet.visible=tablet.visible&&reading>.77&&!!frame;
-        if(frame){
-          tablet.position.copy(frame.center);
-          tablet.quaternion.copy(frame.rotation);
-          tablet.scale.setScalar(1);
-        }
-      }else if(tablet.visible){
-        // Anchor to the animated palms so devices also fit different heights.
-        rig.left.getWorldPosition(position);
-        rig.right.getWorldPosition(palm);
-        const grip=THREE.MathUtils.smoothstep(reading,.52,.98);
-        tablet.parent.worldToLocal(tablet.position.lerpVectors(position,palm,grip*.5));
-        tablet.position.y+=.012*grip-.044*(1-grip);
-        tablet.position.x+=.006*(1-grip);
-        tablet.position.z+=.014*grip;
-        tablet.rotation.set(.55*grip,(1-grip)*1.48,0,"YXZ");
-        tablet.scale.x=THREE.MathUtils.lerp(1,THREE.MathUtils.clamp(position.distanceTo(palm)/.249,.82,1.32),grip);
+      const frame=kit?rig.gait.pose.equipment:rig.gait.pose.tablet;
+      tablet.visible=d2<784&&actual==="read"&&reading>(kit?.78:.64)&&!!frame;
+      if(tablet.visible&&frame){
+        tablet.position.copy(frame.center);
+        tablet.quaternion.copy(frame.rotation);
       }
     }
     const tool=gardenTool.current;
@@ -524,7 +511,7 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
       <mesh position={[0,-.108,0]}><boxGeometry args={[.144,.004,.286]}/><meshStandardMaterial color="#664934"/></mesh>
     </group>}
     {activity==="tend"&&<group ref={gardenTool} visible={false}><GardenTool water={watering}/></group>}
-    {activity==="read"&&<group ref={device} rotation={[.55,0,0]} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet app={uniform?"cargo":screenFor(duty)}/>}</group>}
+    {(activity==="read"||uniform==="deck")&&<group ref={device} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet pose={rig.gait.pose} app={uniform?"cargo":screenFor(duty)}/>}</group>}
   </>;
 }
 

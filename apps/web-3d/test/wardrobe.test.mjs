@@ -1,3 +1,5 @@
+import {eyeFrame} from "../src/scene/eyeContact";
+import {slate} from "../src/scene/tablet";
 import {studioRest,cafeBase,trainCushion,footrestHeight} from "../src/scene/seating";
 import {readyForDraw} from "../src/scene/tailoring";
 import {wheelFit} from "../src/scene/steering";
@@ -520,6 +522,67 @@ describe("dressing and resting at home",()=>{
     expect(fieldKit(dressFor(visit,{profession:"录音师"}))).toBe("recorder");
     expect(fieldKit(dressFor({...visit,venue:"home"},{profession:"摄影师"}))).toBeUndefined();
   });
+
+  it("keeps two hands on a single tablet and both visual axes on its page",()=>{
+    const p=new V(),ray=new V(),matrix=new THREE.Matrix3();
+    for(const [i,model] of residentModels.entries()){
+      const root=models.get(model),mesh=root.getObjectByName("Citizen");
+      const look=wardrobe((i+401)*145903,model,"#004455","#445566");
+      root.removeFromParent();
+      root.position.setScalar(0);
+      root.rotation.set(0,0,0);
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      const head=mesh.skeleton.getBoneByName("Head");
+      head.scale.set(look.headWidth,look.headHeight,1);
+      const eyes=eyeFrame(mesh,head),gait=createGait(mesh,look.seed);
+      const {uv,skinIndex}=mesh.geometry.attributes;
+      const fingers=new Map();
+      for(let v=0;v<uv.count;v++){
+        if(uv.getX(v)>=.5||uv.getY(v)>=2/3)continue;
+        const name=mesh.skeleton.bones[skinIndex.getX(v)].name.replace(/[1-4]$/,"");
+        if(!name.includes("Hand"))continue;
+        if(!fingers.has(name))fingers.set(name,[]);
+        fingers.get(name).push(v);
+      }
+      expect(fingers.size,model).toBe(12);
+      for(const t of [0,2,5.625,6.16,6.41,7.15,9.8,10.05,10.95,12.2]){
+        const body={x:0,y:0,z:0,yaw:0,sitting:t<7?1:0,seatHeight:.451};
+        for(let j=0;j<8;j++)gait(t-(look.seed%311)*.47,.35,0,"read",false,undefined,body);
+        root.updateMatrixWorld(true);
+        const book=gait.pose.tablet,inv=book.rotation.clone().invert();
+        const {center,spacing}=eyes.update(),fix=eyes.lookAt(book.line);
+        const span=spacing/new V().setFromMatrixColumn(head.matrixWorld,0).length();
+        matrix.setFromMatrix4(head.matrixWorld);
+        for(const sign of [-1,1]){
+          const yaw=fix.x-sign*fix.z;
+          ray.set(Math.sin(yaw),Math.cos(yaw)*Math.sin(fix.y),Math.cos(yaw)*Math.cos(fix.y))
+            .transformDirection(head.matrixWorld).applyQuaternion(inv);
+          p.set(sign*.5*span,0,-.248*span).applyMatrix3(matrix).add(center)
+            .sub(book.center).applyQuaternion(inv);
+          p.addScaledVector(ray,(slate.screen-p.z)/ray.z);
+          expect(Math.abs(p.x),model).toBeLessThan(.116);
+          expect(Math.abs(p.y),model).toBeLessThan(.0715);
+          expect(p.applyQuaternion(book.rotation).add(book.center).distanceTo(book.line),model).toBeLessThan(.005);
+        }
+        for(const [name,points] of fingers){
+          let min=Infinity;
+          for(const v of points){
+            mesh.getVertexPosition(v,p).applyMatrix4(mesh.matrixWorld).sub(book.center).applyQuaternion(inv);
+            const x=Math.abs(p.x)-slate.width*.5,y=Math.abs(p.y)-slate.height*.5;
+            const z=Math.abs(p.z)+slate.screen;
+            if(x<-.002&&y<0&&Math.sign(p.z)!==(name.endsWith("Thumb")?-1:1))throw Error(model+" "+name);
+            min=Math.min(min,Math.max(x,y,z));
+          }
+          const lifted=(t===6.16||t===9.8)&&name==="RightHandThumb";
+          if(lifted)expect(min,model).toBeGreaterThan(.003);
+          else expect(Math.abs(min),model+" "+name).toBeLessThan(.003);
+        }
+        expect(book.zoom).toBe(t>6.41&&t<=10.05?1:0);
+      }
+      gait(13,1,0,"idle",false);
+      expect(gait.pose.tablet).toBeUndefined();
+    }
+  },20000);
 
   it("shares one screen layout between desks, tablets and notebooks, with a separate idle view",()=>{
     const choices={工程师:"code",自由画师:"art",会计:"ledger",医生:"clinic",心理咨询:"clinic",外景摄影:"photo",
