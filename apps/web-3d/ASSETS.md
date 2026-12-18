@@ -45,6 +45,10 @@ The paired local atlases `details.webp` and `details-nr.webp` hold colour variat
 
 To rebuild these maps, supply the 1K JPGs as `ID_Diffuse.jpg`, `ID_nor_gl.jpg` and `ID_Rough.jpg` in one folder, then run `node scripts/surfaces.mjs /path/to/textures` in `apps/web-3d`. The sand sets need only diffuse and normal. Run `node scripts/fronds.mjs` and `node scripts/sprigs.mjs` to draw the original palm leaflets, broadleaf branches and flowers. No source images have to be fetched at runtime.
 
+### Tower glazing
+
+`interiors.webp` is an original AI-generated atlas of nine empty rooms, each 418 × 418 pixels. Upper floors project the view ray into a recessed box behind a pair of panes. The main towers also test reflected rays against the nearby building envelopes. Those reflections approximate the silhouettes and window lights. The accessible hotel lobbies, furnished suites and public rooms use separate 3D geometry.
+
 ## Residents
 
 The 24 fully clothed adult characters in `public/residents/` are local derivatives of the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) and the base mesh, morph targets, skin weights and skeleton from [MPFB data](https://github.com/makehumancommunity/mpfb2/tree/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data). See [MakeHuman asset packs](https://static.makehumancommunity.org/assets/assetpacks.html) and the [CC0 asset and export terms](https://static.makehumancommunity.org/about/license.html). Portraits are rendered from the same models.

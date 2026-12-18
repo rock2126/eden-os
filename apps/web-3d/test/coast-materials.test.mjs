@@ -72,6 +72,21 @@ describe("local material library",()=>{
       vi.useRealTimers();
     }
   });
+  it("packs nine independent room interiors in the expected glazing grid",async()=>{
+    const texture=image("interiors");
+    const {width,height}=await texture.metadata();
+    expect(width).toBe(height);
+    expect(width%3).toBe(0);
+    const side=width/3;
+    const tiles=new Set();
+    for(let i=0;i<9;i++){
+      const image=await texture.clone()
+        .extract({left:i%3*side,top:Math.floor(i/3)*side,width:side,height:side})
+        .resize(8,8).raw().toBuffer();
+      tiles.add(image.toString("base64"));
+    }
+    expect(tiles.size).toBe(9);
+  });
   it("keeps all adult beach outfits separate from the inherited wardrobe",()=>{
     for(const [id,visitor] of Object.entries(coastWardrobe)){
       expect(visitor.age).toBeGreaterThanOrEqual(18);

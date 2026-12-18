@@ -4,66 +4,9 @@ import { useAtmosphere } from "./Atmosphere";
 import { MeshBuilder, randomStream, type XYZ } from "./geometry";
 import { SKYLINE_BUILDINGS } from "./worldPhysics";
 
-// Each façade has its own grid in window units. Use the view ray in the local
-// window frame to intersect the back, ceiling and sides of a recessed room.
-const glassFragment = /* glsl */ `
-  vec2 pane = floor(vWindow.xy);
-  vec2 st = fract(vWindow.xy);
-  vec2 aa = clamp(fwidth(vWindow.xy), vec2(.001), vec2(.45));
-  vec2 edge = min(st, 1.-st);
-  vec2 bars = smoothstep(vec2(.022,.049) - aa*.5, vec2(.022,.049) + aa*.5, edge);
-  float seed = edenHash(vec2(vWindow.z, 1.));
-  float floorRand = edenHash(vec2(vWindow.z, pane.y));
-  float room = edenHash(vec2(floor(pane.x*.5), pane.y + 13.*vWindow.z));
-  float r = edenHash(pane+vWindow.zz);
-  float band = mix(.125,.27,seed);
-  float glass = bars.x * bars.y * smoothstep(band-aa.y*.5,band+aa.y*.5,st.y);
-  vec3 view = normalize(vViewPosition);
-  vec3 up = mat3(viewMatrix) * vec3(0.,1.,0.);
-  vec3 right = cross(up,normal);
-  vec3 ray = vec3(-dot(right,view)*1.35, -dot(up,view), max(.01,dot(normal,view)));
-  vec3 origin = vec3(st.x, (st.y-band)/(1.-band), 0.);
-  vec3 farT = (step(0., ray) - origin) / (ray + .00001);
-  float tRoom = min(min(farT.x,farT.y),farT.z);
-  vec3 hit = origin + tRoom*ray;
-  float ceiling = smoothstep(.95,1.,hit.y);
-  float depthShade = mix(.36,1.,smoothstep(.02,.5,hit.z));
-  float lamp = (1.-smoothstep(.0,.08,abs(hit.z-.62))) * ceiling * smoothstep(.03,.12,min(hit.x,1.-hit.x));
-  float blinds = smoothstep(.0, .02, st.y-(.37+.85*room)) * step(.39, r);
-  float occupied = step(.82-.37*uLights,room*.72+floorRand*.28);
-  vec3 glow = mix(vec3(1.,.56,.22),vec3(.69,.87,1.),step(.705,fract(seed+room*.4)));
-  float furniture = step(hit.y,.33)*step(.49,edenHash(vec2(floor(hit.x*5.),room)));
-  float lit = (.095 + hit.y*.44 + lamp*1.6) * depthShade * mix(.38,1.,r) * (1.-.8*furniture);
-  lit = mix(lit,.15+.026*cos(st.y*63.),blinds);
-  totalEmissiveRadiance = glow * occupied * uLights * lit * glass * 3.3;
-  diffuseColor.rgb *= mix(vec3(.4,.44,.51),mix(vec3(.65),vec3(1.05),r),glass);
-  diffuseColor.rgb *= mix(.48,1.,smoothstep(.0,19.,vWindow.w));
-  metalnessFactor = mix(.35, .84, glass);
-  roughnessFactor = mix(.42, .092 + r*.065, glass);
-  normal = normalize(normal + ((st.x-.5)*.012 + (r-.5)*.024)*right + ((st.y-.5)*.018 + (room-.5)*.012)*up);
-`;
-
-export function curtainMaterial() {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true });
-  const lights = { value: 0 };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uLights = lights;
-    shader.vertexShader = `varying vec4 vWindow; attribute float facade;\n` + shader.vertexShader.replace(
-      "#include <begin_vertex>",
-      "#include <begin_vertex>\n vWindow = vec4(uv, facade, position.y);"
-    );
-    shader.fragmentShader = /* glsl */ `
-      varying vec4 vWindow;
-      uniform float uLights;
-      float edenHash(vec2 p) {
-        vec3 h = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
-        h += dot(h,h.yzx + 33.33);
-        return fract((h.x+h.y)*h.z);
-      }
-    \n` + shader.fragmentShader.replace("#include <emissivemap_fragment>", glassFragment);
-  };
-  return { material, lights };
-}
+import { curtainMaterial } from "./glazing";
+import { Surface } from "./Surface";
+export { curtainMaterial } from "./glazing";
 
 // A cut-corner footprint lets stepped towers, offices and hotels share the
 // same structural grid, while retaining their original ground colliders.
@@ -121,7 +64,7 @@ function buildSkyline(distant: boolean) {
         const a = p(i,start), b = p(i+1,start), c = p(i+1,end), e = p(i,end);
         const columns = Math.max(1,Math.round(Math.hypot(a[0]-b[0],a[2]-b[2])/(.88+(k%3)*.17)));
         glass.quad(a,b,c,e,tint,columns,floors);
-        const face = (k+1)*20 + level*8+i;
+        const face = ((k+1)*32 + level*8+i)*(hotel?-1:1);
         facade.push(face,face,face,face);
         if (distant) continue;
         steel.beam(a,e,.067,frame,true);
@@ -209,17 +152,17 @@ function glassPodium(x:number,z:number,w:number,d:number,frame:string,steel:Mesh
 
 export const Skyline = memo(function Skyline({ distant = false }: { distant?: boolean }) {
   const maps = useMemo(() => buildSkyline(distant), [distant]);
-  const glass = useMemo(curtainMaterial, []);
+  const glass = useMemo(()=>curtainMaterial(!distant),[distant]);
   const { lights } = useAtmosphere();
   glass.lights.value = lights;
   return (
     <group>
       <mesh geometry={maps.walls} material={glass.material} castShadow={!distant} receiveShadow={!distant} />
       <mesh geometry={maps.steel} castShadow={!distant} receiveShadow={!distant}>
-        <meshStandardMaterial vertexColors roughness={.39} metalness={.5} />
+        <Surface kind="steel" roughness={.39} metalness={.5} />
       </mesh>
       <mesh geometry={maps.roofs} castShadow={!distant} receiveShadow={!distant}>
-        <meshStandardMaterial vertexColors roughness={.74} metalness={.12} />
+        <Surface kind="cement" roughness={.74} metalness={.12} />
       </mesh>
       <mesh geometry={maps.strips}>
         <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.42+lights*2.45)} />
