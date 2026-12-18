@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import * as THREE from "three";
-import { residentLook,type AgentProfile,type ResidentAppearance } from "@eden/shared";
+import cards from "./residentCards.json";
+import { residentLook,residentSeed,type AgentProfile,type ResidentAppearance } from "@eden/shared";
 
 // Only build a portrait when the corresponding card is visible. A single
 // GPU readback per idle callback keeps the cost out of the first city frame.
@@ -34,8 +35,13 @@ function scheduleNext(){
   else window.setTimeout(advance,65);
 }
 
-export function registerPortrait(seed:number,render:()=>void) {
-  if(portraits.has(seed))return;
+// A shipped headshot is usable only for the exact combination of
+// geometry, skin and clothes that was rendered into it. This also avoids
+// GPU readbacks when a list containing the original 24 people opens.
+export const portraitKey=(look:ResidentAppearance)=>residentSeed(JSON.stringify(look));
+export function registerPortrait(look:ResidentAppearance,render:()=>void) {
+  const seed=portraitKey(look);
+  if(seed===cards[look.model]||portraits.has(seed))return;
   renderers.set(seed,render);
   queue(seed);
   return ()=>{
@@ -44,7 +50,8 @@ export function registerPortrait(seed:number,render:()=>void) {
 }
 
 export function usePortrait(person:AgentProfile) {
-  const {seed,model}=residentLook(person);
+  const look=residentLook(person);
+  const {model}=look,seed=portraitKey(look);
   const subscribe=useCallback((listener:()=>void)=>{
     const group=listeners.get(seed)??new Set<()=>void>();
     listeners.set(seed,group);
@@ -55,7 +62,7 @@ export function usePortrait(person:AgentProfile) {
       if(!group.size)listeners.delete(seed);
     };
   },[seed]);
-  return useSyncExternalStore(subscribe,()=>portraits.get(seed)??`/residents/${model}.webp`);
+  return useSyncExternalStore(subscribe,()=>portraits.get(seed)??`/residents/${model}.webp?v=${cards[model]}`);
 }
 
 // New citizens have a personalized material and silhouette. Capture their
@@ -64,8 +71,9 @@ export function renderPortrait(gl:THREE.WebGLRenderer,look:ResidentAppearance,bu
   root:THREE.Object3D;mesh:THREE.SkinnedMesh;dispose:()=>void;
   gait:(t:number,dt:number,speed:number,activity:"portrait",selected:boolean)=>number
 }){
-  if(gl.getContext().isContextLost() || portraits.has(look.seed))return;
-  const size=192;
+  const key=portraitKey(look);
+  if(gl.getContext().isContextLost() || portraits.has(key))return;
+  const size=256;
   const canvas=document.createElement("canvas");
   canvas.width=canvas.height=size;
   const ctx=canvas.getContext("2d");
@@ -76,16 +84,19 @@ export function renderPortrait(gl:THREE.WebGLRenderer,look:ResidentAppearance,bu
   const prior=gl.getRenderTarget();
   const autoClear=gl.autoClear;
   try{
-    const camera=new THREE.OrthographicCamera(-.244,.244,.244,-.244,.1,5);
-    const light=new THREE.DirectionalLight(0xfff5e6,2.55);
-    light.position.set(-.8,1,.7);
-    scene.background=new THREE.Color("#c8d7da");
-    scene.add(rig.root,light,new THREE.HemisphereLight("#f4faff","#ffddba",2.3));
-    rig.root.rotation.y=-.17;
+    const camera=new THREE.OrthographicCamera(-.192,.192,.192,-.192,.1,5);
+    const light=new THREE.DirectionalLight(0xfff6e0,2.78);
+    light.position.set(-.66,.75,.8);
+    const rim=new THREE.DirectionalLight(0xd8e9ff,1.75);
+    rim.position.set(1,.75,-.45);
+    scene.background=new THREE.Color("#c6d5d6");
+    scene.add(rig.root,light,rim,new THREE.HemisphereLight("#f4faff","#ffddba",1.64));
+    rig.root.rotation.y=-.214;
     rig.gait(5,.8,0,"portrait",false);
     scene.updateMatrixWorld(true);
     rig.mesh.skeleton.getBoneByName("Head")!.getWorldPosition(camera.position);
-    camera.position.z=3;
+    camera.position.y+=.055;
+    camera.position.z=.71;
     gl.setRenderTarget(target);
     gl.autoClear=true;
     gl.render(scene,camera);
@@ -94,8 +105,8 @@ export function renderPortrait(gl:THREE.WebGLRenderer,look:ResidentAppearance,bu
     const frame=ctx.createImageData(size,size);
     for(let i=0;i<size;i++) frame.data.set(bytes.subarray(i*size*4,(i+1)*size*4),(size-1-i)*size*4);
     ctx.putImageData(frame,0,0);
-    portraits.set(look.seed,canvas.toDataURL("image/webp",.93));
-    for(const listener of listeners.get(look.seed)??[])listener();
+    portraits.set(key,canvas.toDataURL("image/webp",.93));
+    for(const listener of listeners.get(key)??[])listener();
   }finally{
     gl.setRenderTarget(prior);
     gl.autoClear=autoClear;

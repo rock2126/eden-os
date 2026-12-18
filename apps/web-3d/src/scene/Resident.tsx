@@ -301,7 +301,7 @@ function Character({appearance,visitor,uniform,citizen, watering=false, speed, a
   },[walker,rig]);
   useEffect(()=>{
     if (!citizen) return;
-    return registerPortrait(appearance.seed,()=>renderPortrait(renderer,appearance,()=>makeRig(scene,appearance,first,second,detail,undefined,undefined,dermis,weave)));
+    return registerPortrait(appearance,()=>renderPortrait(renderer,appearance,()=>makeRig(scene,appearance,first,second,detail,undefined,undefined,dermis,weave)));
   },[citizen,renderer,appearance,scene,first,second,detail,dermis,weave]);
   const {lights}=useAtmosphere();
   const gardenTool=useRef<THREE.Group>(null);

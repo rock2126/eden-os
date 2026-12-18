@@ -157,7 +157,7 @@ export const expressionVertex=/* glsl */`
       float face=smoothstep(-.618,-.17,q.z);
       float jaw=face*(1.-smoothstep(.34,1.,ax))*
         smoothstep(uMouth-.103,uMouth+.047,2.*uMouth-q.y)*smoothstep(-2.25,-1.51,q.y);
-      float corner=face*exp(-19.*pow(abs(ax-.34),2.)-29.*pow(abs(q.y-uMouth),2.));
+      float corner=face*exp(-14.*pow(abs(ax-.374),2.)-19.*pow(abs(q.y-uMouth),2.));
       float cheek=face*exp(-7.1*pow(abs(ax-.626),2.)-7.8*pow(abs(q.y+.584),2.));
       // Topology, not height, separates the lips. They often share the
       // same Y in the resting pose, particularly at the corners. Follow
@@ -177,7 +177,7 @@ export const expressionVertex=/* glsl */`
       jaw=mix(jaw,lower,lips);
       float closeIn=mix(-.009,.022,lower)*seal;
       float soften=uSpeech*(.026*exp(-151.*ax*ax)-.011*exp(-178.*pow(abs(ax-.177),2.)));
-      transformed.y+=uEyes.w*(smile*(.146*corner+.066*cheek)-jaw*.123*uSpeech+
+      transformed.y+=uEyes.w*(smile*(.109*corner+.079*cheek)-jaw*.123*uSpeech+
         lips*(closeIn+soften+.017*(1.-lower)*uSpeech));
       transformed.x+=uEyes.w*sign(q.x)*corner*(smile*.081-.05*purse-.021*uSpeech);
       transformed.z+=uEyes.w*(.026*cheek*smile-.037*corner*smile-jaw*.018*uSpeech+
