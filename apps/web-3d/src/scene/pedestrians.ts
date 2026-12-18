@@ -519,7 +519,10 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
   const current=clamp(desired,Math.max(0,body.speed-dt*4.7),body.speed+dt*2.23);
   const step=Math.min(d,current*dt);
   let dx=tx*step,dz=tz*step;
-  if(Math.abs(body.sidestep)>.005&&d>.38&&!crossing){
+  // A stationary walker may still be turning to face the next aisle.
+  // atan2 on signed zero returns a cardinal direction and can cancel
+  // the entire turn on every frame while a neighbour is in the way.
+  if(step>1e-7&&Math.abs(body.sidestep)>.005&&d>.38&&!crossing){
     const lateral=body.sidestep*step;
     const to={x:body.x+dx+tz*lateral,z:body.z+dz-tx*lateral};
     if(layout.walkable(body,to)&&layout.walkable(to,goal)){

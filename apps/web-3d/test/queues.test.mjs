@@ -72,3 +72,23 @@ it("keeps a usable pedestrian phase upstream of the waterfront merge",()=>{
   expect(maxWait).toBeLessThan(62);
   for(const [i,c] of cars.entries())expect(c.motion.distance-initial[i]).toBeGreaterThan(180);
 });
+
+it("finishes a turn from rest while passing a stationary neighbour in the lift lobby",()=>{
+  const start={x:-28.232,z:14.911};
+  const goal={x:-29,z:10.938};
+  for(const hz of [18,24,30,60]){
+    livePedestrians.clear();
+    const b=makePose(start,-18.25);
+    const neighbour=makePose({x:-27.65,z:14.53},3.4);
+    livePedestrians.set("lift",b);
+    livePedestrians.set("waiting",neighbour);
+    const path=[goal];
+    let closest=Infinity;
+    for(let i=0;i<hz*9&&path.length;i++){
+      takeStep(b,path,1.22,1/hz,layout,i/hz);
+      closest=Math.min(closest,distance(neighbour,b));
+    }
+    expect(closest).toBeGreaterThan(.45);
+    expect(distance(b,goal),hz+" Hz").toBeLessThan(.01);
+  }
+});
