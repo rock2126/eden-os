@@ -62,7 +62,7 @@ export function usePortrait(person:AgentProfile) {
 // portrait once while rendering the loaded rig, without a second WebGL context.
 export function renderPortrait(gl:THREE.WebGLRenderer,look:ResidentAppearance,build:()=> {
   root:THREE.Object3D;mesh:THREE.SkinnedMesh;dispose:()=>void;
-  gait:(t:number,dt:number,speed:number,activity:"idle",selected:boolean)=>number
+  gait:(t:number,dt:number,speed:number,activity:"portrait",selected:boolean)=>number
 }){
   if(gl.getContext().isContextLost() || portraits.has(look.seed))return;
   const size=192;
@@ -82,7 +82,7 @@ export function renderPortrait(gl:THREE.WebGLRenderer,look:ResidentAppearance,bu
     scene.background=new THREE.Color("#c8d7da");
     scene.add(rig.root,light,new THREE.HemisphereLight("#f4faff","#ffddba",2.3));
     rig.root.rotation.y=-.17;
-    rig.gait(5,.8,0,"idle",false);
+    rig.gait(5,.8,0,"portrait",false);
     scene.updateMatrixWorld(true);
     rig.mesh.skeleton.getBoneByName("Head")!.getWorldPosition(camera.position);
     camera.position.z=3;

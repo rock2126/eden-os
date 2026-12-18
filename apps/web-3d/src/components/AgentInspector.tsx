@@ -100,13 +100,14 @@ export function AgentInspector() {
           }).catch(() => ({ soulMarkdown: "", commits: [] })),
           apiRequest<AgentCognitionPayload>(`/api/agents/${agentId}/cognition`, { signal }).catch(() => null),
         ]);
-        if (signal?.aborted) return;
-        setAgentMemories(memRes.memories);
-        setSoulData(soulRes.soulMarkdown || null, soulRes.commits ?? []);
-        if (cogRes) {
-          setDailyPlan(cogRes.dailyPlan);
-          setReflections(cogRes.reflections);
-        }
+        if (signal?.aborted || useEdenStore.getState().selectedAgentId !== agentId) return;
+        // A partial profile must still allow following the resident. An empty
+        // schedule falls back to the locally derived plan for their occupation.
+        setAgentMemories(Array.isArray(memRes?.memories) ? memRes.memories : []);
+        setSoulData(typeof soulRes?.soulMarkdown === "string" ? soulRes.soulMarkdown : null,
+          Array.isArray(soulRes?.commits) ? soulRes.commits : []);
+        setDailyPlan(Array.isArray(cogRes?.dailyPlan) ? cogRes.dailyPlan : []);
+        setReflections(Array.isArray(cogRes?.reflections) ? cogRes.reflections : []);
       } finally {
         if (!signal?.aborted) setLoadingDeepData(false);
       }
@@ -119,11 +120,13 @@ export function AgentInspector() {
     if (!selectedAgentId) return;
     const ctrl = new AbortController();
     setLastAvatarReply(null);
+    setAgentMemories([]);
+    setSoulData(null, []);
     setDailyPlan([]);
     setReflections([]);
     loadAgentDeepData(selectedAgentId, ctrl.signal);
     return () => ctrl.abort();
-  }, [selectedAgentId, chosenAt, loadAgentDeepData]);
+  }, [selectedAgentId, chosenAt, loadAgentDeepData, setAgentMemories, setSoulData]);
 
   useEffect(() => {
     if (otherActiveAgents.length > 0 && !otherActiveAgents.some((a) => a.id === partnerId)) {

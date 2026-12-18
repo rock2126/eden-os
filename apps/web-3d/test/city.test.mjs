@@ -94,6 +94,21 @@ describe("resident assets",()=>{
       }
     }
   });
+  it("leaves the face unobstructed when switching from a wave to a close-up",()=>{
+    for(const [name,root] of models){
+      const mesh=root.getObjectByName("Citizen");
+      const gait=createGait(mesh,0);
+      gait(0,1,0,"wave",true);
+      gait(.2,1/60,0,"portrait",false);
+      root.updateMatrixWorld(true);
+      const head=mesh.skeleton.getBoneByName("Head");
+      expect(Math.abs(head.rotation.y),name).toBeLessThan(.045);
+      for(const hand of ["LeftHand","RightHand"]){
+        const wrist=mesh.skeleton.getBoneByName(hand).getWorldPosition(new THREE.Vector3());
+        expect(wrist.y,name).toBeLessThan(head.getWorldPosition(new THREE.Vector3()).y-.24);
+      }
+    }
+  });
   it("blends real geometry with both parents without altering shared GLBs",()=>{
     const geo=id=>models.get(id).getObjectByName("Citizen").geometry;
     const a=geo("journal"),b=geo("student");

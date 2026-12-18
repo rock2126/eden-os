@@ -19,8 +19,8 @@ function FamilyMember({ agent, index, count, closeUp }: {
   const speed = useRef(0);
   return (
     <group position={closeUp ? [offset * spacing, 1.21, 0] : [offset * .97, 0, index === 1 ? .27 : 0]}
-      scale={closeUp ? spacing / .48 : 1} rotation={[0, -offset * (closeUp ? .16 : .26), 0]}>
-      <Resident appearance={look} speed={speed} activity="idle" selected={!closeUp && index === 1} headshot={closeUp} />
+      scale={closeUp ? spacing / .48 : 1} rotation={[0, closeUp ? -Math.atan2(offset * spacing, 4.4) : -offset * .26, 0]}>
+      <Resident appearance={look} speed={speed} activity={closeUp ? "portrait" : "idle"} selected={!closeUp && index === 1} headshot={closeUp} />
     </group>
   );
 }

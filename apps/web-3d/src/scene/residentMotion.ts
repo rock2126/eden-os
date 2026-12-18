@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export type Activity = "idle" | "talk" | "read" | "wave" | "tend" | "rest" | "carry" | "craft";
+export type Activity = "idle" | "portrait" | "talk" | "read" | "wave" | "tend" | "rest" | "carry" | "craft";
 const tau=Math.PI*2;
 const {clamp,lerp,smoothstep}=THREE.MathUtils;
 const forward=new THREE.Vector3(0,0,1);
@@ -159,11 +159,16 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
     carry=lerp(carry,activity==="carry"?1:0,smooth);
     gaze=lerp(gaze,chatting?idle*clamp(partnerAngle??0,-.84,.84):0,smooth*.53);
     tend=lerp(tend,activity==="tend"?idle*(.76+.18*Math.sin(t*2.18)):0,smooth);
-    greet=lerp(greet,activity==="wave"||(activity==="idle"&&!chatting&&gesture<(selected?2.4:1.55))?idle:0,smooth);
+    // Keep eyes aligned and hands clear of neighbouring faces in the family
+    // comparison. Breathing and blinking continue at each person's own rate.
+    const portrait=activity==="portrait";
+    const sway=portrait ? .16 : 1;
+    const waving=activity==="wave" || (activity==="idle" && !chatting && gesture<(selected ? 2.4 : 1.55));
+    greet=portrait ? 0 : lerp(greet,waving ? idle : 0,smooth);
     const swing=Math.cos((phase-.046)*tau)*walk;
     const roll=Math.sin(phase*tau)*walk;
     const yaw=-swing*.116;
-    hips.position.set(.033*roll+.019*Math.sin(t*1.24)*idle,restY,0);
+    hips.position.set(.033*roll+.019*Math.sin(t*1.24)*idle*sway,restY,0);
     hips.rotation.set(0,yaw,-roll*.045);
     const a=left.contact(phase,speed,walk),b=right.contact((phase+.5)%1,speed,walk);
     const bounce=.019*walk*(1+Math.cos(phase*tau*2));
@@ -171,9 +176,9 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
     left.pose();right.pose();
     bones.Spine.rotation.set(.032*walk+.14*run+.58*tend+.12*rest+.11*craft,-yaw*1.32,.026*roll);
     bones.Spine1.rotation.x=.01*Math.sin(t*2.2)+.071*read+.04*craft;
-    bones.Spine2.rotation.y=-yaw*.74+Math.sin(t*1.6)*(.026+.047*talk);
-    head.rotation.set(.024*Math.cos(t*1.36)+.39*read+.055*talk*Math.sin(t*3.5)+.19*tend+.48*rest+.33*craft+(chatting?.056*Math.sin(t*4.9)*(1-speaking):0),
-      gaze+.14*Math.sin(.8*t)*idle+.09*Math.sin(t*1.3)+.04*swing,.04*Math.sin(.96*t));
+    bones.Spine2.rotation.y=-yaw*.74+Math.sin(t*1.6)*(.026*sway+.047*talk);
+    head.rotation.set(.024*sway*Math.cos(t*1.36)+.39*read+.055*talk*Math.sin(t*3.5)+.19*tend+.48*rest+.33*craft+(chatting?.056*Math.sin(t*4.9)*(1-speaking):0),
+      gaze+sway*(.14*Math.sin(.8*t)*idle+.09*Math.sin(t*1.3))+.04*swing,.04*sway*Math.sin(.96*t));
     moveLeft(t,walk,swing,run,talk*(1-carry)*(.63+.37*Math.sin(t*1.4)),read,0,tend,craft,carry);
     moveRight(t,walk,swing,run,talk*(.72-.28*Math.sin(t*1.4)),read,greet,tend,craft,carry);
     speech.value=chatting?talk*(.46+.27*Math.sin(16.6*t)+.22*Math.cos(26.2*t)):0;
