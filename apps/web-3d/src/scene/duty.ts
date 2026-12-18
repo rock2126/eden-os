@@ -46,6 +46,7 @@ export function currentDress(duty:Duty,activity:Activity,body?:WalkerPose):Duty{
     // walk down the street in the clothes they'll sleep in.
     return body.apartment&&!body.inHall||body.seatId?.includes("/sleep/")?"knit":"everyday";
   }
+  if((duty==="garden"&&activity!=="tend")||(["kitchen","workshop","bar","counter"].includes(duty)&&activity!=="craft"))return "everyday";
   if(!duty||body.liftFloor!=null||body.vehicleId||activity==="meal")return "everyday";
   return duty;
 }

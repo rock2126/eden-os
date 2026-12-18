@@ -1,3 +1,6 @@
+import {bench,clayRadius,pinDepth,rollingHeight,taskAt,tables} from "../src/scene/station";
+import {measureHead} from "../src/scene/headgear";
+import {apronPattern} from "../src/scene/apron";
 import {homeKeys,labKeys} from "../src/scene/keyboard";
 import {readFileSync} from "node:fs";
 import {describe, beforeAll, expect, it} from "vitest";
@@ -156,6 +159,89 @@ describe("dressing and resting at home",()=>{
     }
   },12000);
 
+  it("drapes the work apron over a second shirt and fits glasses above the bridge of each nose",()=>{
+    for(const [model,root] of models){
+      const body=root.getObjectByName("Citizen");
+      const size=measureHead(body,body.skeleton.getBoneByName("Head"));
+      expect(size.nose,model).toBeGreaterThan(0);
+      expect(size.crown,model).toBeGreaterThan(.098);
+      expect(size.ear,model).toBeGreaterThan(.07);
+      const {geo}=fitCloth(body.geometry,binary("materials/wardrobe/fit/"+model+".bin"));
+      const apron=apronPattern(body,geo);
+      const {position,skinWeight,skinIndex}=apron.attributes;
+      let error=0;
+      for(let i=0;i<position.count;i++){
+        let sum=0;
+        for(let j=0;j<4;j++){
+          sum+=skinWeight.getComponent(i,j);
+          if(!body.skeleton.bones[skinIndex.getComponent(i,j)])throw Error(model+" missing apron joint");
+        }
+        error=Math.max(error,Math.abs(sum-1));
+      }
+      expect(error,model).toBeLessThan(1e-6);
+      apron.computeBoundingBox();
+      expect(apron.boundingBox.min.y,model).toBeLessThan(-.2);
+      expect(apron.boundingBox.max.y,model).toBeGreaterThan(.38);
+      geo.dispose();
+      apron.dispose();
+    }
+  });
+
+  it("keeps both hands on the roller and pot through the stroke and off the worktop",()=>{
+    const point=new V();
+    for(const [i,model] of residentModels.entries()){
+      const root=models.get(model),mesh=root.getObjectByName("Citizen");
+      const {skinIndex,uv}=mesh.geometry.attributes;
+      const names=mesh.skeleton.bones.map(b=>b.name);
+      const fingers=[[],[]];
+      for(let j=0;j<skinIndex.count;j++){
+        if(uv.getX(j)>.5||uv.getY(j)>2/3)continue;
+        const name=names[skinIndex.getX(j)];
+        if(!name.includes("Hand"))continue;
+        fingers[name.startsWith("Left")?0:1].push(j);
+      }
+      const look=wardrobe((i+734)*26759,model,"#002233","#224433");
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      const gait=createGait(mesh,look.seed);
+      for(const task of ["pour","roll","throw","polish"]){
+        const state={x:0,y:0,z:0,yaw:Math.PI,task};
+        let maxError=0,above=1;
+        for(let k=-12;k<14;k++){
+          gait(k*.14,.15,0,"craft",false,undefined,state);
+          if(k<0)continue;
+          const {t}=gait.pose;
+          root.updateMatrixWorld(true);
+          for(const hand of fingers){
+            let gap=Infinity;
+            for(const j of hand){
+              mesh.getVertexPosition(j,point).applyMatrix4(mesh.matrixWorld);
+              const {x,y,z}=point;
+              above=Math.min(above,y-bench);
+              if(task==="roll"){
+                const radius=Math.abs(x)<.14?.036:.016;
+                gap=Math.min(gap,Math.hypot(y-rollingHeight,z-pinDepth(t))-radius);
+              }else if(task==="throw"&&y<bench+.151){
+                gap=Math.min(gap,Math.hypot(x,z-.401)-clayRadius(y-bench));
+              }
+            }
+            if(task==="roll"||task==="throw")maxError=Math.max(maxError,Math.abs(gap));
+          }
+        }
+        expect(above,model+" "+task).toBeGreaterThan(-.001);
+        expect(maxError,model+" "+task).toBeLessThan(.004);
+      }
+    }
+  },20000);
+
+  it("selects the current service at a reserved station",()=>{
+    const visit=venue=>({kind:"craft",venue,title:"加工",stop:tables.find(p=>p.venue===venue).id});
+    expect(taskAt(visit("cafe"),"bar")).toBe("pour");
+    expect(taskAt(visit("cafe"),"kitchen")).toBe("roll");
+    expect(taskAt(visit("market"),"workshop")).toBe("throw");
+    expect(taskAt({...visit("market"),title:"修理木柜"},"workshop")).toBe("polish");
+    expect(taskAt({...visit("market"),kind:"shop"},"workshop")).toBeUndefined();
+    expect(taskAt({...visit("cafe"),stop:"home/24"},"kitchen")).toBeUndefined();
+  });
   it("matches the current activity and chosen service, keeping off-duty clothing",()=>{
     const chef={profession:"chef",service:"咖啡烘焙与手冲"};
     expect(dressFor({kind:"work",venue:"cafe"},chef)).toBe("bar");

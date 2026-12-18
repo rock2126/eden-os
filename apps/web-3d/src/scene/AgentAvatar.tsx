@@ -1,3 +1,4 @@
+import {taskAt} from "./station";
 import {dressFor} from "./duty";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -52,6 +53,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
   const career=useEdenStore(s=>s.snapshot?.careers?.find(c=>c.agentId===agent.id));
   const duty=dressFor(destination.visit,career);
   const activity=dailyActivity(agent,destination);
+  const task=taskAt(destination.visit,duty);
   const label=useRef<HTMLSpanElement>(null);
   useEffect(()=>{
     livePedestrians.set(agent.id,trip.body);
@@ -64,6 +66,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
     const state=useEdenStore.getState(),body=trip.body;
     trip.advance(agent,destination,layout,look.pace,Math.min(.066,delta),clock.elapsedTime,
       state.snapshot?.timestamp??0,groundAt,state.gamePhase==="playing"&&state.simSpeed>0);
+    body.task=body.activity==="craft"?task:undefined;
     speed.current=body.speed;
     attention.current=trip.attention;
     group.position.set(body.x,body.y+.003*(1-(body.sitting??0)-(body.lying??0)),body.z);
@@ -124,7 +127,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
       </mesh>}
 
       <Resident citizen duty={duty} uniform={destination.visit?.venue==="dock"?"quay":destination.visit?.venue==="fishing"?"deck":undefined}
-        walker={pose} appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")||destination.visit?.title.includes("浇水")}
+        task={task} walker={pose} appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")||destination.visit?.title.includes("浇水")}
         activity={activity} selected={isSelected} attention={attention}/>
       {/* Clean Hover/Selected/Toggle Nameplate (Human Digital Avatar stays visibly badged!) */}
       {!clean&&(!inInspector||showLabels) && (isSelected || hovered || showLabels || isMyAvatar) && (

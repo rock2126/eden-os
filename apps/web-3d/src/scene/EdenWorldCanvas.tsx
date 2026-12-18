@@ -1,3 +1,4 @@
+import {Workbenches} from "./Workbenches";
 import {PortraitTracker,portraitFrame} from "./portraitCamera";
 import {CinematicLens,opticalFocus} from "./CinematicLens";
 import {GRAVITY} from "./worldPhysics";
@@ -418,6 +419,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       <CentralStreets>
         <EdenCityWorld />
         <WalkableInteriors />
+        <Workbenches/>
         <EcoFarmAndBuilds3D />
         <Suspense fallback={null}>
           <Physics gravity={[0, GRAVITY, 0]}>

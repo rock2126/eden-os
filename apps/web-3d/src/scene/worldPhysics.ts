@@ -1,3 +1,4 @@
+import {tables} from "./station";
 import {bayHeight,westNear} from "./westBay";
 import {beachFurniture} from "./coastLayout";
 import { APARTMENTS, FISH_PIER, benches, hotels, hotelBed, hotelSeat } from "@eden/shared";
@@ -161,6 +162,8 @@ export const hotelTable={x:2.318,z:.777,radius:.245,height:.543};
  */
 export const roomFurniture=[
   ...beachFurniture,
+  // Inset the thin lip of the worktop so a person can stand against it.
+  ...tables.map(p=>[p.x,p.z-(p.venue==="cafe"?.489:.59),.915,p.venue==="cafe"?.25:.452,.97]),
   [-56.7,37.107,1.895,2.116,2],
   [-35.617,37.69,2.47,1.706,1.43],
   [FISH_PIER.x+.63,46.849,.711,.878,.862],

@@ -69,6 +69,13 @@ export class PortraitTracker {
       this.radius=.714;
       return;
     }
+    if(body.task){
+      // The espresso machine or pastry case can be taller than the actor's
+      // eye line. Keep the lens on the working side of the counter.
+      this.side=body.x< -11? -1.183:1.183;
+      this.radius=Math.min(far,.813);
+      return;
+    }
     for(const r of [far,far*.8,far*.61,.424]){
       const base=(far-r)*2.147;
       if(base>=cost)break;
@@ -114,7 +121,10 @@ export class PortraitTracker {
     // Preserve headroom through a reclining transition without a polar flip.
     this.vertical.copy(up).lerp(head.up,smoothstep(lying,.04,.76)).normalize();
     this.facing.copy(head.forward);
-    this.facing.addScaledVector(this.vertical,.076-.316*lying-this.vertical.dot(this.facing)*.78).normalize();
+    const gardener=body.activity==="tend";
+    const pitch=body.task?.194:gardener?-.063:.076;
+    const level=body.task?.876:gardener?.193:.78;
+    this.facing.addScaledVector(this.vertical,pitch-.316*lying-this.vertical.dot(this.facing)*level).normalize();
     this.vertical.applyAxisAngle(this.facing,.143*lying);
     if(cut||time>this.next){
       this.choose(body,head,layout,reach);

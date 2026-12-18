@@ -1,3 +1,7 @@
+import {fittedHeadgear} from "./headgear";
+import {workApron} from "./apron";
+import {CraftTools} from "./Workbenches";
+import type {Task} from "./station";
 import {fallShader} from "./looseHair";
 import {pillowContact} from "./pillowContact";
 import {createChange} from "./secondCut";
@@ -47,6 +51,7 @@ interface Props {
   visitor?:Visitor;
   uniform?:Uniform;
   duty?:Duty;
+  task?:Task;
   watering?: boolean;
   headshot?:boolean;
   attention?: MutableRefObject<number|undefined>;
@@ -71,6 +76,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const blink=emotions.blink,speech={value:0};
   const coarse = distant.geometry;
   const resident=!visitor&&!athlete&&!uniform;
+  const apron=resident?workApron(mesh):undefined;
   const change=resident?createChange(look.model,full):undefined;
   const cut={value:0};
   const hips=mesh.skeleton.bones.findIndex(b=>b.name==="Hips");
@@ -83,6 +89,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const shade = new THREE.Color(outfit);
   root.scale.set(width, height, .96 + ((seed >>> 15) % 14) * .006);
   const head = mesh.skeleton.getBoneByName("Head")!;
+  const gear=resident?fittedHeadgear(mesh,head):undefined;
   const buttons=visitor||uniform||athlete?undefined:attachButtons(mesh,look.model);
   const pillow=pillowContact(mesh);
   const vision=eyeFrame(mesh,head);
@@ -302,6 +309,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     if(alt)pattern.set(2,type===1?2:1,0);
     else pattern.copy(standard);
     cut.value=alt?type:0;
+    apron?.update(duty,alt?.geo,d2);
+    gear?.update(duty,d2);
     cloth.update(d2,dt,alt?.cut);
   }
   return {root,mesh,cloth,pillow,dress,drape,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
@@ -312,6 +321,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       lashes.material.dispose();
       buttons?.mesh.dispose();
       change?.dispose();
+      apron?.dispose();
+      gear?.dispose();
       cloth.dispose();
       if(full!==initial)full.dispose();
       mesh.skeleton.dispose();
@@ -339,7 +350,7 @@ export function useResidentMaps(){
   return [detail,dermis,weave] as const;
 }
 
-function Character({appearance,visitor,uniform,citizen,duty="everyday", watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
+function Character({appearance,visitor,uniform,citizen,task,duty="everyday", watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
   const scene=useBody(appearance.model,visitor);
   const [detail,dermis,weave]=useResidentMaps();
   const first=useBody(appearance.skin[0],visitor),second=useBody(appearance.skin[1],visitor);
@@ -471,6 +482,7 @@ function Character({appearance,visitor,uniform,citizen,duty="everyday", watering
     {uniform&&createPortal(<HardHat duty={uniform}/>,rig.head)}
     {uniform&&<group ref={crate} visible={false}><FishBox/></group>}
     {citizen&&walker&&<Bedding body={walker.current} seed={appearance.seed} height={rig.height}/>}
+    {walker&&task&&<CraftTools task={task} body={walker.current} pose={rig.gait.pose}/>}
     {activity==="meal"&&<group ref={cup} visible={false}><PorcelainCup/></group>}
     {activity==="carry"&&<group ref={bag}>
       <mesh position={[0,-.047,0]} rotation={[0,Math.PI/2,0]}><torusGeometry args={[.078,.006,5,18]}/><meshStandardMaterial color="#785439"/></mesh>

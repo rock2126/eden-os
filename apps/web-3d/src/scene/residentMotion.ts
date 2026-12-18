@@ -1,3 +1,4 @@
+import {pinDepth} from "./station";
 import {lowerLip} from "./drink";
 import * as THREE from "three";
 import {armRig,type ArmPose} from "./residentArms";
@@ -87,6 +88,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     pose.lab=root?.seatId?.startsWith("desk")??false;
     pose.computer=lerp(pose.computer,activity==="computer"?sit:0,smooth);
     pose.meal=lerp(pose.meal,activity==="meal"?idle:0,smooth);
+    pose.task=root?.task;
     pose.craft=lerp(pose.craft,activity==="craft"?idle:0,smooth);
     pose.carry=lerp(pose.carry,activity==="carry"?free:0,smooth);
     pose.tend=lerp(pose.tend,activity==="tend"?idle*(.796+.131*Math.sin(t*2.18)):0,smooth);
@@ -122,7 +124,9 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     hips.position.y=softMinimum(reach,lerp(standing,sitting,sit),.028);
     left.pose();right.pose();
 
-    const work=.086*read+typingLean*computer+.138*craft;
+    const pressing=pose.task==="roll"?pinDepth(t)-.421:0;
+    const bending=pose.task==="pour"?.186:pose.task?.334+pressing*1.426:.138;
+    const work=.086*read+typingLean*computer+bending*craft;
     const tired=activity==="rest"?.11:0;
     const bend=haul*(.21+.126*Math.cos(t*3.7))-.059*crate+.56*tend+.445*transition+.081*sit+work+tired;
     const lean=(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188;
@@ -140,7 +144,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const nod=root?.nod??0;
     const headPitch=.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
       .44*read+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
-      .36*tired+.29*craft+.081*transition+.054*walk-.72*lean+.102*sleep+.22*haul+.098*crate-.282*pose.signal;
+      .36*tired+(pose.task?.578:.29)*craft+.081*transition+.054*walk-.72*lean+.102*sleep+.22*haul+.098*crate-.282*pose.signal;
     bones.Neck.rotation.set(headPitch*.39,turn*.36,-roll*.36);
     head.rotation.set(.61*headPitch,.64*turn,.024*sway*Math.sin(.94*t)*(1-sleep)-.41*roll+.061*talk+.102*sleep*pillowSide);
     moveLeft(pose,sample,chest);

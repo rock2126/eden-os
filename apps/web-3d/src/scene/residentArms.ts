@@ -1,3 +1,5 @@
+import {clayGrip,handleGrip} from "./grasp";
+import {bench,clayRadius,clayY,pinDepth,polishZ,pourAngle,pourX,pourY,rollingHeight,type Task} from "./station";
 import {homeKeys,labKeys,padLookup,typingPitch,typingYaw} from "./keyboard";
 import {drinkingHand,sipAngle} from "./drink";
 import * as THREE from "three";
@@ -30,6 +32,7 @@ export interface ArmPose {
   wave:number;
   tend:number;
   craft:number;
+  task?:Task;
   carry:number;
   sit:number;
   drive:number;
@@ -64,6 +67,8 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
   const wristTarget=new THREE.Vector3(),chestInverse=new THREE.Quaternion();
   const proportion=(lengthA+lengthB)/.534;
   const hip=bones.Hips;
+  let pin:ReturnType<typeof handleGrip>|undefined;
+  let clay:ReturnType<typeof clayGrip>|undefined;
   const rise=.061*proportion;
   let pad:ReturnType<typeof padLookup>|undefined;
 
@@ -121,7 +126,20 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         (keys.depth-.054*proportion+.009*Math.cos(rhythm))/k.z,-typingYaw,typingPitch,1);
       pad??=padLookup(mesh,axis,index,fingers);
     }
-    reach(craft,s*(.125+.026*Math.sin(t*4+s)),y+u*(.183+.035*Math.sin(t*6+s*2)),.363*u,-.28,-.3,.97);
+    const k=hip.parent!.scale;
+    const task=pose.task;
+    if(task==="roll"){
+      reach(craft,s*.212/k.x,(rollingHeight+(pin?.height??.041))/k.y,(pinDepth(t)+(pin?.depth??.026))/k.z,-.126,-.201,1);
+    }else if(task==="throw"){
+      const h=clayY(t+s*.21);
+      reach(craft,s*(clay?clay(h):clayRadius(h)+.024)/k.x,(bench+h+.051)/k.y,.374/k.z,.024,.061,1);
+    }else if(task==="polish"){
+      const depth=s<0?polishZ(t):.403;
+      reach(craft,(s<0?-.058:.143)/k.x,(bench+(s<0?.154:.109))/k.y,depth/k.z,-.23,-.241,1);
+    }else if(task==="pour"){
+      if(s<0)reach(craft,(pourX(t)-.087)/k.x,pourY(t)/k.y,.328/k.z,.15,-.196,1);
+      else reach(craft,.142/k.x,(bench+.084)/k.y,.366/k.z,-.031,-.124,1);
+    }else reach(craft,s*(.125+.026*Math.sin(t*4+s)),y+u*(.183+.035*Math.sin(t*6+s*2)),.363*u,-.28,-.3,.97);
     reach(wave,-.324*u,y+u*(.542+.066*Math.sin(3*t)),.325*u,Math.sin(t*6.1)*.67,.93,.14);
     if(tend>0){
       if(s<0)reach(tend,-.252*u,y-.17*u,.505*u,-.32,-.73,.8);
@@ -154,6 +172,13 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     hand.quaternion.setFromUnitVectors(index,pointer);
     across.copy(axis).applyQuaternion(hand.quaternion);
     palm.set(-s*(1-wave)*(1-computer),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
+    if(task&&craft>.001){
+      if(task==="roll"||task==="polish")palm.lerp(aim.set(s*.084,-1,0),craft);
+      else if(s<0&&task==="pour"){
+        const roll=pourAngle(t);
+        palm.lerp(aim.set(Math.cos(roll),-Math.sin(roll),.084),craft);
+      }else palm.lerp(aim.set(-s,-.21,.05),craft);
+    }
     if(s<0&&meal>0)palm.lerp(aim.set(1,0,0),meal);
     aim.crossVectors(pointer,palm).normalize();
     const twist=Math.atan2(pointer.dot(delta.crossVectors(across,aim)),across.dot(aim));
@@ -171,6 +196,10 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         const lift=lerp(.005+.0016*Math.cos(i+t*3),-.0008,strike);
         relaxed=lerp(relaxed,pad(i,lift/hip.parent!.scale.y-rise),computer);
       }
+      if(task&&craft>.001){
+        const handle=task==="roll"?.602:task==="throw"?-.128:task==="pour"?(s<0?.824:.641):.494;
+        relaxed=lerp(relaxed,handle+(task==="roll"?-.046*i:.032*i),craft);
+      }
       const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
       base.quaternion.setFromAxisAngle(axis,.79*curl-.082*wave);
       middle.quaternion.setFromAxisAngle(axis,1.14*curl);
@@ -179,6 +208,13 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     thumb.rotation.z=-s*(.23*grip-.14*wave);
     thumb2.quaternion.setFromAxisAngle(axisX,.42*grip);
     thumb2.rotation.z=-s*.41*held;
+    if(task==="pour")thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,s<0?.294:-.322),craft);
+    if(task==="throw")thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.447),craft);
+    if(task==="roll")thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,.236),craft);
+    if(craft>.999){
+      if(task==="throw")clay??=clayGrip(mesh,middle,s);
+      if(task==="roll")pin??=handleGrip(mesh,middle,s);
+    }
     if(computer>.001)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.42),computer);
     if(s<0&&meal>.002){
       // Oppose the thumb over the upper curve of the handle. Transform
