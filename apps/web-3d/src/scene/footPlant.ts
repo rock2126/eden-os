@@ -9,6 +9,7 @@ export interface Movement {
   /** Normalized sitting depth and cushion height relative to the floor. */
   sitting?:number;
   seatId?:string;
+  equipment?:import("./reporting").Equipment;
   task?:import("./station").Task;
   seatHeight?:number;
   driving?:number;

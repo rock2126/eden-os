@@ -13,7 +13,7 @@ export function expression(seed:number){
   const blink={value:0},vergence={value:0};
   const phase=(seed%309)*.73;
   const reserve=((seed>>>13)%101)/101;
-  function update(t:number,dt:number,activity:Activity,speed:number,body?:Partial<WalkerPose>,angle?:number,focus?:THREE.Vector3,sipping=0){
+  function update(t:number,dt:number,activity:Activity,speed:number,body?:Partial<WalkerPose>,angle?:number,focus?:THREE.Vector3,sipping=0,framing=0){
     const close=activity==="portrait";
     const mood=clamp(((body?.mood??68)-54)/46,-1,1);
     const effort=body?.effort??0;
@@ -34,7 +34,7 @@ export function expression(seed:number){
       (.26+.15*reserve)*mood-.195*effort-.152*fatigue;
     const brow=.154*listener+speech*(emphasis*.342-.069)+(watch?.183:0)-
       .212*effort-(focused?.122:0)-.156*fatigue+.041*Math.sin(time*1.371);
-    const narrow=clamp(.107*effort+(focused?.081:0)+.257*fatigue+
+    const narrow=clamp(.107*effort+(focused?.081+.14*framing:0)+.257*fatigue+
       Math.max(0,smile)*.13+.041*speed,0,.45);
     values.x=damp(values.x,clamp(smile,-.55,.9)*ease,5.17,dt);
     values.y=damp(values.y,brow*ease,9.75,dt);
@@ -47,8 +47,8 @@ export function expression(seed:number){
     const glanceY=Math.cos(tick*2.457-phase);
     const lookAt=body?.looking??0;
     const x=watch?lookAt*.361:angle!=null?clamp(angle*.318,-.293,.293):
-      reading?.086*glance:activity==="drive"?lookAt*.48:.088*glance;
-    const y=reading?-.134:activity==="tend"?-.203:chat?.03:.037*glanceY;
+      reading?.086*glance*(1-framing):activity==="drive"?lookAt*.48:.088*glance;
+    const y=reading?-.134*(1-framing):activity==="tend"?-.203:chat?.03:.037*glanceY;
     // Gaze leads a head turn and briefly leaves the partner to check
     // the rising cup. Each eye converges by half the optical baseline.
     const glanceAway=focus?speech*smoothstep(Math.sin(time*1.33),.9,.98):0;
@@ -58,7 +58,7 @@ export function expression(seed:number){
     const yGoal=THREE.MathUtils.lerp(focus?.y??y,-.107,glanceAway);
     eyes.x=damp(eyes.x,(xGoal*(1-inspect)+.016*glance)*(1-asleep),29,dt);
     eyes.y=damp(eyes.y,(THREE.MathUtils.lerp(yGoal,-.347,seek)+.012*glanceY)*(1-asleep),31,dt);
-    vergence.value=damp(vergence.value,THREE.MathUtils.lerp(focus?.z??(reading?.058:.003),.092,inspect),25,dt);
+    vergence.value=damp(vergence.value,THREE.MathUtils.lerp(focus?.z??(reading?.058-.055*framing:.003),.092,inspect),25,dt);
     const natural=blinkAt(t,seed);
     const second=reserve>.65?blinkAt(t-.274,seed)*smoothstep(Math.cos(time*.37),.248,.991):0;
     blink.value=Math.max(asleep,natural,second);

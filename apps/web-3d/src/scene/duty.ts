@@ -19,7 +19,7 @@ export function dressFor(visit:ResidentVisit|undefined,career?:Pick<AgentCareerR
   const field=kind==="read";
   if(field&&venue!=="coast"&&venue!=="plaza")return "everyday";
   const identify=(name:string):Duty|undefined=>{
-    if(/录音|调音|混音|电台|播客|唱片|sound|audio|dj\b/i.test(name))return "sound";
+    if(/录音|调音|混音|电台|播客|唱片|sound|audio|field recording|dj\b/i.test(name))return "sound";
     if(/摄影|记者|采风|摄像|调查报道|photograph|camera|journalist|press\b/i.test(name))return "press";
     if(field)return;
     if(/咖啡|调饮|调酒|奶茶|barista|bartender/i.test(name))return "bar";
@@ -35,7 +35,7 @@ export function dressFor(visit:ResidentVisit|undefined,career?:Pick<AgentCareerR
     if(/工程师|编程|软件|数据|算法|开发|engineer|software|code|programmer/i.test(name))return "desk";
   };
   return identify(service??"")??identify(getProfessionMeta(profession).zhName)??
-    (field?"press":venue==="market"?"market":venue==="cafe"?"counter":"everyday");
+    (field?"everyday":venue==="market"?"market":venue==="cafe"?"counter":"everyday");
 }
 
 export function currentDress(duty:Duty,activity:Activity,body?:WalkerPose):Duty{

@@ -1,3 +1,4 @@
+import {contactPoint,eyecup,fieldKit} from "../src/scene/reporting";
 import {bench,clayRadius,pinDepth,rollingHeight,taskAt,tables} from "../src/scene/station";
 import {measureHead} from "../src/scene/headgear";
 import {apronPattern} from "../src/scene/apron";
@@ -232,6 +233,89 @@ describe("dressing and resting at home",()=>{
       }
     }
   },20000);
+
+  it("aligns the viewfinder with the right eye and follows a moving headset across the whole shift",()=>{
+    const p=new V(),q=new V(),unit=new V(0,0,1);
+    for(const [i,model] of residentModels.entries()){
+      const root=models.get(model),mesh=root.getObjectByName("Citizen");
+      root.removeFromParent();
+      root.position.setScalar(0);root.rotation.set(0,0,0);
+      const look=wardrobe((i+731)*26571,model,"#067777","#78c921");
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      const joint=name=>mesh.skeleton.getBoneByName(name);
+      const head=joint("Head");
+      head.scale.set(look.headWidth,look.headHeight,1);
+      const {frame:f,eyeIndex}=faceOf(mesh.geometry);
+      const {position,skinIndex}=mesh.geometry.attributes;
+      const right=[],left=[],skull=[];
+      for(let v=0;v<position.count;v++){
+        const bone=mesh.skeleton.bones[skinIndex.getX(v)].name;
+        if(bone.startsWith("RightHand"))right.push(v);
+        if(bone.startsWith("LeftHand"))left.push(v);
+        if(bone==="Head"&&position.getZ(v)>f.z-.46*f.w)skull.push(v);
+      }
+      for(const equipment of ["camera","recorder"]){
+        const gait=createGait(mesh,look.seed);
+        const seat={sitting:1,seatHeight:.467,yaw:0,equipment};
+        let farthest=0,miss=0,nearest=1,raised=0,trigger=0;
+        for(const t of [.08,.13,.42,.86,1.24,1.56,1.82,2.11,3.53,4.86,5.12,6.32,6.85,8.07]){
+          gait(9.86*23+t-(look.seed%311)*.47,.51,0,"read",false,undefined,seat);
+          root.updateMatrixWorld(true);
+          const pose=gait.pose.equipment;
+          if(gait.pose.read<.99999)continue;
+          const inv=pose.rotation.clone().invert();
+          const camera=equipment==="camera";
+          for(const side of [1,-1]){
+            const palm=joint((side>0?"Left":"Right")+"HandMiddle1").getWorldPosition(p);
+            miss=Math.max(miss,palm.distanceTo(contactPoint(pose,side,q)));
+            if(side===1&&!camera&&pose.lift<.999)continue;
+            const monitor=!camera&&side===1;
+            const turn=monitor?pose.aim.clone().invert():inv;
+            let gap=1;
+            for(const v of side>0?left:right){
+              const {x,y,z}=mesh.getVertexPosition(v,p).applyMatrix4(mesh.matrixWorld)
+                .sub(monitor?pose.ear:pose.center).applyQuaternion(turn);
+              const d=camera
+                ?side===1?Math.max(Math.hypot(x,y+.039)-.041,.02-z,z-.126):Math.max(Math.hypot(x+.057,z-.018)-.021,y,-.084-y)
+                :monitor?Math.max(x,Math.hypot(y,z)-.035):Math.max(Math.abs(x)-.032,Math.abs(z)-.021,Math.abs(y+.008)-.076);
+              gap=Math.min(gap,d);
+            }
+            farthest=Math.max(farthest,Math.abs(gap));
+          }
+          if(!camera)continue;
+          if(pose.release>.99)trigger++;
+          if(pose.lift>.999){
+            const eye=mesh.applyBoneTransform(eyeIndex,p.set(f.x-.5*f.w,f.y,f.z)).applyMatrix4(mesh.matrixWorld);
+            const cup=q.copy(unit).multiplyScalar(-pose.relief).applyQuaternion(pose.rotation).add(pose.center);
+            expect(cup.distanceTo(eye),model).toBeLessThan(.0002);
+            raised++;
+          }
+          for(const v of skull){
+            const {x,y,z}=mesh.getVertexPosition(v,p).applyMatrix4(mesh.matrixWorld).sub(pose.center).applyQuaternion(inv);
+            if(x<-.079||x>.064||y<-.087||y>.019)continue;
+            const back=Math.abs(x)<.018&&Math.abs(y)<.012?-eyecup:x<.033&&x>-.047&&y<-.015&&y>-.072?-.028:-.021;
+            nearest=Math.min(nearest,back-z);
+          }
+        }
+        expect(miss,model+" "+equipment).toBeLessThan(.001);
+        expect(farthest,model+" "+equipment).toBeLessThan(.005);
+        if(equipment==="camera"){
+          expect(raised).toBeGreaterThan(2);
+          expect(trigger).toBe(2);
+          expect(nearest,model).toBeGreaterThan(0);
+        }
+        gait(0,.2,0,"read",false,undefined,{...seat,equipment:undefined});
+        expect(gait.pose.equipment).toBeUndefined();
+      }
+    }
+  },20000);
+  it("distinguishes field assignments from personal reading",()=>{
+    const visit={venue:"coast",kind:"read"};
+    expect(fieldKit(dressFor(visit,{profession:"导游"}))).toBeUndefined();
+    expect(fieldKit(dressFor(visit,{profession:"编辑",service:"外景摄影"}))).toBe("camera");
+    expect(fieldKit(dressFor(visit,{profession:"录音师"}))).toBe("recorder");
+    expect(fieldKit(dressFor({...visit,venue:"home"},{profession:"摄影师"}))).toBeUndefined();
+  });
 
   it("selects the current service at a reserved station",()=>{
     const visit=venue=>({kind:"craft",venue,title:"加工",stop:tables.find(p=>p.venue===venue).id});

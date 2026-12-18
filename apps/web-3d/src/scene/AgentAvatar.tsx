@@ -1,4 +1,5 @@
 import {taskAt} from "./station";
+import {fieldKit} from "./reporting";
 import {dressFor} from "./duty";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -66,6 +67,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
     const state=useEdenStore.getState(),body=trip.body;
     trip.advance(agent,destination,layout,look.pace,Math.min(.066,delta),clock.elapsedTime,
       state.snapshot?.timestamp??0,groundAt,state.gamePhase==="playing"&&state.simSpeed>0);
+    body.equipment=body.activity==="read"&&activity==="read"&&!body.inHall?fieldKit(duty):undefined;
     body.task=body.activity==="craft"?task:undefined;
     speed.current=body.speed;
     attention.current=trip.attention;

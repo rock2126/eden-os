@@ -167,7 +167,7 @@ function workIntent(agent:Profile, profession:string, service:string | undefined
     return plan("tend","farm",service?title:afternoon?"采摘成熟的作物":"检查菜苗，给土壤浇水","趁天气合适照看作物。");
   if(/厨|烘焙|餐|咖啡|chef|baker|barista/i.test(text))return plan("craft","cafe",title,why);
   if(/手工|缝纫|雕刻|木工|制陶|修理|artisan|repair/i.test(text))return plan("craft","market",title,why);
-  if(/摄影|采风|记者|录音|导游|勘测|田野|摄影师|photograph|guide/i.test(text) && !afternoon)
+  if(/摄影|采风|记者|摄像|录音|调音|播客|电台|导游|勘测|田野|photograph|guide|journalist|camera|sound|field recording/i.test(text) && !afternoon)
     return plan("read",pick%2?"coast":"plaza",title,"到现场观察并记下素材。");
   if(/咨询|心理|律师|辅导|培训|接待|therap|counsel/i.test(text))
     return plan("work",pick%2?"lounge":"lobby",title,why);

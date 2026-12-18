@@ -1,3 +1,4 @@
+import {contactPoint,type EquipmentPose} from "./reporting";
 import {clayGrip,handleGrip} from "./grasp";
 import {bench,clayRadius,clayY,pinDepth,polishZ,pourAngle,pourX,pourY,rollingHeight,type Task} from "./station";
 import {homeKeys,labKeys,padLookup,typingPitch,typingYaw} from "./keyboard";
@@ -32,6 +33,7 @@ export interface ArmPose {
   wave:number;
   tend:number;
   craft:number;
+  equipment?:EquipmentPose;
   task?:Task;
   carry:number;
   sit:number;
@@ -79,14 +81,14 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
 
   // Aim the metacarpal at an actual prop or tabletop. The elbow stays below
   // the shoulder and opens to the outside as the hand approaches the face.
-  function reach(amount:number,x:number,y:number,z:number,px:number,py:number,pz:number){
+  function reach(amount:number,x:number,y:number,z:number,px:number,py:number,pz:number,raising=0){
     if(amount<.001)return;
     aim.set(s*px,py,pz).normalize();
     wristTarget.set(x,y,z).addScaledVector(aim,-middle.position.length());
     delta.subVectors(wristTarget,shoulder);
     const d=clamp(delta.length(),Math.abs(lengthA-lengthB)+.01,lengthA+lengthB-.003);
     delta.normalize();
-    pole.set(s*.62,-1,-.86);
+    pole.set(s*(.62+.26*raising),-1,-.86+.95*raising);
     pole.addScaledVector(delta,-pole.dot(delta)).normalize();
     const along=(d*d+lengthA*lengthA-lengthB*lengthB)/(2*d);
     pole.multiplyScalar(Math.sqrt(Math.max(0,lengthA*lengthA-along*along))).addScaledVector(delta,along);
@@ -117,7 +119,22 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
 
     reach(sit*(1-drive),s*.138*u,y+.123*u,.35*u,-.15,-.16,1);
     reach(sleep,s*.21*u,y-.023*u,.074*u,-.14,-1,.04);
-    reach(read,s*.122,y+.214*u+(s<0?.009:0),.372*u,.17,.31,1);
+    const field=pose.equipment;
+    const camera=field?.kind==="camera";
+    const monitor=!camera&&field&&s>0?field.lift:0;
+    if(field){
+      const point=contactPoint(field,s,target).divide(hip.parent!.scale);
+      if(camera){
+        if(s<0)aim.set(.28,.519,1);
+        else aim.set(-1,-.224,.174);
+      }else if(s<0)aim.set(.099,.25,1);
+      else{
+        // Keep the elbow outside the head as the forearm folds up.
+        aim.set(-.17,-.12,1).lerp(delta.set(-.036,.963,-.329).applyQuaternion(field.aim),monitor);
+      }
+      if(camera||s<0)aim.applyQuaternion(field.rotation);
+      reach(read,point.x,point.y,point.z,aim.x*s,aim.y,aim.z,camera?field.lift:monitor*.95);
+    }else reach(read,s*.122,y+.214*u+(s<0?.009:0),.372*u,.17,.31,1);
     if(computer>.001){
       const k=hip.parent!.scale;
       const keys=pose.lab?labKeys:homeKeys;
@@ -179,6 +196,13 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         palm.lerp(aim.set(Math.cos(roll),-Math.sin(roll),.084),craft);
       }else palm.lerp(aim.set(-s,-.21,.05),craft);
     }
+    if(field){
+      if(s<0)aim.set(1,-.111,0);
+      else if(camera)aim.set(-.03,1,-.056);
+      else aim.set(-.521,-.784,.053).lerp(delta.set(-1,.026,.083).applyQuaternion(field.aim),monitor);
+      if(camera||s<0)aim.applyQuaternion(field.rotation);
+      palm.lerp(aim,read);
+    }
     if(s<0&&meal>0)palm.lerp(aim.set(1,0,0),meal);
     aim.crossVectors(pointer,palm).normalize();
     const twist=Math.atan2(pointer.dot(delta.crossVectors(across,aim)),across.dot(aim));
@@ -200,6 +224,12 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         const handle=task==="roll"?.602:task==="throw"?-.128:task==="pour"?(s<0?.824:.641):.494;
         relaxed=lerp(relaxed,handle+(task==="roll"?-.046*i:.032*i),craft);
       }
+      if(field){
+        const shutter=camera&&i===0;
+        const squeeze=s<0?(shutter?.282+.083*field.release:.623-.048*i):
+          camera?.314-.024*i:lerp(.221+i*.028,.029+i*.019,monitor);
+        relaxed=lerp(relaxed,squeeze,read);
+      }
       const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
       base.quaternion.setFromAxisAngle(axis,.79*curl-.082*wave);
       middle.quaternion.setFromAxisAngle(axis,1.14*curl);
@@ -214,6 +244,21 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     if(craft>.999){
       if(task==="throw")clay??=clayGrip(mesh,middle,s);
       if(task==="roll")pin??=handleGrip(mesh,middle,s);
+    }
+    if(field){
+      if(s>0&&!camera)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.336),read);
+      else{
+        // Oppose the thumb against the rim of the lens or the rear dial.
+        localGrip.copy(hand.quaternion).invert().multiply(foreQ).multiply(field.rotation);
+        if(s<0)aim.set(1,.446,camera?-.478:-1.26);
+        else aim.set(.193,1,-.192);
+        aim.normalize().applyQuaternion(localGrip);
+        thumb.quaternion.slerp(orientThumb.setFromUnitVectors(firstAxis,aim),read);
+        if(s<0)aim.set(1,camera?.593:.22,.012);
+        else aim.set(-.093,1,-.024);
+        aim.normalize().applyQuaternion(localGrip).applyQuaternion(wristQ.copy(thumb.quaternion).invert());
+        thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),read);
+      }
     }
     if(computer>.001)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.42),computer);
     if(s<0&&meal>.002){

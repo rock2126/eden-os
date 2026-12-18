@@ -1,3 +1,5 @@
+import {FieldKit} from "./FieldKit";
+import {fieldKit} from "./reporting";
 import {fittedHeadgear} from "./headgear";
 import {workApron} from "./apron";
 import {CraftTools} from "./Workbenches";
@@ -370,6 +372,7 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
   },[citizen,renderer,appearance,scene,first,second,detail,dermis,weave]);
   const {lights}=useAtmosphere();
   const gardenTool=useRef<THREE.Group>(null);
+  const kit=fieldKit(duty);
   const device=useRef<THREE.Group>(null);
   const bag=useRef<THREE.Group>(null);
   const crate=useRef<THREE.Group>(null);
@@ -417,7 +420,7 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
       const fixation=rig.vision.lookAt(partner?.eyeFrame?.center);
       const {meal,sip}=rig.gait.pose;
       rig.emotions.update(time,Math.min(.36,Math.max(dt,since)),actual,speed.current,body,
-        attention?.current,fixation,meal*sip);
+        attention?.current,fixation,meal*sip,rig.gait.pose.equipment?.lift);
     }else{
       if(body)body.eyeFrame=undefined;
       rig.blink.value=reclining;
@@ -443,7 +446,15 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
     const tablet=device.current;
     if(tablet?.parent){
       tablet.visible=d2<784&&actual==="read"&&reading>.14;
-      if(tablet.visible){
+      if(kit){
+        const frame=rig.gait.pose.equipment;
+        tablet.visible=tablet.visible&&reading>.77&&!!frame;
+        if(frame){
+          tablet.position.copy(frame.center);
+          tablet.quaternion.copy(frame.rotation);
+          tablet.scale.setScalar(1);
+        }
+      }else if(tablet.visible){
         // Anchor to the animated palms so devices also fit different heights.
         rig.left.getWorldPosition(position);
         rig.right.getWorldPosition(palm);
@@ -491,7 +502,7 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
       <mesh position={[0,-.108,0]}><boxGeometry args={[.144,.004,.286]}/><meshStandardMaterial color="#664934"/></mesh>
     </group>}
     {activity==="tend"&&<group ref={gardenTool} visible={false}><GardenTool water={watering}/></group>}
-    {activity==="read"&&<group ref={device} rotation={[.55,0,0]} visible={false}><Tablet/></group>}
+    {activity==="read"&&<group ref={device} rotation={[.55,0,0]} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet/>}</group>}
   </>;
 }
 

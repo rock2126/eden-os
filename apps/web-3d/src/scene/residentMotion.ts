@@ -1,3 +1,4 @@
+import {attachment,shotTime} from "./reporting";
 import {pinDepth} from "./station";
 import {lowerLip} from "./drink";
 import * as THREE from "three";
@@ -32,6 +33,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   const left=makeLeg(mesh,bones,"Left",1,scale),right=makeLeg(mesh,bones,"Right",-1,scale);
   const length=.5*(left.length+right.length);
   const restY=.5*(left.restHeight+right.restHeight);
+  let field:ReturnType<typeof attachment>|undefined;
   const lip=lowerLip(mesh);
   const articulation=new THREE.Vector2();
   const moveLeft=armRig(bones,"Left",1,lip,mesh),moveRight=armRig(bones,"Right",-1,lip,mesh);
@@ -126,27 +128,31 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
 
     const pressing=pose.task==="roll"?pinDepth(t)-.421:0;
     const bending=pose.task==="pour"?.186:pose.task?.334+pressing*1.426:.138;
-    const work=.086*read+typingLean*computer+bending*craft;
+    const kit=root?.equipment;
+    const watching=kit?shotTime(t)*read:0;
+    const work=.086*read-.048*watching+typingLean*computer+bending*craft;
     const tired=activity==="rest"?.11:0;
     const bend=haul*(.21+.126*Math.cos(t*3.7))-.059*crate+.56*tend+.445*transition+.081*sit+work+tired;
     const lean=(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188;
     const chestYaw=sample[C.ChestYaw]*walkPower+.03*turnSpeed+
-      (.019*sway*idle*free+.044*talk)*Math.sin(1.45*t)+.24*gaze-.042*steering+.12*haul*Math.sin(t*3.7);
+      watching*.079*Math.sin(.81*t)+(.019*sway*idle*free+.044*talk)*Math.sin(1.45*t)+.24*gaze-.042*steering+.12*haul*Math.sin(t*3.7);
     const roll=sample[C.ChestRoll]*walkPower-.021*turnSpeed*walk;
     const twist=chestYaw-pelvisYaw;
     bones.Spine.rotation.set(lean*.52,twist*.52,(roll-pelvisRoll)*.75);
     bones.Spine1.rotation.set(lean*.32,twist*.23,(roll-pelvisRoll)*.2);
     bones.Spine2.rotation.set(lean*.16,twist*.25,(roll-pelvisRoll)*.05);
     chest.copy(hips.quaternion).multiply(bones.Spine.quaternion).multiply(bones.Spine1.quaternion).multiply(bones.Spine2.quaternion);
-    const turn=gaze-.78*chestYaw+sample[C.HeadYaw]*walkPower*.41+
+    const turn=watching*.134*Math.sin(.81*t)+gaze-.78*chestYaw+sample[C.HeadYaw]*walkPower*.41+
       sway*(.117*idle*free*Math.sin(.79*t)+.052*Math.sin(1.32*t)*(1-sleep))+
       sleep*pillowSide*(.95+.05*Math.sin(.123*t));
     const nod=root?.nod??0;
     const headPitch=.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
-      .44*read+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
+      .44*read-.47*watching+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
       .36*tired+(pose.task?.578:.29)*craft+.081*transition+.054*walk-.72*lean+.102*sleep+.22*haul+.098*crate-.282*pose.signal;
     bones.Neck.rotation.set(headPitch*.39,turn*.36,-roll*.36);
     head.rotation.set(.61*headPitch,.64*turn,.024*sway*Math.sin(.94*t)*(1-sleep)-.41*roll+.061*talk+.102*sleep*pillowSide);
+    if(kit)field??=attachment(mesh,head,hips);
+    pose.equipment=kit&&field?field.update(kit,t):undefined;
     moveLeft(pose,sample,chest);
     moveRight(pose,other,chest);
     // Leave real closures between syllables. Lip rounding leads the
