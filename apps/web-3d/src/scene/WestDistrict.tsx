@@ -1,3 +1,4 @@
+import {streetBake,illuminateStreet,type LightMap} from "./streetLight";
 import {WestCrowds} from "./WestCrowds";
 import {Canal} from "./Canal";
 import {WestParks} from "./WestParks";
@@ -39,7 +40,7 @@ function district(){
   return {land:slabs.build(),roads:asphalt.build()};
 }
 
-function WestRoads(){
+function WestRoads({street}:{street:LightMap}){
   const roads=useMemo(roadFinish,[]);
   const {lights}=useAtmosphere();
   const bulbs=useRef<THREE.InstancedMesh>(null);
@@ -68,9 +69,9 @@ function WestRoads(){
     if(bulbs.current.instanceColor)bulbs.current.instanceColor.needsUpdate=true;
   });
   return <group ref={streets}>
-    <mesh geometry={roads.frame} castShadow receiveShadow><Surface kind="steel" metalness={.46}/></mesh>
-    <mesh geometry={roads.stone} castShadow receiveShadow><Surface kind="cement" roughness={.82}/></mesh>
-    <mesh geometry={roads.paint} receiveShadow><Surface kind="stucco" contrast={.33} roughness={.745} bevel={0}/></mesh>
+    <mesh geometry={roads.frame} castShadow receiveShadow><Surface street={street} kind="steel" metalness={.46}/></mesh>
+    <mesh geometry={roads.stone} castShadow receiveShadow><Surface street={street} kind="cement" roughness={.82}/></mesh>
+    <mesh geometry={roads.paint} receiveShadow><Surface street={street} kind="stucco" contrast={.33} roughness={.745} bevel={0}/></mesh>
     <mesh geometry={roads.signs}><meshStandardMaterial vertexColors roughness={.413}/></mesh>
     <mesh geometry={roads.lamp}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.29+3.48*lights)}/></mesh>
     <instancedMesh args={[undefined,undefined,roads.lamps.length]} ref={bulbs}>
@@ -85,13 +86,18 @@ export const WestBay=memo(function WestBay(){
   const plates=useMemo(nameplates,[]);
   useEffect(()=>()=>plates.dispose(),[plates]);
   const glass=useMemo(curtainMaterial,[]);
-  const {lights}=useAtmosphere();
+  const {lights,storm,night}=useAtmosphere();
+  const street=useMemo(streetBake,[]);
+  useEffect(()=>()=>street.uDistrict.value.dispose(),[street]);
+  street.uLamps.value=lights*lights;
+  street.uRain.value=storm?1:night?.195:.015;
   const tex=useCityTextures();
   const trees=useMemo(()=>westTrees.map(([x,z,s]):Tree=>[x,walkTop,z,s]),[]);
   glass.lights.value=lights;
   return <group name="西湾港城">
-    <mesh geometry={land} receiveShadow><Surface kind="cement"/></mesh>
-    <mesh geometry={roads} receiveShadow><meshStandardMaterial map={tex.asphalt} normalMap={tex.asphaltNormal} roughness={.81}/></mesh>
+    <mesh geometry={land} receiveShadow><Surface street={street} kind="cement"/></mesh>
+    <mesh geometry={roads} receiveShadow><meshStandardMaterial map={tex.asphalt} normalMap={tex.asphaltNormal}
+      roughness={storm?.44:.81} onBeforeCompile={shader=>illuminateStreet(shader,street)}/></mesh>
     <mesh geometry={towers.walls} material={glass.material} castShadow receiveShadow/>
     <mesh geometry={towers.shell} castShadow receiveShadow><Surface kind="steel" metalness={.46} roughness={.397}/></mesh>
     <mesh geometry={towers.masonry} castShadow receiveShadow><Surface kind="cement" roughness={.799}/></mesh>
@@ -104,9 +110,9 @@ export const WestBay=memo(function WestBay(){
       <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.265+2.57*lights)}/>
     </mesh>)}
     <TennisClub/>
-    <WestRoads/>
+    <WestRoads street={street}/>
     <WestWheel/>
-    <WestParks/>
+    <WestParks street={street}/>
     <WestCrowds/>
     <Canal/>
     <WestMetro/>

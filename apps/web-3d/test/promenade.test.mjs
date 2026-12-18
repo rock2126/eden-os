@@ -1,5 +1,6 @@
+import {incidentAtFeet,readingLamps,streetProbe,streetBake} from "../src/scene/streetLight";
 import {shoreWalk,walkLightPosts,walkSignal} from "../src/scene/westWalks";
-import {bayHeight,westObstacles,isWestStreet} from "../src/scene/westBay";
+import {beds,benches,bayHeight,westObstacles,isWestStreet} from "../src/scene/westBay";
 import {fleet,progressFleet} from "../src/scene/westTraffic";
 import {westCamera,canalCamera,constrainBay} from "../src/scene/bayCamera";
 import {describe,it,expect} from "vitest";
@@ -12,6 +13,47 @@ import {suspension,wheelAngle} from "../src/scene/observationWheel";
 import {seatPosition,driverSeat,motorHeight} from "../src/scene/driving";
 
 describe("the waterfront",()=>{
+  it("lights the walk and seating from their fixtures, fading before a lamp changes cells",()=>{
+    const sample=incidentAtFeet();
+    const bake=streetBake(),image=bake.uDistrict.value.image;
+    const incident=(x,z)=>{
+      const {minX,minZ,maxX,maxZ}=WEST_BAY;
+      const u=Math.floor((x-minX)*image.width/(maxX-minX)),v=Math.floor((z-minZ)*image.height/(maxZ-minZ));
+      const k=4*(image.width*v+u);
+      return (image.data[k]+image.data[k+1])/88;
+    };
+    expect(readingLamps).toHaveLength(benches.length);
+    for(const [i,lamp] of readingLamps.entries()){
+      const {x,z,facing}=benches[i];
+      expect(beds.some(b=>Math.abs(lamp.x-b.x)<b.w*.5&&Math.abs(lamp.foot-b.z)<b.d*.5)).toBe(true);
+      expect((lamp.z-z)*facing).toBeGreaterThan(.9);
+      expect(incident(x,z)).toBeGreaterThan(.4);
+      streetProbe(sample,x,walkTop+1.14,z,1);
+      expect(sample.sources[0].w).toBeGreaterThan(.31);
+    }
+    const before=new Vector3(),direction=new Vector3();
+    for(let i=0;i<=720;i++){
+      const {x,y,z}=shoreWalk("signal",31.6+i/120);
+      streetProbe(sample,x,y+1.332,z,1);
+      const {sources,main,side}=sample;
+      direction.set(main.x+side.x,main.y+side.y,main.z+side.z);
+      if(i)expect(direction.distanceTo(before)).toBeLessThan(.05);
+      before.copy(direction);
+      expect(sources[0].w).toBeGreaterThan(.24);
+      expect(sources[0].w+sources[1].w).toBeLessThan(1);
+      expect(incident(x,z)).toBeGreaterThan(.57);
+    }
+    streetProbe(sample,-460,2,82,1);
+    const [a,b]=sample.sources;
+    expect((a.z-82)*(b.z-82)).toBeLessThan(0);
+    expect(Math.min(a.w,b.w)).toBeGreaterThan(.3);
+    for(const [x,y,z,lights] of [[-460,2,82,.04],[-460,28,82,1],[-117,2,555,1]]){
+      streetProbe(sample,x,y,z,lights);
+      expect(sample.main.length()+sample.side.length()+a.w+b.w).toBe(0);
+    }
+    bake.uDistrict.value.dispose();
+  });
+
   it("turns before the quay, clears both bridges at high water and never cuts across the other launch",()=>{
     const boats=[makeLaunch(),makeLaunch()];
     const prior=[];

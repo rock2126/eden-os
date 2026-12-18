@@ -1,3 +1,4 @@
+import {projectedShadows,penumbra,shadowVertex} from "./lampShadows";
 import {footrestHeight} from "./seating";
 import {useMemo,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
@@ -69,20 +70,33 @@ export function contactGeometry(){
   return {mesh,update};
 }
 
-export function ContactShade({body,pads}:{body:WalkerPose;pads:SupportPatch[]}){
+export function ContactShade({body,pads,lamps,skeleton}:{
+  body:WalkerPose;pads:SupportPatch[];lamps:THREE.Vector4[];skeleton:THREE.Skeleton;
+}){
+  const source=useRef<THREE.Mesh>(null);
+  const projection=useMemo(()=>projectedShadows(skeleton),[skeleton]);
   const node=useRef<THREE.Mesh>(null);
   const data=useMemo(contactGeometry,[]);
   const world=useMemo(()=>new THREE.Vector3(),[]);
   useFrame(({camera})=>{
     const mesh=node.current;
     if(!mesh)return;
+    if(source.current)source.current.visible=false;
     mesh.visible=!(body.lying||body.driving||body.dormant);
     if(!mesh.visible)return;
     const distance=mesh.getWorldPosition(world).distanceToSquared(camera.position);
     if(distance>48**2){mesh.visible=false;return}
     data.update(body,pads,distance<14**2);
+    if(source.current&&distance<16**2)
+      source.current.visible=projection.update(mesh,body,lamps,Math.sqrt(distance));
   });
-  return <mesh ref={node} geometry={data.mesh} raycast={()=>{}}>
-    <meshBasicMaterial map={shadow} vertexColors transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1}/>
-  </mesh>;
+  return <>
+    <mesh ref={source} geometry={projection.mesh} visible={false} raycast={()=>{}}>
+      <shaderMaterial uniforms={projection.uniforms} vertexShader={shadowVertex} fragmentShader={penumbra}
+        transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1}/>
+    </mesh>
+    <mesh ref={node} geometry={data.mesh} raycast={()=>{}}>
+      <meshBasicMaterial map={shadow} vertexColors transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1}/>
+    </mesh>
+  </>;
 }

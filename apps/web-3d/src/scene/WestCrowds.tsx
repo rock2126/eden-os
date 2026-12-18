@@ -1,3 +1,5 @@
+import {useAtmosphere} from "./Atmosphere";
+import {crossingLamps} from "./streetLight";
 import {conversation,type Seatmate} from "./eyeContact";
 import {publicSeatHeight} from "@eden/shared";
 import {westAngle} from "./bayCamera";
@@ -117,11 +119,15 @@ function Passer({actor,index,bench,offset=0,seatmate}:{seatmate?:Seatmate;actor:
 }
 
 function lights(){
-  const post=new MeshBuilder(),red=new MeshBuilder(),walk=new MeshBuilder();
+  const post=new MeshBuilder(),lamps=new MeshBuilder(),red=new MeshBuilder(),walk=new MeshBuilder();
   for(const [i,[x,z]] of walkLightPosts.entries()){
     const s=i?1:-1;
     const pt=(x1:number,h:number,d=.113):XYZ=>[x+s*x1,walkTop+h,z-s*d];
-    post.beam(pt(0,0,0),pt(0,2.277,0),.049,"#333e42");
+    const lamp=crossingLamps[i],h=lamp.y-walkTop;
+    post.beam(pt(0,0,0),pt(0,h-.4,0),.059,"#333e42");
+    post.beam(pt(0,h-.4,0),pt(0,h+.088,1.368),.051,"#333e42");
+    post.box([lamp.x,lamp.y+.081,lamp.z],[.249,.101,.65],"#535b5c");
+    lamps.box([lamp.x,lamp.y,lamp.z],[.239,.063,.59],"#fff4dd");
     post.cushion(pt(0,1.824,0),[.274,.572,.21],.037,"#292e31",undefined,2);
     for(const [j,icon] of [red,walk].entries()){
       const y=1.961-.277*j;
@@ -135,11 +141,12 @@ function lights(){
       }
     }
   }
-  return {post:post.build(),red:red.build(),walk:walk.build()};
+  return {post:post.build(),lamps:lamps.build(),red:red.build(),walk:walk.build()};
 }
 
 function WalkLights(){
   const kit=useMemo(lights,[]);
+  const sky=useAtmosphere();
   const green=useRef<THREE.MeshBasicMaterial>(null);
   const red=useRef<THREE.MeshBasicMaterial>(null);
   useFrame(({clock})=>{
@@ -150,6 +157,7 @@ function WalkLights(){
   });
   return <>
     <mesh geometry={kit.post} castShadow><meshStandardMaterial vertexColors roughness={.532} metalness={.3}/></mesh>
+    <mesh geometry={kit.lamps}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.46+sky.lights*4.15)}/></mesh>
     <mesh geometry={kit.red}><meshBasicMaterial vertexColors ref={red}/></mesh>
     <mesh geometry={kit.walk}><meshBasicMaterial vertexColors ref={green}/></mesh>
   </>;

@@ -1,3 +1,6 @@
+import {projectedShadows} from "../src/scene/lampShadows";
+import {incidentAtFeet,streetProbe} from "../src/scene/streetLight";
+import {promenadeHeight} from "../src/scene/westWalks";
 import {eyeFrame} from "../src/scene/eyeContact";
 import {slate} from "../src/scene/tablet";
 import {studioRest,cafeBase,trainCushion,footrestHeight} from "../src/scene/seating";
@@ -521,6 +524,51 @@ describe("dressing and resting at home",()=>{
     expect(fieldKit(dressFor(visit,{profession:"编辑",service:"外景摄影"}))).toBe("camera");
     expect(fieldKit(dressFor(visit,{profession:"录音师"}))).toBe("recorder");
     expect(fieldKit(dressFor({...visit,venue:"home"},{profession:"摄影师"}))).toBeUndefined();
+  });
+
+  it("projects the moving skeleton onto both sides of a night crossing",()=>{
+    const lights=incidentAtFeet(),origin=new THREE.Group(),p=new V();
+    const body={x:-460,y:.814,z:82,yaw:Math.PI,groundAt:promenadeHeight};
+    origin.position.set(body.x,body.y,body.z);
+    origin.rotation.y=body.yaw;
+    streetProbe(lights,body.x,body.y+1.33,body.z,1);
+    for(const model of residentModels){
+      const root=models.get(model),mesh=root.getObjectByName("Citizen");
+      origin.add(root);
+      root.rotation.set(0,0,0);
+      root.position.setScalar(0);
+      const gait=createGait(mesh,441);
+      const shadows=projectedShadows(mesh.skeleton);
+      const {pose}=shadows.uniforms;
+      for(let i=0;i<=48;i++){
+        gait(i/60,1/60,1.31,"idle",false,undefined,body);
+        if(i%6)continue;
+        origin.updateMatrixWorld(true);
+        expect(shadows.update(origin,body,lights.sources,3)).toBe(true);
+        const shape=shadows.mesh;
+        expect(shape.drawRange.count).toBe(shape.index.count);
+        expect(pose.value.every(v=>Number.isFinite(v.length()))).toBe(true);
+        const n=pose.value.length/2;
+        expect(pose.value[0].y*pose.value[n].y).toBeLessThan(0);
+        // Both shadows of a planted foot converge. A projection
+        // of the pelvis separates them much farther.
+        const separation=k=>{
+          const a=pose.value[k],b=pose.value[k+n];
+          return Math.hypot(a.x-b.x,a.y-b.y);
+        };
+        expect(separation(0)).toBeGreaterThan(.78);
+        expect(Math.min(separation(13),separation(17))).toBeLessThan(.15);
+        const vertices=shape.attributes.position;
+        for(let k=0;k<vertices.count;k++){
+          p.fromBufferAttribute(vertices,k).applyMatrix4(origin.matrixWorld);
+          const gap=p.y-promenadeHeight(p.x,p.z);
+          if(gap<.003||gap>.006)throw Error(model+" shadow step "+gap);
+        }
+      }
+      expect(shadows.update(origin,body,lights.sources,60)).toBe(false);
+      shadows.mesh.dispose();
+      origin.remove(root);
+    }
   });
 
   it("keeps two hands on a single tablet and both visual axes on its page",()=>{

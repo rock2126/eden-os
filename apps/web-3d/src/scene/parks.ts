@@ -1,3 +1,4 @@
+import {readingLamps} from "./streetLight";
 import {publicSeatHeight} from "@eden/shared";
 import {MeshBuilder,randomStream,TAU,type XYZ} from "./geometry";
 import {basins,beds,benches,parks,walkTop} from "./westBay";
@@ -68,6 +69,17 @@ export function promenade(){
       wood.box([x,y+.539+.089*i,z-(.248+.021*i)*s],[2.35,.08,.047],deck(),[-.238*s,0,0]);
     }
     metal.box([x,y+.419,z+.196*s],[.09,.012,.028],graphite);
+  }
+  for(const {x,y:head,z,foot,facing:s} of readingLamps){
+    const h=head+.093;
+    metal.beam([x,y,foot],[x,h+.07,foot],.043,graphite);
+    metal.beam([x,y+.37,foot],[x,y+.72,foot],.058,graphite);
+    metal.beam([x,h-.034,foot],[x,h+.034,foot],.051,brass);
+    metal.beam([x,h-.073,foot],[x,h-.073,z],.022,graphite,true);
+    metal.beam([x,h-.38,foot],[x,h-.073,foot+.57*s],.016,brass);
+    metal.box([x,h-.021,z],[.394,.065,.238],graphite);
+    metal.box([x,h-.067,z],[.364,.03,.209],brass);
+    light.box([x,head,z],[.33,.029,.186],"#ffe4af");
   }
   for(const {x,z} of basins){
     const ring=(radius:number,theta:number,h:number):XYZ=>[x+radius*cos(theta),y+h,z+radius*sin(theta)];

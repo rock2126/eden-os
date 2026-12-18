@@ -1,3 +1,4 @@
+import {streetProbe,incidentAtFeet,streetSource,streetLight} from "./streetLight";
 import {ContactShade} from "./ContactShade";
 import {fitCuffs} from "./footPlant";
 import {screenFor} from "./desktop";
@@ -121,6 +122,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const {hue,average,coiled}=hairPigment(look,visitor);
   if(athlete)hue.set(look.hair);
   const fill = {value:.06};
+  const street=incidentAtFeet();
   material.onBeforeCompile=(shader)=>{
     Object.assign(shader.uniforms,cloth.uniforms);
     if(athlete)shader.uniforms.uDrape={value:drape};
@@ -154,6 +156,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.uniforms.uHair={value:new THREE.Color(look.hair)};
     shader.uniforms.uAccent={value:new THREE.Color(look.accent)};
     shader.uniforms.uFill=fill;
+    shader.uniforms.uStreet={value:street.main};
+    shader.uniforms.uSide={value:street.side};
     shader.uniforms.uPart={value:visitor==="coral"?.95:visitor?0:look.model==="journal"?1:
       ["pearl","designer","dawn"].includes(look.model)?.9:["student","broker"].includes(look.model)?.802:0};
     shader.uniforms.uEyes={value:frame};
@@ -201,6 +205,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       }
     `);
     shader.fragmentShader=`${anatomy}
+      ${streetSource}
       ${textileDeclarations}
       ${athlete?sportswear+"float jerseyHeight=0.;":""}
       ${resident?"uniform float uCut; uniform mat4 uCutBind;":"const float uCut=0.;"}
@@ -317,6 +322,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
         ${tissueLighting}`)
       .replace("#include <lights_physical_fragment>",`#include <lights_physical_fragment>
         ${finishResponse}`)
+      .replace("#include <lights_fragment_begin>",`#include <lights_fragment_begin>
+        ${streetLight}`)
       .replace("#include <aomap_fragment>",`#include <aomap_fragment>
         ${occlusion}`);
   };
@@ -332,7 +339,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     gear?.update(duty,d2);
     cloth.update(d2,dt,alt?.cut,renderer);
   }
-  return {root,mesh,cloth,pillow,dress,drape,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
+  return {root,mesh,cloth,pillow,dress,drape,street,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
     left:mesh.skeleton.getBoneByName("LeftHandMiddle1")!,right:mesh.skeleton.getBoneByName("RightHandMiddle1")!,
     dispose(){
       material.dispose();
@@ -413,6 +420,8 @@ function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="every
     rig.fill.value=.072+.145*lights;
     const body=walker?.current;
     const actual=body?.activity??activity;
+    const exterior=!(body?.indoors||body?.apartment||body?.inHall||body?.deck);
+    streetProbe(rig.street,position.x,position.y+1.332-.427*(body?.sitting??0),position.z,exterior?lights:0);
     const reclining=body?.lying??0;
     rig.dress(currentDress(duty,actual,body),d2,time,since,selected,renderer);
     rig.mesh.castShadow=d2<2600;
@@ -503,7 +512,7 @@ function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="every
     <group ref={posture} position={headshot?[0,-rig.headCentre.y-.022,0]:[0,0,0]}>
       <primitive object={rig.root} dispose={null}/>
     </group>
-    {walker&&!headshot&&<ContactShade body={walker.current} pads={rig.gait.patches}/>}
+    {walker&&!headshot&&<ContactShade body={walker.current} pads={rig.gait.patches} skeleton={rig.mesh.skeleton} lamps={rig.street.sources}/>}
     {uniform&&createPortal(<HardHat duty={uniform}/>,rig.head)}
     {uniform&&<group ref={crate} visible={false}><FishBox/></group>}
     {citizen&&walker&&<Bedding body={walker.current} seed={appearance.seed} height={rig.height}/>}
