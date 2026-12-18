@@ -1,3 +1,4 @@
+import {requireAdultPair} from "./family";
 import {
   EXPLORING,
   getProfessionMeta,
@@ -229,6 +230,7 @@ export async function interactAsHumanAvatar(
 
   const avatar = humanAvatar(avatarRow);
   const target = rowToAgentProfile(targetRow);
+  if(params.kind==="date")await requireAdultPair(env,avatar,target);
 
   // Move your digital avatar right next to the resident (or both to Starlight Love Park for a date!)
   const destDistrict: DistrictId = params.kind === "date" ? "love_park" : target.districtId;

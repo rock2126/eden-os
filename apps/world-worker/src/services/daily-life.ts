@@ -209,9 +209,10 @@ export async function dailyHistory(env:Env,agent:AgentProfile,profession:string,
 }
 
 
+// Include absent parents in the family tree. hasAutonomy selects participants.
 export async function residentsForPlanning(env:Env){
   const rows=await env.DB.prepare(`SELECT a.*, c.number AS citizen_number FROM agents a
-    LEFT JOIN citizen_registry c ON a.id=c.agent_id WHERE a.status!='hibernated'`).all<Record<string,unknown>>();
+    LEFT JOIN citizen_registry c ON a.id=c.agent_id`).all<Record<string,unknown>>();
   return rows.results.map(rowToAgentProfile);
 }
 export async function residentLinks(env:Env){

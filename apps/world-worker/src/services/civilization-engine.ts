@@ -1,3 +1,4 @@
+import {requireAdultPair} from "./family";
 import type {
   AgentProfile,
   CityStateRecord,
@@ -454,6 +455,7 @@ export async function marryOrDivorce(
   const memory = new EdenMemoryService(env);
 
   if (params.action === "marry") {
+    await requireAdultPair(env,agentA,agentB);
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO relationships (agent_a_id, agent_b_id, affinity, trust, stage, last_intimate_at, children_count)

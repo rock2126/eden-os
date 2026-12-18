@@ -1,7 +1,7 @@
 import { EXPLORING, getProfessionMeta, type AgentProfile, type DistrictId, type MacroWeather, type RelationshipRecord } from "./index";
 import { residentSeed } from "./appearance";
 
-import {adultResident,datePreference,hotels,kinship,type Booking} from "./households";
+import {adultResident,committedPartners,datePreference,hotels,kinship,type Booking} from "./households";
 import {WORLD_DAY_MS} from "./worldClock";
 import type {AgentCareerRecord} from "./index";
 export * from "./worldClock";
@@ -78,11 +78,7 @@ export function eveningMeetings(people: AgentProfile[], links: RelationshipRecor
   const familyOf=kinship(people);
   const invitations=new Map<string,Meeting>();
   const rooms=hotels.map(h=>h.id);
-  const spouses=new Map<string,string>();
-  for(const link of links)if(link.stage==="married"){
-    spouses.set(link.agentAId,link.agentBId);
-    spouses.set(link.agentBId,link.agentAId);
-  }
+  const partners=committedPartners(people,links,day*WORLD_DAY_MS,familyOf);
   const choices: {a:AgentProfile;b:AgentProfile;seed:number;priority:number;family:boolean;date:boolean;
     room?:Booking["room"];overnight:boolean}[]=[];
   function consider(first:string,second:string,affinity:number,relative:boolean,rel?:RelationshipRecord){
@@ -91,7 +87,8 @@ export function eveningMeetings(people: AgentProfile[], links: RelationshipRecor
     if(!a||!b||a===b||(!relative&&affinity<34))return;
     const family=relative||familyOf(left,right);
     const married=rel?.stage==="married";
-    const exclusive=(id:string,peer:string)=>!spouses.has(id)||spouses.get(id)===peer;
+    const exclusive=(id:string,peer:string)=>!partners.has(id)||partners.get(id)===peer;
+    const committed=partners.get(left)===right;
     const date=!family && rel?.stage!=="ex" && affinity>=56 &&
       exclusive(left,right)&&exclusive(right,left)&&
       adultResident(a,day*WORLD_DAY_MS)&&adultResident(b,day*WORLD_DAY_MS)&&
@@ -103,9 +100,12 @@ export function eveningMeetings(people: AgentProfile[], links: RelationshipRecor
     if(!room&&(seed%100)/100 > .29+.21*(a.traits.sociability+b.traits.sociability)+affinity*.003)return;
     const canStay=(p:AgentProfile)=>!nightWorker(p.id,shifts.get(p.id)??"")&&p.energy>=22&&
       residentSeed(seed+"/stay/"+p.id)%1000<345+670*p.traits.romanceDrive;
-    const overnight=!!(date&&(married||rel?.stage==="partner")&&affinity>=78&&(rel?.trust??0)>=62&&
+    const overnight=!!(date&&committed&&affinity>=78&&(rel?.trust??0)>=62&&
       canStay(a)&&canStay(b));
-    const priority=affinity+(seed>>>9)%45+(date?20:0)+(married?130:0)+
+    // Offer a parent or sibling time together even in a dense social graph.
+    // On other nights a declined date can become a solo evening or a visit.
+    const visitFamily=family&&residentSeed("family-visit/"+left+"/"+right+"/"+day)%7===0;
+    const priority=affinity+(seed>>>9)%45+(date&&committed?72:date?20:0)+(visitFamily?172:0)+
       (overnight?20:0)+(room?1000:0)+(date&&rel?.childrenCount?24:0);
     choices.push({a,b,seed,priority,family,date,room:room?.room,overnight});
   }

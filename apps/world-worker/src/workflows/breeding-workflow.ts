@@ -1,3 +1,4 @@
+import {requireAdultPair} from "../services/family";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { computeModelTier, type AgentProfile } from "@eden/shared";
 import type { Env } from "../env";
@@ -49,6 +50,7 @@ export async function executeBreedingPipeline(
   if (!rowA || !rowB) throw new Error("One or both parent agents not found");
   const parentA = rowToAgentProfile(rowA);
   const parentB = rowToAgentProfile(rowB);
+  await requireAdultPair(env,parentA,parentB);
 
   if (parentA.status === "hibernated" || parentB.status === "hibernated") {
     throw new Error("Hibernated agents cannot participate in breeding");

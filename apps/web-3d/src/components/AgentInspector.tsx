@@ -2,7 +2,7 @@ import {DailyItinerary,useLiveAction} from "./DailyItinerary";
 import {livePedestrians} from "../scene/pedestrians";
 import { ResidentPortrait } from "./ResidentPortrait";
 import { citizenCode, occupation } from "../residents";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Brain,
   Briefcase,
@@ -31,6 +31,7 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  adultResident, committedPartners, kinship,
   getProfessionMeta,
   WORLD_DISTRICTS,
   worldMoment,
@@ -134,11 +135,21 @@ export function AgentInspector() {
     return () => ctrl.abort();
   }, [selectedAgentId, chosenAt, loadAgentDeepData, setAgentMemories, setSoulData]);
 
-  useEffect(() => {
-    if (otherActiveAgents.length > 0 && !otherActiveAgents.some((a) => a.id === partnerId)) {
-      setPartnerId(otherActiveAgents[0].id);
-    }
-  }, [otherActiveAgents, partnerId]);
+  const {related,committed}=useMemo(()=>{
+    const people=snapshot?.agents??[];
+    const related=kinship(people);
+    const committed=committedPartners(people,snapshot?.relationships??[],snapshot?.timestamp??Date.now(),related);
+    return {related,committed};
+  },[snapshot]);
+  const lastSubject=useRef<string|null>();
+  useEffect(()=>{
+    const changed=lastSubject.current!==selectedAgentId;
+    lastSubject.current=selectedAgentId;
+    if(!agent||(!changed&&otherActiveAgents.some(o=>o.id===partnerId)))return;
+    const companion=otherActiveAgents.find(o=>o.id===committed.get(agent.id));
+    const adult=otherActiveAgents.find(o=>!related(agent.id,o.id)&&adultResident(o,snapshot?.timestamp??Date.now()));
+    setPartnerId((companion??adult??otherActiveAgents[0])?.id??"");
+  },[agent,selectedAgentId,otherActiveAgents,partnerId,committed,related,snapshot?.timestamp]);
 
   // Refresh only the schedule when an existing selection changes slots.
   // This leaves drafts, messages and the resident's portrait intact.
@@ -163,9 +174,18 @@ export function AgentInspector() {
   const lifeSummary = computeAgentLifeSummary(agent);
   const agentCareer = snapshot?.careers?.find((c) => c.agentId === agent.id);
   const careerMeta = getProfessionMeta(agentCareer?.profession,agentCareer?.service);
+  const partner=committed.get(agent.id);
+  const other=otherActiveAgents.find(person=>person.id===partnerId);
+  const now=snapshot?.timestamp??Date.now();
+  const reason=!other?"请选择互动对象":related(agent.id,other.id)?"亲属之间可以探访，无法登记结婚或共同育儿":
+    !adultResident(agent,now)||!adultResident(other,now)?"两人都成年后才能登记结婚或共同育儿":"";
+  const priority=(r:NonNullable<typeof snapshot>["relationships"][number])=>{
+    const other=r.agentAId===agent.id?r.agentBId:r.agentAId;
+    return (other===partner?300:related(agent.id,other)?150:0)+r.affinity;
+  };
   const agentRelations = (snapshot?.relationships ?? [])
     .filter((r) => r.agentAId === agent.id || r.agentBId === agent.id)
-    .sort((a, b) => b.affinity - a.affinity);
+    .sort((a,b)=>priority(b)-priority(a));
 
   const cycleAgent = (delta: number) => {
     if (agents.length <= 1) return;
@@ -969,14 +989,14 @@ export function AgentInspector() {
                 </select>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                   <button
-                    disabled={busy}
+                    disabled={busy||!!reason}
                     onClick={handleBreed}
                     style={btnStyle("linear-gradient(135deg, #ec4899, #a855f7)", "#ffffff", "transparent")}
                   >
                     <Dna size={13} /> 基因孵化
                   </button>
                   <button
-                    disabled={busy}
+                    disabled={busy||!!reason}
                     onClick={() => handleMarriage("marry")}
                     style={btnStyle("rgba(236, 72, 153, 0.2)", "#fbcfe8", "rgba(244, 114, 182, 0.4)")}
                   >
@@ -998,6 +1018,7 @@ export function AgentInspector() {
                   </button>
                 </div>
                 <div style={{ fontSize: 10, color: "#f9a8d4" }}>
+                  {reason&&<div role="status" style={{marginBottom:5,color:"#fcd34d"}}>{reason}</div>}
                   双方各出 150¢，新居民另获市政生育补贴。系统会根据双亲特征和新市民号生成外貌。离婚时按财富差额的 15% 结算赡养费。
                 </div>
               </div>
@@ -1011,15 +1032,15 @@ export function AgentInspector() {
                 const otherId = rel.agentAId === agent.id ? rel.agentBId : rel.agentAId;
                 const other = agents.find((a) => a.id === otherId);
                 const stageLabel =
-                  rel.stage === "married"
-                    ? "💍 已婚"
-                    : rel.stage === "partner"
-                      ? "💕 伴侣"
-                      : rel.stage === "crush"
-                        ? "💘 心动"
-                        : rel.stage === "ex"
-                          ? "💔 前任"
-                          : "🤝 好友";
+                  otherId===agent.parentAId||otherId===agent.parentBId?"父母":
+                  other?.parentAId===agent.id||other?.parentBId===agent.id?"子女":
+                  related(agent.id,otherId)?"亲属":
+                  rel.stage==="married"?"已婚":
+                  rel.stage==="ex"?"前任":
+                  otherId===partner||((agent.traits.isHumanAvatar||other?.traits.isHumanAvatar)&&rel.stage==="partner")?"伴侣":
+                  rel.childrenCount?"共同育儿":
+                  rel.stage==="crush"?"心动":
+                  rel.affinity>=78?"挚友":"好友";
                 return (
                   <div
                     key={`${rel.agentAId}-${rel.agentBId}`}

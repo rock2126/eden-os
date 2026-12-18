@@ -29,8 +29,8 @@ export function fixture(test){
       return {
         args:[],
         bind(...values){this.args=values;return this;},
-        first(){return stmt.get(...this.args)??null;},
-        all(){return {results:stmt.all(...this.args)};},
+        async first(){return stmt.get(...this.args)??null;},
+        async all(){return {results:stmt.all(...this.args)};},
         run(){return {meta:stmt.run(...this.args)};},
       };
     },

@@ -316,7 +316,8 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
   const worldHour = worldMoment(now).hour;
   const schedulePhase = getWorldSchedulePhase(worldHour);
 
-  const [activeAgents,relationships]=await Promise.all([residentsForPlanning(env),residentLinks(env)]);
+  const [people,relationships]=await Promise.all([residentsForPlanning(env),residentLinks(env)]);
+  const activeAgents=people.filter(p=>p.status!=="hibernated");
   const createdEvents: WorldEventEffect[] = [];
 
   if (activeAgents.length === 0) {
@@ -361,12 +362,12 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
   }
 
-  const {present,actors}=await advanceDailyLife(env,{agents:activeAgents,relationships,
+  const {present,actors}=await advanceDailyLife(env,{agents:people,relationships,
     careers:lifeData.careers,farmPlots:lifeData.farmPlots,now,weather:activeWeather});
   const shuffled=present.filter(a=>["work","read","walk","shop"].includes(a.visit.kind))
     .sort(()=>Math.random()-.5);
   const occupied=new Set<string>();
-  const familyOf=kinship(activeAgents);
+  const familyOf=kinship(people);
 
   for(const actor of actors){
     if(occupied.has(actor.id))continue;
