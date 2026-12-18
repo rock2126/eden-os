@@ -4,7 +4,7 @@ import { lamps,marketStalls,cityStands,planterRows,restPods,inStreet } from "./s
 
 export interface FootPoint {x:number;z:number}
 export interface Destination extends FootPoint {yaw?:number}
-export interface WalkerPose extends FootPoint {y:number;yaw:number;speed:number}
+export interface WalkerPose extends FootPoint {y:number;yaw:number;speed:number;headY?:number;eyeY?:number}
 
 export const livePedestrians=new Map<string,WalkerPose>();
 export const distance=(a:FootPoint,b:FootPoint)=>Math.hypot(a.x-b.x,a.z-b.z);

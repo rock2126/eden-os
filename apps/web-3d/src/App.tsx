@@ -207,7 +207,7 @@ export function App() {
 
   return (
     <div className={cleanView?"eden-clean":undefined} style={{ width: "100vw", height: "100dvh", position: "relative", overflow: "hidden" }}>
-      <EdenWorldCanvas onReady={markReady} />
+      <EdenWorldCanvas onReady={markReady} cleanView={cleanView} />
 
       <GameLauncherOverlay sceneReady={sceneReady} />
       {isPlaying&&!snapshot&&<div className="world-retry" role="status">城市预览 · 正在重连居民服务</div>}

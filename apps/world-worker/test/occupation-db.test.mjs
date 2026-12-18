@@ -1,8 +1,11 @@
 import { readFileSync,readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LedgerService,rowToAgentProfile } from "../src/services/ledger";
 import { commitCareerChoice,setAgentProfession } from "../src/services/career-engine";
 import { GENESIS_AGENTS } from "../src/seed";
+import { moveHumanAvatar,interactAsHumanAvatar,postAsHumanAvatar } from "../src/services/human-avatar-engine";
+
+vi.mock("../src/services/world-engine",()=>({appendEvent:vi.fn()}));
 
 // Exercise the actual migrations and parameterized statements, including
 // conflicts and transaction rollback. Node 22.13+ provides SQLite directly.
@@ -110,6 +113,18 @@ describe.skipIf(!sqlite)("citizen registry and work ledger",()=>{
     expect(career("human")).toMatchObject({profession:"古籍修复师",source:"avatar",service:"修补古书"});
     await setAgentProfession(env,{agentId:"human",profession:"自由探索",service:"修补古书"});
     expect(career("human")).toMatchObject({profession:"exploring",service:""});
+  });
+  it("keeps autonomous residents independent when a stale avatar binding is used",async t=>{
+    const {env,insert,person}=fixture(t);
+    const before=person("a");
+    await expect(moveHumanAvatar(env,{avatarId:"a",x:2,z:5})).rejects.toThrow("人类分身");
+    await expect(interactAsHumanAvatar(env,{avatarId:"a",targetAgentId:"b",kind:"gift"})).rejects.toThrow("人类分身");
+    await expect(postAsHumanAvatar(env,{avatarId:"a",content:"今日散步"})).rejects.toThrow("人类分身");
+    expect(person("a")).toEqual(before);
+    insert("human",30,500,true);
+    const id=person("human").citizenNumber;
+    const moved=await moveHumanAvatar(env,{avatarId:"human",x:2,z:5});
+    expect(moved).toMatchObject({citizenNumber:id,position:{x:2,z:5},traits:{isHumanAvatar:true}});
   });
   it("conserves credits, adjusts both tiers, advances experience and handles a retry",async t=>{
     const {env,ledger,person,career,query}=fixture(t);

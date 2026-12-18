@@ -16,4 +16,12 @@ export function matchesCitizenCode(code:string,query:string){
   return code.replace("-","").startsWith(q);
 }
 
+export function siblingsOf(child:AgentProfile, residents:AgentProfile[]) {
+  const {parentAId:a,parentBId:b}=child;
+  if (!a || !b) return [];
+  return residents.filter(p=>p.id!==child.id && (
+    (p.parentAId===a && p.parentBId===b) || (p.parentAId===b && p.parentBId===a)
+  ));
+}
+
 export {residentSeed,residentLook,residentModels,wardrobe,type ResidentModel} from "@eden/shared";

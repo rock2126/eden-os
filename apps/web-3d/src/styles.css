@@ -1045,6 +1045,8 @@ select:focus {
 }
 .family-stage {
   min-width: 0;
+  width: 100%;
+  align-self: center;
   position: relative;
   aspect-ratio: 1.62;
   padding-bottom: 44px;
@@ -1055,11 +1057,12 @@ select:focus {
   bottom: 0;
   width: 100%;
   display:grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
   background: #121e2cd9;
 }
 .family-labels button {
   display: grid;
+  min-width: 0;
+  background: transparent;
   font-size: 13px;
   gap: 1px;
   justify-items: center;
@@ -1068,18 +1071,31 @@ select:focus {
 }
 .family-labels button:hover {background:#ffffff13}
 .family-labels strong {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.family-caption {display:flex; flex-direction:column; gap: 12px;justify-content:center; padding: 20px 24px 20px 0;min-width:0}
+.family-caption {display:flex; flex-direction:column; gap: 9px;justify-content:center; padding: 18px 20px 18px 0;min-width:0}
 
 .family-switch {display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
 .family-switch > span {font-size:12px; color:#85dccb}
-.family-switch button {font-size:12px; color:#c6d1dc; padding:5px 8px; border-radius:16px}
-.family-switch button.active {background:#235161; color:#d6fdf4}
+.family-switch button {font-size:12px; color:#c6d1dc; background:transparent; padding:5px 7px; border-radius:16px}
+.family-switch button:hover {color:#fff}
+.family-switch button[aria-pressed=true] {background:#235161; color:#d6fdf4}
 
 .family-caption strong {color:#f6f7fb;font-size:18px;overflow-wrap:anywhere}
 .family-caption p {margin:0;line-height:1.65;font-size:12px;color:#bbcddc}
-.family-colors,.family-colors div {display:flex;gap:7px}
-.family-colors div {gap:1px;flex:1;border-radius:4px;overflow:hidden}
-.family-colors i {flex:1;height:6px}
+.family-traits {
+  width:100%;table-layout:fixed;border-spacing:0;border-collapse:collapse;
+  font-size:11px;font-variant-numeric:tabular-nums;color:#c8d6e8;
+}
+.family-traits th, .family-traits td {
+  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  padding:3px 2px;
+}
+.family-traits tr > :first-child {width:32px;text-align:left;color:#b1bece;font-weight:400}
+.family-traits tr > :nth-child(3) {color:#85dccb;background:#49c7bd12}
+.family-traits i {
+  display:block; height:8px; width:80%; margin:auto;
+  border-radius:6px;box-shadow:inset 0 0 0 1px #ffffff28;
+}
+.family-labels .citizen-number {white-space:nowrap;font-size:clamp(9px,2.7vw,11px)}
 @media(max-width:780px) {
   .family-studio {grid-template-columns:minmax(0,1fr);gap:0}
   .family-stage {aspect-ratio:1.34}

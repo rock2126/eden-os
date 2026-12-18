@@ -121,7 +121,7 @@ export function FirstPersonHUD() {
           <Wind size={12} /> {meteo.windMs} m/s
         </span>
         <span className="hide-on-mobile" style={{ color: "#94a3b8", fontFamily: "var(--font-mono)" }}>
-          {meteo.pressureHpa} hPa · H {Math.max(0, playerPose.y - 1.72).toFixed(1)}m
+          {meteo.pressureHpa} hPa · H {(playerPose.footY ?? playerPose.y - 1.72).toFixed(1)}m
         </span>
       </div>
 

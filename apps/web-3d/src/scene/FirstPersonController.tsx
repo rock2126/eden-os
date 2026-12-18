@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { residentLook, type WorldSnapshot } from "@eden/shared";
 import { apiRequest, useEdenStore } from "../store";
+import { livePedestrians } from "./pedestrians";
+import { strideAt } from "./residentMotion";
 import {
   GRAVITY,
   JUMP_VELOCITY,
@@ -12,8 +15,8 @@ import { mobileTouchInput, resetMobileTouchInput } from "./mobileInput";
 
 const EYE_HEIGHT = 1.72;
 const PLAYER_RADIUS = 0.48;
-const WALK_SPEED = 8.4;
-const SPRINT_SPEED = 19.5;
+const OBSERVER_SPEED = 8.4;
+const OBSERVER_SPRINT = 19.5;
 
 /**
  * Physically-Grounded Human First-Person Observer Mode:
@@ -25,6 +28,8 @@ export function FirstPersonController() {
   const { camera, gl } = useThree();
   const gamePhase = useEdenStore((s) => s.gamePhase);
   const cameraMode = useEdenStore((s) => s.cameraMode);
+  const avatarId = useEdenStore(s => s.myAvatarId && s.snapshot?.agents
+    .some(a => a.id === s.myAvatarId && a.traits.isHumanAvatar) ? s.myAvatarId : null);
   const setPointerLocked = useEdenStore((s) => s.setPointerLocked);
   const setPlayerPose = useEdenStore((s) => s.setPlayerPose);
   const setToast = useEdenStore((s) => s.setToast);
@@ -32,7 +37,10 @@ export function FirstPersonController() {
   const keys = useRef<Record<string, boolean>>({});
   const poseSyncTimer = useRef(0);
   const avatarServerSyncTimer = useRef(0);
-  const lastSyncedAvatarPos = useRef<{ x: number; z: number } | null>(null);
+  const savePosition = useRef<((final: boolean) => void) | null>(null);
+  const pending = useRef(Promise.resolve());
+  const pace = useRef(OBSERVER_SPEED);
+  const eyeHeight = useRef(EYE_HEIGHT);
   const bobPhase = useRef(0);
   const verticalVel = useRef(0);
   const grounded = useRef(true);
@@ -66,31 +74,61 @@ export function FirstPersonController() {
     }
 
     const state = useEdenStore.getState();
-    const myAvatar = state.myAvatarId
-      ? state.snapshot?.agents.find((a) => a.id === state.myAvatarId) ?? null
-      : null;
-    const startX = myAvatar ? myAvatar.position.x : state.playerPose.x;
-    const startZ = myAvatar ? myAvatar.position.z : state.playerPose.z;
+    const myAvatar = avatarId ? state.snapshot?.agents.find(a => a.id === avatarId) : undefined;
+    const body = myAvatar && livePedestrians.get(myAvatar.id);
+    const look = myAvatar && residentLook(myAvatar);
+    pace.current = look?.pace ?? OBSERVER_SPEED;
+    eyeHeight.current = body?.eyeY ?? (look ? 1.6 * look.height : EYE_HEIGHT);
+    const origin = body ?? myAvatar?.position ?? state.playerPose;
     const safe = resolveHorizontalCollision(
-      startX,
-      startZ,
+      origin.x,
+      origin.z,
       PLAYER_RADIUS,
       state.snapshot?.builtStructures,
       state.snapshot?.mapSectors
     );
-    lastSyncedAvatarPos.current = { x: safe.x, z: safe.z };
+    avatarServerSyncTimer.current = 0;
+    bobPhase.current = 0;
     const ground = getGroundHeight(safe.x, safe.z, state.snapshot?.farmPlots, state.snapshot?.mapSectors);
     footY.current = ground;
     verticalVel.current = 0;
     grounded.current = true;
     landingDip.current = 0;
 
-    camera.position.set(safe.x, ground + EYE_HEIGHT, safe.z);
+    camera.position.set(safe.x, ground + eyeHeight.current, safe.z);
     camera.rotation.order = "YXZ";
     camera.rotation.set(0, state.playerPose.yaw, 0);
     targetLook.current = { yaw: state.playerPose.yaw, pitch: 0 };
     velocity.current.set(0, 0, 0);
-  }, [gamePhase, cameraMode, camera, setPointerLocked]);
+    if (!myAvatar || !body) return;
+    body.x = safe.x;
+    body.z = safe.z;
+    // Save the last short step when leaving first person. Read it from the
+    // avatar, since the orbit controller may already have moved the camera.
+    let last = { x: safe.x, z: safe.z };
+    savePosition.current = (final) => {
+      const position = { x: Number(body.x.toFixed(2)), z: Number(body.z.toFixed(2)) };
+      if (Math.hypot(position.x - last.x, position.z - last.z) < (final ? .08 : .55)) return;
+      const prior = last;
+      last = position;
+      pending.current = pending.current.then(async () => {
+        if (useEdenStore.getState().myAvatarId !== myAvatar.id) return;
+        const result = await apiRequest<{ snapshot: WorldSnapshot }>("/api/human-avatar/move", {
+          method: "POST",
+          body: JSON.stringify({ avatarId: myAvatar.id, ...position, actionLabel: "第一视角街头漫步中" }),
+        });
+        useEdenStore.getState().setSnapshot(result.snapshot);
+      }).catch(() => {
+        if (last === position) last = prior;
+        if (final) setToast("分身位置同步失败，请检查网络", "error");
+      });
+    };
+    return () => {
+      savePosition.current?.(true);
+      savePosition.current = null;
+      body.speed = 0;
+    };
+  }, [gamePhase, cameraMode, camera, avatarId, setPointerLocked, setToast]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -261,7 +299,7 @@ export function FirstPersonController() {
     const fInput = Math.max(-1, Math.min(1, keyForward + mobileTouchInput.moveY));
     const rInput = Math.max(-1, Math.min(1, keyRight + mobileTouchInput.moveX));
     const sprinting = Boolean(k.ShiftLeft || k.ShiftRight || mobileTouchInput.sprint);
-    const speed = sprinting ? SPRINT_SPEED : WALK_SPEED;
+    const speed = sprinting ? (avatarId ? pace.current * 3.2 : OBSERVER_SPRINT) : pace.current;
 
     if (mobileTouchInput.jumpQueued) {
       mobileTouchInput.jumpQueued = false;
@@ -301,6 +339,7 @@ export function FirstPersonController() {
       state.snapshot?.mapSectors,
       camera.position
     );
+    const travelled = Math.hypot(resolved.x - camera.position.x, resolved.z - camera.position.z);
     camera.position.x = resolved.x;
     camera.position.z = resolved.z;
 
@@ -323,14 +362,17 @@ export function FirstPersonController() {
 
     landingDip.current = THREE.MathUtils.damp(landingDip.current, 0, 12, dt);
 
-    const horizSpeed = Math.hypot(velocity.current.x, velocity.current.z);
+    const horizSpeed = travelled / Math.max(dt, .001);
     const moving = grounded.current && horizSpeed > 0.25;
     if (moving) {
-      bobPhase.current += dt * (sprinting ? 11.2 : 7.8);
+      // Two contacts per gait cycle. Pushing against a wall produces no bob.
+      bobPhase.current += avatarId
+        ? travelled * 4 * Math.PI / strideAt(0, horizSpeed, eyeHeight.current * .53).distance
+        : dt * (sprinting ? 11.2 : 7.8);
     }
 
     const headBob = moving ? Math.sin(bobPhase.current) * (sprinting ? 0.055 : 0.032) : 0;
-    const targetEyeY = footY.current + EYE_HEIGHT + headBob + landingDip.current;
+    const targetEyeY = footY.current + eyeHeight.current + headBob + landingDip.current;
     camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetEyeY, Math.min(1, dt * 18));
 
     poseSyncTimer.current += dt;
@@ -340,34 +382,23 @@ export function FirstPersonController() {
       setPlayerPose({
         x: Number(camera.position.x.toFixed(2)),
         y: Number(camera.position.y.toFixed(2)),
+        footY: footY.current,
         z: Number(camera.position.z.toFixed(2)),
         yaw,
       });
     }
 
-    // Live sync Human Digital Avatar coordinates to world server while walking in 1st-person!
-    if (state.myAvatarId && state.snapshot?.agents.some(a=>a.id===state.myAvatarId)) {
+    const body = avatarId && livePedestrians.get(avatarId);
+    if (body) {
+      body.x = resolved.x;
+      body.z = resolved.z;
+      body.y = footY.current;
+      body.yaw = Math.atan2(forward.current.x, forward.current.z);
+      body.speed = horizSpeed;
       avatarServerSyncTimer.current += dt;
       if (avatarServerSyncTimer.current >= 2.2) {
         avatarServerSyncTimer.current = 0;
-        const last = lastSyncedAvatarPos.current;
-        const moved = !last || Math.hypot(camera.position.x - last.x, camera.position.z - last.z) >= 1.8;
-        if (moved) {
-          const sx = Number(camera.position.x.toFixed(2));
-          const sz = Number(camera.position.z.toFixed(2));
-          lastSyncedAvatarPos.current = { x: sx, z: sz };
-          apiRequest("/api/human-avatar/move", {
-            method: "POST",
-            body: JSON.stringify({
-              avatarId: state.myAvatarId,
-              x: sx,
-              z: sz,
-              actionLabel: "第一视角街头漫步中",
-            }),
-          }).catch(() => {
-            // Best-effort sync while walking
-          });
-        }
+        savePosition.current?.(false);
       }
     }
   });

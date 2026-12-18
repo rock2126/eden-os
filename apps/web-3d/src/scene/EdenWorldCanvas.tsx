@@ -11,7 +11,7 @@ import { EdenCityWorld } from "./EdenCityWorld";
 import { EcoFarmAndBuilds3D } from "./EcoFarmAndBuilds3D";
 import { TrafficSystem } from "./TrafficSystem";
 import { AgentAvatar } from "./AgentAvatar";
-import { findView } from "./followCamera";
+import { findView, followFrame } from "./followCamera";
 import { livePedestrians, Walkways, residentDestinations } from "./pedestrians";
 import { ParticleEffects } from "./ParticleEffects";
 import { WeatherEffects } from "./WeatherEffects";
@@ -22,7 +22,7 @@ import { PhysicsWorldProps } from "./PhysicsWorldProps";
 import { ProceduralFrontier3D } from "./ProceduralFrontier3D";
 import { OpenWorldExpanse } from "./OpenWorldExpanse";
 
-function OrbitAndFollowController({layout}:{layout:Walkways}) {
+function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:boolean}) {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera, size } = useThree();
   const gamePhase = useEdenStore((s) => s.gamePhase);
@@ -42,6 +42,13 @@ function OrbitAndFollowController({layout}:{layout:Walkways}) {
   const lookAtVec = useMemo(() => new THREE.Vector3(2, 6, 4), []);
 
   const lastView=useRef({id:"",angle:0,radius:0,checkAt:-1});
+  const topBarBottom=useRef(0);
+  useEffect(()=>{
+    const narrow=size.width<=820;
+    const bar=document.querySelector(narrow?".topbar-mobile-subbar":".topbar-shell");
+    topBarBottom.current=bar?.getBoundingClientRect().bottom || (narrow?94:65);
+  },[size.width,size.height,gamePhase,cleanView,cameraMode]);
+
   function followResident(id:string,time:number){
     const body=livePedestrians.get(id);
     if(!body)return false;
@@ -53,11 +60,10 @@ function OrbitAndFollowController({layout}:{layout:Walkways}) {
     }
     const {angle,radius}=lastView.current;
     const x=Math.sin(angle),z=Math.cos(angle);
-    const offset=mobile?0:radius*Math.min(.33,165/size.height);
-    const height=radius<2.5?1.68:1.48;
-    const shift=mobile?radius*.231:0;
-    // At short distances favour a head-and-shoulders view over cropping the head.
-    const aim=Math.max(1.05,1.99-radius*.37)-shift;
+    const offset=mobile||cleanView?0:radius*Math.min(.33,165/size.height);
+    const fov=camera instanceof THREE.PerspectiveCamera?camera.getEffectiveFOV():58;
+    const {height,aim}=followFrame(radius,body.headY??1.64,fov,size.height,
+      mobile&&!cleanView,cleanView?0:topBarBottom.current);
     desiredCam.set(body.x+x*radius,body.y+height,body.z+z*radius);
     desiredTarget.set(body.x+z*offset,body.y+aim,body.z-x*offset);
     return true;
@@ -208,7 +214,7 @@ function FirstFrame({onReady}:{onReady:()=>void}){
   return null;
 }
 
-export function EdenWorldCanvas({onReady}:{onReady:()=>void}) {
+export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:boolean}) {
   const snapshot = useEdenStore((s) => s.snapshot);
   const agents = snapshot?.agents ?? [];
   const footprint=snapshot?.builtStructures?.map(b=>b.posX+","+b.posZ).join("/");
@@ -281,7 +287,7 @@ export function EdenWorldCanvas({onReady}:{onReady:()=>void}) {
         />
       ))}
 
-      <OrbitAndFollowController layout={layout}/>
+      <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
       <FirstPersonController />
       <FirstFrame onReady={onReady}/>
 

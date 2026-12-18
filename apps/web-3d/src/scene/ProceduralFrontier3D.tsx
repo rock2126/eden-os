@@ -9,7 +9,7 @@ import { FrontierTower } from "./Skyline";
 import { useCityTextures } from "./cityTextures";
 import { ContainerYard, GardenPool, HarborLight, Quarry, type Feature } from "./FrontierSites";
 import { Observatory } from "./Landmarks";
-import { ground } from "./geometry";
+import { ground, MeshBuilder, type XYZ } from "./geometry";
 import { distanceToHighway,frontierHeight,getSectorBridgeGeometry } from "./worldPhysics";
 
 function seededRandom(seed: number, step: number): number {
@@ -86,17 +86,27 @@ function ProceduralSectorIsland({
 
   const {centerX,centerZ,elevation,size,biome}=sector;
   const half=size*.5;
-  const deck=useMemo(()=>{
+  const {deck,edge}=useMemo(()=>{
     const natural=biome==="coastal_archipelago"||biome==="highland_park"||biome==="eco_valley";
     const geo=ground(size,size,biome==="coastal_archipelago"?6.6:natural?23:4.85,34,34);
     const p=geo.attributes.position;
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),z=p.getZ(i);
-      const corner=natural?Math.max(0,Math.hypot(x,z)/size-.562):0;
-      p.setY(i,frontierHeight(x+centerX,z+centerZ,elevation)-corner*corner*48);
+      p.setY(i,frontierHeight(x+centerX,z+centerZ,sector));
     }
     geo.computeVertexNormals();
-    return geo;
+    // Retaining faces follow the actual rim, including the lowered corners
+    // and approaches cut by highway decks.
+    const bank=new MeshBuilder();
+    for (const sign of [-1,1])for(const axis of [0,1]){
+      const point=(n:number,bottom=false):XYZ=>{
+        const a=(n/34-.5)*size;
+        const x=axis?half*sign:a,z=axis?a:half*sign;
+        return [x,bottom?-1.4:frontierHeight(x+centerX,z+centerZ,sector),z];
+      };
+      for(let i=0;i<34;i++)bank.quad(point(i,true),point(i+1,true),point(i+1),point(i),"#bebebb",.41,.6);
+    }
+    return {deck:geo,edge:bank.build()};
   },[centerX,centerZ,elevation,size,biome]);
   const central=distanceToHighway(centerX,centerZ)>4.1;
   const span=useMemo(()=>bridge?ground(5.4,bridge.length,4):null,[bridge?.length]);
@@ -142,9 +152,8 @@ function ProceduralSectorIsland({
           <CuboidCollider args={[half, Math.max(0.25, sector.elevation / 2 + 0.35), half]} position={[0, sector.elevation / 2 - 0.35, 0]} />
         </RigidBody>
 
-        <mesh position={[0,-.37,0]} receiveShadow>
-          <boxGeometry args={[size-.14,.93,size-.14]}/>
-          <meshStandardMaterial color="#676867" roughness={.93}/>
+        <mesh geometry={edge} receiveShadow>
+          <meshStandardMaterial map={wooded?tex.rock:tex.concreteWall} color="#a2a4a0" side={THREE.DoubleSide} roughness={.93}/>
         </mesh>
         <mesh geometry={deck} receiveShadow>
           <meshStandardMaterial

@@ -6,6 +6,7 @@ import type { ResidentAppearance } from "@eden/shared";
 // so vertex indices are not interchangeable between two people.
 type Face = {
   frame: THREE.Vector4;
+  eyeIndex: number;
   landmarks: Map<number,number>;
   mouth: number;
 };
@@ -19,11 +20,15 @@ export function faceOf(geometry:THREE.BufferGeometry):Face{
   if(prior)return prior;
   const {uv,position}=geometry.attributes;
   const eyes=new THREE.Box3();
+  let eyeIndex=-1;
   const point=new THREE.Vector3();
   const landmarks=new Map<number,number>();
   for(let i=0;i<uv.count;i++){
     const u=uv.getX(i),v=uv.getY(i);
-    if(u>.75&&u<.875&&v>2/3&&v<5/6)eyes.expandByPoint(point.fromBufferAttribute(position,i));
+    if(u>.75&&u<.875&&v>2/3&&v<5/6){
+      eyes.expandByPoint(point.fromBufferAttribute(position,i));
+      eyeIndex=i;
+    }
     else if(u<.5&&v<2/3&&position.getY(i)>.45)landmarks.set(uvKey(u,v),i);
   }
   // Quantized position attributes use separate origins and scales for each
@@ -35,9 +40,17 @@ export function faceOf(geometry:THREE.BufferGeometry):Face{
   const frame=new THREE.Vector4(centre.x,centre.y,eyes.max.z,width);
   const lip=landmarks.get(29489*65536+22577);
   const mouth=lip===undefined?-1.12:(position.getY(lip)-centre.y)/width;
-  const result={frame,mouth,landmarks};
+  const result={frame,mouth,landmarks,eyeIndex};
   cache.set(geometry,result);
   return result;
+}
+
+// Apply the actual eye weights to the centre of the eyeballs, including the
+// fitted head scale and each model's quantization transform.
+export function eyeLevel(mesh:THREE.SkinnedMesh) {
+  const {frame,eyeIndex}=faceOf(mesh.geometry);
+  const centre=new THREE.Vector3(frame.x,frame.y,frame.z);
+  return mesh.applyBoneTransform(eyeIndex,centre).applyMatrix4(mesh.matrixWorld).y;
 }
 
 function relative(p:THREE.Vector3,mesh:THREE.BufferGeometry,index:number,frame:THREE.Vector4){
@@ -91,7 +104,7 @@ export function inheritFace(
     n.lerp(na.lerp(nb,blend),amount).normalize();
     normal.setXYZ(i,n.x,n.y,n.z);
   }
-  cache.set(out,{frame:f,landmarks:child.landmarks,mouth:lerp(child.mouth,lerp(a.mouth,b.mouth,blend),.74)});
+  cache.set(out,{...child,mouth:lerp(child.mouth,lerp(a.mouth,b.mouth,blend),.74)});
   return out;
 }
 

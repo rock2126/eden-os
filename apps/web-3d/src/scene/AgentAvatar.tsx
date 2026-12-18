@@ -47,11 +47,12 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
   const hidden=cameraMode==="first_person" && isMyAvatar;
 
   useEffect(()=>{
-    if(hidden)return;
     livePedestrians.set(agent.id,pose.current);
     return ()=>{livePedestrians.delete(agent.id);};
-  },[agent.id,hidden]);
+  },[agent.id]);
   useEffect(()=>{
+    // The first-person controller owns the position while the rig is hidden.
+    if(hidden){waypoints.current=[];return;}
     const body=pose.current;
     if(!layout.canStand(body))Object.assign(body,layout.nearest({x:body.x,z:body.z}));
     waypoints.current=distance(body,destination)>.03?layout.route(body,destination):[];
@@ -150,7 +151,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
         <meshBasicMaterial color={moodColor} transparent opacity={energyOpacity} side={THREE.DoubleSide} />
       </mesh>}
 
-      <Resident citizen appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")}
+      <Resident citizen walker={pose} appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")}
         activity={activity} selected={isSelected} attention={attention}/>
       {/* Clean Hover/Selected/Toggle Nameplate (Human Digital Avatar stays visibly badged!) */}
       {(!inInspector||showLabels) && (isSelected || hovered || showLabels || isMyAvatar) && (

@@ -152,10 +152,12 @@ flowchart LR
 2. **室内外无缝日程与真实供应链**：AI 居民按早晚高峰自主驾车通勤并进入室内办公/用餐，农田产出与手工家具真实接入餐厅与建房供应链。
 3. **公网 Spectrum 入口**：域名升级至 Pro+ 后为 `containers/ssh-bridge` 开启公网抗 DDoS TCP 接入。
 
-### CI/CD 自动发布（GitHub Actions → Cloudflare）
+### CI/CD 自动发布（推送 `main` 自动部署 Cloudflare）
 
-- 流水线文件：[`.github/workflows/deploy-cloudflare.yml`](../.github/workflows/deploy-cloudflare.yml)（PR 自动跑 `typecheck` / `test` / `build`；推送或合并到 `main` 自动执行远程 D1 迁移、`wrangler deploy` 全量发布及 `https://eden.vtstrade.com/api/health` 探活）。
-- 所需 GitHub Repository Secret：`CLOUDFLARE_API_TOKEN`（可选覆盖 `CLOUDFLARE_ACCOUNT_ID`，默认已指向当前账号）。
+- **主自动发布管道（Cloudflare Workers Builds，已在线启用）**：已在 Cloudflare 控制台为 `eden-os-world` 绑定 `rock2126/eden-os`（`main` 分支），每次推送 `main` 自动执行：
+  - 构建：`pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build`
+  - 部署：`pnpm --filter @eden/world-worker exec wrangler d1 migrations apply eden-world-db --remote -y && pnpm --filter @eden/world-worker exec wrangler deploy --var EDEN_ENV:production`
+- **备用 GitHub Actions 流水线**：[`.github/workflows/deploy-cloudflare.yml`](../.github/workflows/deploy-cloudflare.yml)（PR 校验 + `main` 发布；启用需配置 `CLOUDFLARE_API_TOKEN` Secret 及可用 GitHub Actions 额度）。
 
 ### 常用开发与部署命令
 

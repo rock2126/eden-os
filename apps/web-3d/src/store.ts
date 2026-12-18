@@ -36,6 +36,7 @@ export interface PlayerPose {
   y: number;
   z: number;
   yaw: number;
+  footY?: number;
 }
 
 export interface CameraFlyTarget {
@@ -221,7 +222,10 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
     // Older workers sent the full roster in registration order without explicit numbers.
     const agents = snapshot.agents.some(a=>a.citizenNumber===undefined)
       ? snapshot.agents.map((a,index)=>({...a,citizenNumber:a.citizenNumber??index+1})) : snapshot.agents;
-    set({snapshot:agents===snapshot.agents?snapshot:{...snapshot,agents}});
+    const {myAvatarId}=get();
+    // A stale binding must never turn an autonomous resident into the player.
+    const invalid=myAvatarId && agents.some(a=>a.id===myAvatarId && !a.traits.isHumanAvatar);
+    set({snapshot:agents===snapshot.agents?snapshot:{...snapshot,agents},myAvatarId:invalid?null:myAvatarId});
   },
   setWsConnected: (wsConnected) => set({ wsConnected }),
   setMyAvatarId: (myAvatarId) => {

@@ -6,7 +6,7 @@ import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import * as THREE from "three";
 import type { ResidentAppearance } from "@eden/shared";
 import { useAtmosphere } from "./Atmosphere";
-import { inheritFace, faceOf, blinkAt,expressionVertex } from "./facialShape";
+import { inheritFace, faceOf, eyeLevel, blinkAt,expressionVertex } from "./facialShape";
 import { GardenTool,Tablet } from "./WorkTools";
 import { createGait, type Activity } from "./residentMotion";
 
@@ -15,6 +15,7 @@ interface Props {
   speed: MutableRefObject<number>;
   activity: Activity;
   selected?: boolean;
+  walker?: MutableRefObject<{ headY?: number; eyeY?: number }>;
   citizen?: boolean;
   watering?: boolean;
   headshot?:boolean;
@@ -44,6 +45,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   head.scale.set(look.headWidth,look.headHeight,1);
   root.updateMatrixWorld(true);
   const headCentre=head.getWorldPosition(new THREE.Vector3());
+  const eyeY=eyeLevel(mesh);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,.91,0),1.29);
@@ -119,7 +121,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       .replace("#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb*uFill;\n#include <opaque_fragment>");
   };
   material.customProgramCacheKey=()=>"eden-wardrobe-v3";
-  return {root,mesh,full,coarse,gait,fill,height,blink,headCentre,
+  return {root,mesh,full,coarse,gait,fill,height,blink,headCentre,eyeY,
     left:mesh.skeleton.getBoneByName("LeftHandMiddle1")!,right:mesh.skeleton.getBoneByName("RightHandMiddle1")!,
     dispose(){
       material.dispose();
@@ -135,11 +137,19 @@ const position = new THREE.Vector3(), palm = new THREE.Vector3();
 function useBody(model:string) {
   return useGLTF("/residents/"+model+".glb",false,true).scene;
 }
-function Character({appearance, citizen, watering=false, speed, activity, selected=false,attention,headshot}:Props) {
+function Character({appearance, citizen, watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
   const scene=useBody(appearance.model);
   const first=useBody(appearance.skin[0]),second=useBody(appearance.skin[1]);
   const rig=useMemo(()=>makeRig(scene,appearance,first,second),[scene,appearance,first,second]);
   const renderer=useThree(state=>state.gl);
+  useEffect(()=>{
+    // Sample the scaled rest pose once. Following the animated skull would
+    // turn each stride into a camera bob.
+    if(walker){
+      walker.current.headY=rig.headCentre.y;
+      walker.current.eyeY=rig.eyeY;
+    }
+  },[walker,rig]);
   useEffect(()=>{
     if (!citizen) return;
     return registerPortrait(appearance.seed,()=>renderPortrait(renderer,appearance,()=>makeRig(scene,appearance,first,second)));

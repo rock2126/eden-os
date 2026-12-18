@@ -20,6 +20,14 @@ import { setAgentProfession } from "./career-engine";
 import { createSocialPost, recordSoulCommit } from "./society-expansion";
 import { appendEvent } from "./world-engine";
 
+function humanAvatar(row: Record<string, unknown>): AgentProfile {
+  const profile = rowToAgentProfile(row);
+  if (profile.traits.isHumanAvatar !== true) {
+    throw new Error("只能使用人类分身进行此操作");
+  }
+  return profile;
+}
+
 const PROFESSION_SKILLS: Record<Specialization, string[]> = {
   farmer: ["生态耕作", "有机种植", "农庄经营"],
   artisan: ["手工陶艺", "霓虹木工", "美学设计"],
@@ -152,7 +160,7 @@ export async function moveHumanAvatar(
     .first<Record<string, unknown>>();
   if (!row) throw new Error(`Digital avatar not found: ${params.avatarId}`);
 
-  const profile = rowToAgentProfile(row);
+  const profile = humanAvatar(row);
   const nextDistrict = params.districtId ?? profile.districtId;
   let nextX = params.x;
   let nextZ = params.z;
@@ -170,7 +178,6 @@ export async function moveHumanAvatar(
 
   const nextTraits: AgentTraits = {
     ...profile.traits,
-    isHumanAvatar: true,
     autoPilot: params.autoPilot !== undefined ? params.autoPilot : Boolean(profile.traits.autoPilot),
   };
 
@@ -220,7 +227,7 @@ export async function interactAsHumanAvatar(
   if (!avatarRow) throw new Error(`未找到你的数字分身: ${params.avatarId}`);
   if (!targetRow) throw new Error(`未找到目标居民: ${params.targetAgentId}`);
 
-  const avatar = rowToAgentProfile(avatarRow);
+  const avatar = humanAvatar(avatarRow);
   const target = rowToAgentProfile(targetRow);
 
   // Move your digital avatar right next to the resident (or both to Starlight Love Park for a date!)
@@ -444,7 +451,7 @@ export async function postAsHumanAvatar(
     .first<Record<string, unknown>>();
   if (!row) throw new Error(`未找到你的数字分身: ${params.avatarId}`);
 
-  const avatar = rowToAgentProfile(row);
+  const avatar = humanAvatar(row);
   const post = await createSocialPost(env, {
     agentId: avatar.id,
     agentName: avatar.name,

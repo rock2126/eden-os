@@ -206,9 +206,12 @@ export function distanceToHighway(x:number,z:number){
   return Math.min(north,east,south,west);
 }
 
-export function frontierHeight(x:number,z:number,h:number){
+export function frontierHeight(x:number,z:number,sector:MapSectorRecord){
+  const {elevation:h,biome,centerX,centerZ,size}=sector;
   const blend=smooth(.58,2.52,distanceToHighway(x,z));
-  return h-(1-blend)*Math.max(0,h-.16);
+  const natural=biome==="coastal_archipelago"||biome==="highland_park"||biome==="eco_valley";
+  const corner=natural?Math.max(0,Math.hypot(x-centerX,z-centerZ)/size-.562):0;
+  return Math.max(-.27,h-(1-blend)*Math.max(0,h-.16)-corner*corner*48);
 }
 
 export function isOnOpenWorldLand(x: number, z: number): { land: boolean; height: number } {
@@ -330,7 +333,7 @@ export function getGroundHeight(
   // Newly pioneered procedural map sectors & connecting highway bridges
   if (mapSectors && mapSectors.length > 0 && (Math.abs(x)>47 || Math.abs(z)>43)) {
     const sector = getActiveMapSector(x, z, mapSectors);
-    if (sector) return frontierHeight(x,z,sector.elevation);
+    if (sector) return frontierHeight(x,z,sector);
     for (const s of mapSectors) {
       const bridge = isPointOnBridge(x, z, s, mapSectors);
       if (bridge.on) return bridge.height;

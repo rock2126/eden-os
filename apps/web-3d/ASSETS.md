@@ -24,6 +24,22 @@ The 24 fully clothed adult characters in `public/residents/` are local derivativ
 
 Each file contains a fitted full mesh named `Citizen` and a reduced mesh named `Distant`. Both use one 52-bone skeleton with the same rest pose, metric scale and positive-Z forward direction. The single albedo atlas has skin and clothing in the top two thirds, with hair, footwear and eyes below. Fabric and footwear use a tangent-space normal atlas. The files use WebP and EXT_meshopt_compression and decode locally. Wardrobe color and gait are driven by the identity seed. Model filenames only identify assets.
 
+### Appearance and playback
+
+The public identifier `E02-0029` denotes generation 2 and citywide registration number 29. The Worker assigns the number before it creates a new resident and stores a versioned `traits.appearance` record with that resident. Existing profiles without the record keep their deterministic base look. Job changes have no effect on the geometry or wardrobe.
+
+For new births the shared generator mixes both parents' appearance records with the new generation and registration number. The renderer aligns the parents' face meshes by UV and eye spacing, deforms the resident's own mesh, mixes the inherited skin atlases and applies clothing dyes. Siblings can choose the same base model. Their shape and materials can still differ. The city and family views use the same rig. These are adult-form digital citizens with no physical ageing simulation.
+
+The walk cycle uses metres travelled, a two-link leg solver and a swinging foot that rolls off the toe. Hands follow the current activity. When a resident's portrait is needed, a small render target captures their actual rig and replaces the placeholder thumbnail. Outside the near field, each character switches to its reduced mesh.
+
+### Checking the scene locally
+
+Run `pnpm db:migrate:local` and `pnpm dev` from the repository root. D1 migrations `0006` and `0007` add the public registry and open careers. The local asset paths need no external decoder service. To test with a populated world, keep the API and WebSocket on the same origin through the Vite proxy.
+
+Use **1–8** for camera presets, **V** for street level, **L** for labels and **H** for a clean view. Press **⌘K** or **Ctrl+K** and type a number to follow a resident. In **家族谱系**, select a descendant and switch between **全身合影** and **面容对照**. **同胞对照** appears when both parents have another child together. The table shows the hair and clothing dyes and the individual walking speed in metres per second. **城乡工坊 → 职业与日常** accepts a free-text occupation and optional service. An AI resident can decline an invitation.
+
+`pnpm --filter @eden/web-3d test` checks the delivered rigs, inherited face deformation, paths, sight lines and road clearance. `pnpm --filter @eden/world-worker test` exercises the registry, inheritance, careers and service bookings. Use Node 22.13 or newer for the SQLite integration cases.
+
 ## Vehicles
 
 Local derivatives of the CC0 vehicles from Tevy include [Family Sedan](https://tevy.dev/models/family-sedan), [Electric GT](https://tevy.dev/models/electric-gt), [SUV](https://tevy.dev/models/suv), [Hatchback](https://tevy.dev/models/hatchback), [Yellow Taxi](https://tevy.dev/models/yellow-taxi), [Pickup Truck](https://tevy.dev/models/pickup-truck) and [Farm Tractor](https://tevy.dev/models/farm-tractor).

@@ -4,10 +4,10 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { BUILDABLE_LOTS,residentModels, wardrobe, WORLD_DISTRICTS } from "@eden/shared";
-import { citizenCode,matchesCitizenCode } from "../src/residents";
-import { blinkAt,faceOf,inheritFace } from "../src/scene/facialShape";
+import { citizenCode,matchesCitizenCode,siblingsOf } from "../src/residents";
+import { blinkAt,eyeLevel,faceOf,inheritFace } from "../src/scene/facialShape";
 import { activityFor, createGait, strideAt } from "../src/scene/residentMotion";
-import {findView} from "../src/scene/followCamera";
+import {findView,followFrame} from "../src/scene/followCamera";
 import { unobstructed,distance,makePose,Walkways, residentDestinations,takeStep } from "../src/scene/pedestrians";
 import { inStreet } from "../src/scene/streetLayout";
 import { lanes } from "../src/scene/routes";
@@ -25,6 +25,14 @@ describe("street-level identity and animation",()=>{
     for(const [text,mode] of [["市场买菜","carry"],["播种浇水","tend"],["修理机械表","craft"],["与邻居会面","talk"],["在码头阅读","read"]])
       expect(activityFor("active",text)).toBe(mode);
     expect(activityFor("hibernated","阅读")).toBe("rest");
+  });
+  it("compares only children of the same pair, in either order",()=>{
+    const base={id:"29",parentAId:"a",parentBId:"b"};
+    const other={id:"30",parentAId:"b",parentBId:"a"};
+    const residents=[base,{id:"31",parentAId:"a",parentBId:"c"},other,{id:"a"},{id:"b"}];
+    expect(siblingsOf(base,residents)).toEqual([other]);
+    expect(siblingsOf(other,residents)).toEqual([base]);
+    expect(siblingsOf({id:"a"},residents)).toEqual([]);
   });
   it("plants the supporting foot as the hips move forward and lifts the foot on swing",()=>{
     for(const speed of [.86,1.33,2.58]){
@@ -52,6 +60,21 @@ describe("resident assets",()=>{
       models.set(name,scene);
     }
   },30000);
+  it("fits the view to the eye geometry of every body and respects inherited height",()=>{
+    for(const [name,root] of models){
+      const mesh=root.getObjectByName("Citizen");
+      root.updateMatrixWorld(true);
+      const level=eyeLevel(mesh);
+      const head=mesh.skeleton.getBoneByName("Head").getWorldPosition(new THREE.Vector3()).y;
+      expect(level-head,name).toBeGreaterThan(.06);
+      expect(level-head,name).toBeLessThan(.13);
+      root.scale.y=1.067;
+      root.updateMatrixWorld(true);
+      expect(eyeLevel(mesh),name).toBeCloseTo(level*1.067,4);
+      root.scale.y=1;
+      root.updateMatrixWorld(true);
+    }
+  });
   it("has two detail levels, compatible hands, face coordinates and full walk cycles for every body",()=>{
     for(const [name,root] of models){
       const main=root.getObjectByName("Citizen"),far=root.getObjectByName("Distant");
@@ -80,6 +103,11 @@ describe("resident assets",()=>{
       const ref=g.attributes.position,src=ref.getY(7);
       const out=inheritFace(g,a,b,look),dst=out.attributes.position;
       expect(out===g).toBe(false);
+      const mesh=models.get(id).getObjectByName("Citizen");
+      const initialLevel=eyeLevel(mesh);
+      mesh.geometry=out;
+      expect(eyeLevel(mesh),id).toBeCloseTo(initialLevel,5);
+      mesh.geometry=g;
       let changed=0,peak=0;
       for(let i=0;i<dst.count;i++){
         const d=Math.hypot(ref.getX(i)-dst.getX(i),ref.getY(i)-dst.getY(i),ref.getZ(i)-dst.getZ(i));
@@ -161,6 +189,23 @@ describe("city movement",()=>{
       }
       expect(empty.solids.some(b=>x+2.67>b.minX&&x-2.67<b.maxX&&z+2.35>b.minZ&&z-2.35<b.maxZ),String([x,z])).toBe(false);
       for(const a of [-2.67,0,2.67])for(const b of [-2.35,0,2.35])expect(inStreet(x+a,z+b),String([x,z])).toBe(false);
+    }
+  });
+  it("keeps heads between the top bar and the inspector at every follow distance",()=>{
+    for(const [w,h,fov,top] of [[390,844,58,94],[360,640,58,94],[430,932,58,144],
+                                 [740,375,58,94],[767,940,46,94],[1280,720,46,65]]){
+      const camera=new THREE.PerspectiveCamera(fov,w/h,.14,2200);
+      for(const radius of [1.42,1.86,2.46,3.58,4.94])for(const head of [1.24,1.52,1.84]){
+        const mobile=w<=820;
+        const {height,aim}=followFrame(radius,head,fov,h,mobile,top);
+        camera.position.set(0,height,radius);
+        camera.lookAt(0,aim,0);
+        camera.updateMatrixWorld();
+        const project=y=>(1-new THREE.Vector3(0,y,0).project(camera).y)*.5*h;
+        expect(project(head+.265)).toBeGreaterThan(top+5);
+        expect(project(head-.025)).toBeLessThan(h*(mobile?.54:.85));
+        expect(aim).toBeLessThan(height);
+      }
     }
   });
   it("finds unobstructed views in the apartment, market and farm aisles",()=>{

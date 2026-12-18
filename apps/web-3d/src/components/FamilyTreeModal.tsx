@@ -32,8 +32,8 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
       onClose={onClose}
       accent="#e879f9"
       icon={<Dna size={18} />}
-      title={`家族演化谱系树（Gen-1 → Gen-${generations[generations.length - 1] ?? 1}）`}
-      subtitle={`共 ${snapshot.agents.length} 位数字生命 · 点击任意居民卡片即可飞往 3D 现场并打开详情`}
+      title="家族谱系"
+      subtitle={`共 ${generations.length} 代，${snapshot.agents.length} 位居民 · 点姓名跟随`}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <FamilyPortrait members={snapshot.agents} onClose={onClose}/>

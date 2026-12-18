@@ -251,7 +251,7 @@ export function PhysicsWorldProps() {
         <CuboidCollider args={[1.1, 4.0, 1.1]} position={[44.84, 4.0, 11.01]} />
         <CuboidCollider args={[1.33, 1.24, 2]} position={[36.65, 1.24, 19.3]} />
         {farmRails.map(([x,z,w,d],i)=><CuboidCollider key={i} args={[w*.5,.51,d*.5]} position={[x,.51,z]}/>)}
-        <CuboidCollider args={[3.2, 1.8, 5.8]} position={[-46.2, 1.8, 29.0]} />
+        {[-56.24,-47.09].map(x=><CuboidCollider key={x} args={[3.28,1.8,5.09]} position={[x,1.8,28.42]}/>)}
 
         {/* All 18 Skyscrapers */}
         {SKYLINE_BUILDINGS.map((b, i) => (

@@ -1,6 +1,22 @@
 import { LIVE_VEHICLES } from "./worldPhysics";
 import { livePedestrians,unobstructed,type WalkerPose,type Walkways } from "./pedestrians";
 
+// Frame the head in the visible strip between the top bar and the
+// resident sheet (bottom 46% on narrow screens). The closest camera may
+// be only 1.42 m away in a furnished room.
+export function followFrame(radius:number, headY:number, fov:number, viewportHeight:number,
+                            sheet:boolean, topBarBottom:number) {
+  const close=Math.max(0,Math.min(1,(3.4-radius)/1.6));
+  const height=Math.max(1.36,headY-.09+.21*close);
+  const top=Math.min(.33, Math.max(sheet ? .163 : .125, (topBarBottom+14)/viewportHeight));
+  const crownAngle=Math.atan2(headY+.27-height,radius);
+  const angleToTop=Math.atan((1-2*top)*Math.tan(fov*Math.PI/360));
+  const headroom=height+radius*Math.tan(crownAngle-angleToTop);
+  const centred=1.02+close*(headY-1.18);
+  const aim=Math.min(height-.02,sheet ? headroom : Math.max(centred,headroom));
+  return {height,aim};
+}
+
 // Score views from the walker's actual feet. A side view in an aisle is
 // preferable to a frontal shot hidden by furniture or another pedestrian.
 export function findView(body:WalkerPose,layout:Walkways,mobile:boolean,previousAngle?:number){
