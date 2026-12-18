@@ -1,3 +1,5 @@
+import type {Desktop} from "./desktop";
+import {ReadingScreen} from "./Screens";
 import {lipRadius,lipHeight} from "./drink";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
@@ -73,27 +75,21 @@ function Drizzle(){
   </points>;
 }
 
-function tabletFace(){
-  const b=new MeshBuilder();
-  b.box([0,0,-.007],[.236,.147,.002],"#20435f")
-    .box([0,.055,-.0085],[.219,.018,.001],"#2b7190")
-    .box([.067,.055,-.0095],[.071,.005,.001],"#c6f3ff");
-  for(let i=0;i<7;i++){
-    const w=.052+.04*Math.abs(Math.cos(i*.73));
-    b.box([.104-.5*w,.032-i*.014,-.009],[w,.004,.0015],i===0?"#f5f8ff":"#85afc7");
-  }
-  for(let i=0;i<10;i++){
-    const h=.029+.043*Math.abs(Math.sin(i*1.16));
-    b.box([-.1+i*.009,-.057+.5*h,-.009],[.006,h,.001],i%3?"#5ddabd":"#d3ebf0");
-  }
-  return b.build();
+function tabletFrame(){
+  const frame=new MeshBuilder();
+  frame.cushion([0,0,0],[.25,.163,.012],.006,"#48515a");
+  frame.cushion([0,0,-.005],[.248,.161,.003],.0013,"#1e2428");
+  frame.cushion([-.111,.066,.007],[.017,.02,.003],.0012,"#2a343e");
+  frame.beam([-.111,.066,.008],[-.111,.066,.009],.006,"#1b253b");
+  for(let i=0;i<8;i++)frame.beam([.124,.028-.003*i,0],[.125,.028-.003*i,0],.001,"#111317");
+  return frame.build();
 }
-export function Tablet(){
-  const display=useMemo(tabletFace,[]);
+
+export function Tablet({app}:{app:Desktop}){
+  const geometry=useMemo(tabletFrame,[]);
   return <>
-    <mesh castShadow><boxGeometry args={[.25,.163,.012]}/><meshStandardMaterial color="#343c47" metalness={.62} roughness={.38}/></mesh>
-    <mesh geometry={display}><meshBasicMaterial vertexColors/></mesh>
-    <mesh position={[-.097,.058,.007]}><circleGeometry args={[.008,8]}/><meshStandardMaterial color="#111316"/></mesh>
+    <mesh castShadow geometry={geometry}><meshStandardMaterial vertexColors metalness={.58} roughness={.38}/></mesh>
+    <ReadingScreen app={app}/>
   </>;
 }
 

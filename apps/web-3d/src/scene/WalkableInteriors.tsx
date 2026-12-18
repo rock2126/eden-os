@@ -1,4 +1,5 @@
-import {officeKeyboard} from "./deskProps";
+import {Workstations} from "./Screens";
+import {officeKeyboard,officeAccessories} from "./deskProps";
 import {Surface} from "./Surface";
 import { memo, useEffect, useMemo } from "react";
 import { Html, RoundedBox } from "@react-three/drei";
@@ -14,9 +15,6 @@ const covers=["#7c4935","#ac8869","#526669","#993c32","#c6ba92","#614d3b","#5158
 
 // Each texture stays legible in first-person mode. Text is painted locally so
 // there is no external font request and the canvas works offline.
-export function cityDisplay(){
-  return lettering({id:"interior-lab"},true);
-}
 function lettering(room:Pick<Room,"id">,inside:boolean){
   const canvas=document.createElement("canvas");
   canvas.width=1024;canvas.height=inside?512:160;
@@ -180,8 +178,8 @@ function furnish(room:Room){
     legs(0,.91,-.62,2.45,.48);
     for(let i=-1;i<=1;i++){
       const x=i*1.7;
-      steel.box([x,1.16,-.95],[.072,.4,.12],frame);
-      steel.box([x,1.45,-.95],[1.13,.697,.092],frame);
+      officeAccessories(steel,lit,x,i);
+      if(i!==-1)potted(x-.625,.961,-.784,.057);
       officeKeyboard(steel,x,.365);
       steel.beam([x,.17,.365],[x,.609,.365],.047,frame);
       steel.box([x,.614,.365],[.51,.095,.45],"#3e5052");
@@ -226,7 +224,7 @@ const Interior=memo(function Interior({room}:{room:Room}){
     <mesh geometry={g.glass}><meshStandardMaterial vertexColors transparent opacity={.17} metalness={.31} roughness={.115} depthWrite={false}/></mesh>
     <mesh position={[0,room.h-.35,d+.119]}><planeGeometry args={[4.36,.677]}/><meshBasicMaterial map={name} color={new THREE.Color().setScalar(1.4+lights)}/></mesh>
     <mesh position={[0,2.141,-d+.184]}><planeGeometry args={[3.12,1.57]}/><meshBasicMaterial map={picture}/></mesh>
-    {lab&&[-1,0,1].map(i=><mesh key={i} position={[1.7*i,1.45,-.901]}><planeGeometry args={[1.063,.627]}/><meshBasicMaterial map={picture}/></mesh>)}
+    {lab&&<Workstations/>}
     {room.id==="interior-residence"&&<>
       {[-1,0,1].map(i=><group key={i} position={[-1.6+i*.94,0,-1.59]}>
         <RoundedBox radius={.11} args={[.946,.294,.968]} position={[0,.486,0]}><Surface kind="leather" vertexColors={false} color="#8c9e8c" roughness={.95}/></RoundedBox>

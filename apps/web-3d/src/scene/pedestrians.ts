@@ -25,6 +25,7 @@ export interface WalkerPose extends FootPoint,Movement {
   activityLabel?:string;
   seatId?:string;
   activity?:Activity;
+  duty?:import("./duty").Duty;
   apartment?:number;
   partnerId?:string;
   liftFloor?:number;

@@ -1,3 +1,4 @@
+import {Screens} from "./Screens";
 import {Workbenches} from "./Workbenches";
 import {PortraitTracker,portraitFrame} from "./portraitCamera";
 import {CinematicLens,opticalFocus} from "./CinematicLens";
@@ -416,6 +417,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       <OpenWorldExpanse />
       <Skyline />
       <WeatherEffects />
+      <Screens small={isMobileViewport}>
       <CentralStreets>
         <EdenCityWorld />
         <WalkableInteriors />
@@ -447,6 +449,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
           />
         ))}
       </CentralStreets>
+      </Screens>
 
       <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
       <FirstPersonController />

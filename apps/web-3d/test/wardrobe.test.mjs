@@ -1,3 +1,4 @@
+import {apps,screenFor} from "../src/scene/desktop";
 import {contactPoint,eyecup,fieldKit} from "../src/scene/reporting";
 import {bench,clayRadius,pinDepth,rollingHeight,taskAt,tables} from "../src/scene/station";
 import {measureHead} from "../src/scene/headgear";
@@ -315,6 +316,17 @@ describe("dressing and resting at home",()=>{
     expect(fieldKit(dressFor(visit,{profession:"编辑",service:"外景摄影"}))).toBe("camera");
     expect(fieldKit(dressFor(visit,{profession:"录音师"}))).toBe("recorder");
     expect(fieldKit(dressFor({...visit,venue:"home"},{profession:"摄影师"}))).toBeUndefined();
+  });
+
+  it("shares one screen layout between desks, tablets and notebooks, with a separate idle view",()=>{
+    const choices={工程师:"code",自由画师:"art",会计:"ledger",医生:"clinic",心理咨询:"clinic",外景摄影:"photo",
+      潮汐录音师:"sound",建筑师:"plans",律师:"brief",园艺师:"nursery",风帆缝制师:"notes"};
+    expect(screenFor()).toBe("sleep");
+    expect(apps).toHaveLength(12);
+    for(const [profession,app] of Object.entries(choices)){
+      expect(apps).toContain(app);
+      for(const venue of ["lab","home"])expect(screenFor(dressFor({venue,kind:"work"},{profession}))).toBe(app);
+    }
   });
 
   it("selects the current service at a reserved station",()=>{

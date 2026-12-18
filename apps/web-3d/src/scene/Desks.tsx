@@ -1,4 +1,4 @@
-import {memo,useMemo,useRef,useEffect} from "react";
+import {memo,useMemo,useRef} from "react";
 import * as THREE from "three";
 import {useFrame} from "@react-three/fiber";
 import {APARTMENTS} from "@eden/shared";
@@ -6,7 +6,8 @@ import {livePedestrians} from "./pedestrians";
 import {suite} from "./residentJourney";
 import {breakfast,notebook} from "./deskProps";
 import {Surface} from "./Surface";
-import {cityDisplay} from "./WalkableInteriors";
+import {applicationAttribute,useScreen} from "./Screens";
+import {apps,screenFor,type Desktop} from "./desktop";
 
 const names=["meal","laptop","screen","closed"] as const;
 type Item=typeof names[number];
@@ -15,8 +16,12 @@ export const Desks=memo(function Desks({floors}:{floors:number}){
   const meshes=useMemo(()=>({
     meal:breakfast(),laptop:notebook("open"),closed:notebook("closed"),screen:notebook("screen"),
   }),[]);
-  const monitor=useMemo(cityDisplay,[]);
-  useEffect(()=>()=>monitor.dispose(),[monitor]);
+  const monitor=useScreen();
+  const applications=useMemo(()=>{
+    const items=applicationAttribute(4*floors);
+    meshes.screen.setAttribute("application",items);
+    return items;
+  },[floors,meshes]);
   const tables=useMemo(()=>Array.from({length:4*floors},(_,i)=>{
     const {number,chair,y}=suite(i+1);
     const matrix=new THREE.Matrix4().makeRotationY(chair.yaw).setPosition(chair.x,y+.7975,chair.z);
@@ -24,15 +29,19 @@ export const Desks=memo(function Desks({floors}:{floors:number}){
     return {number,matrix,closed};
   }),[floors]);
   const choices=useMemo(()=>new Map<number,Item>(),[]);
+  const software=useMemo(()=>new Map<number,Desktop>(),[]);
   useFrame(({camera:{position:p}})=>{
     const objects=group.current;
     if(!objects)return;
     objects.visible=Math.hypot(p.x-APARTMENTS.x,p.z-APARTMENTS.z)<33;
     if(!objects.visible)return;
-    choices.clear();
+    choices.clear();software.clear();
     for(const body of livePedestrians.values()){
       if(!body.apartment||!body.seatId||body.inHall)continue;
-      if(body.activity==="computer")choices.set(body.apartment,"laptop");
+      if(body.activity==="computer"){
+        choices.set(body.apartment,"laptop");
+        software.set(body.apartment,screenFor(body.duty));
+      }
       if(body.activity==="meal")choices.set(body.apartment,"meal");
     }
     const [food,open,pixels,cover]=objects.children as THREE.InstancedMesh[];
@@ -43,6 +52,11 @@ export const Desks=memo(function Desks({floors}:{floors:number}){
       if(prop==="meal")food.setMatrixAt(food.count++,matrix);
       else if(prop==="laptop"){
         open.setMatrixAt(open.count++,matrix);
+        const page=apps.indexOf(software.get(number)!);
+        if(applications.getX(pixels.count)!==page){
+          applications.setX(pixels.count,page);
+          applications.needsUpdate=true;
+        }
         pixels.setMatrixAt(pixels.count++,matrix);
       }else cover.setMatrixAt(cover.count++,closed);
     }
@@ -52,9 +66,9 @@ export const Desks=memo(function Desks({floors}:{floors:number}){
     }
   });
   return <group ref={group}>{names.map(key=>
-    <instancedMesh key={key} args={[meshes[key],undefined,tables.length]} frustumCulled={false}
+    <instancedMesh key={key} args={[meshes[key],key==="screen"?monitor:undefined,tables.length]} frustumCulled={false}
       castShadow={key!=="screen"} receiveShadow>
-      {key==="screen"?<meshBasicMaterial map={monitor}/>:key==="meal"?
+      {key==="screen"?null:key==="meal"?
         <Surface kind="enamel" span={.14} bevel={.001} roughness={.42}/>:
         <meshStandardMaterial vertexColors metalness={.38} roughness={.33}/>}
     </instancedMesh>

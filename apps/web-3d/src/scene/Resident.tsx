@@ -1,3 +1,4 @@
+import {screenFor} from "./desktop";
 import {FieldKit} from "./FieldKit";
 import {fieldKit} from "./reporting";
 import {fittedHeadgear} from "./headgear";
@@ -502,7 +503,7 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
       <mesh position={[0,-.108,0]}><boxGeometry args={[.144,.004,.286]}/><meshStandardMaterial color="#664934"/></mesh>
     </group>}
     {activity==="tend"&&<group ref={gardenTool} visible={false}><GardenTool water={watering}/></group>}
-    {activity==="read"&&<group ref={device} rotation={[.55,0,0]} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet/>}</group>}
+    {activity==="read"&&<group ref={device} rotation={[.55,0,0]} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet app={uniform?"cargo":screenFor(duty)}/>}</group>}
   </>;
 }
 

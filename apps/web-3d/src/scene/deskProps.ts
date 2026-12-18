@@ -1,3 +1,4 @@
+import {CatmullRomCurve3,Vector3} from "three";
 import {homeKeys,labKeys} from "./keyboard";
 import {MeshBuilder,randomStream,TAU,type XYZ} from "./geometry";
 
@@ -107,4 +108,79 @@ export function officeKeyboard(b:MeshBuilder,x:number,seatZ:number){
   b.cushion([x+.382,y-.019,z],[.196,.004,.218],.002,"#38494c");
   b.ellipsoid([x+.353,y-.013,z+.003],[.041,.029,.065],"#c8cac5");
   b.ellipsoid([x+.353,y+.012,z-.026],[.005,.005,.012],"#47464e");
+}
+
+const brassTone="#b0884f";
+
+// The monitor is carried from its back, clear of the screen plane. Small
+// objects share the existing opaque and illuminated furniture batches.
+export function officeAccessories(b:MeshBuilder,light:MeshBuilder,x:number,slot:number){
+  const y=.9605,rand=randomStream(8523+slot*713);
+  const graphite="#2c363d",alloy="#8997a0",rubber="#172027";
+  b.cushion([x,y+.009,-.962],[.43,.018,.278],.008,graphite);
+  b.cushion([x,y+.019,-.974],[.351,.006,.218],.003,"#3c454c");
+  b.cushion([x,1.192,-1.081],[.092,.453,.089],.014,graphite);
+  b.box([x,1.36,-1.029],[.098,.132,.079],rubber);
+  b.cushion([x,1.45,-.95],[1.128,.687,.092],.022,graphite);
+  b.cushion([x,1.45,-.911],[1.102,.669,.02],.008,rubber);
+  b.beam([x,1.775,-.904],[x,1.775,-.898],.005,alloy);
+  light.ellipsoid([x+.51,1.123,-.902],[.003,.002,.002],"#a4e9d8");
+  // Rubber cable jacket, relieved at the connector and routed into a grommet.
+  b.beam([x+.25,y,-.96],[x+.25,y+.004,-.96],.035,rubber);
+  for(const side of [-1,1]){
+    const path=new CatmullRomCurve3([
+      new Vector3(x+side*.071,1.235,-1.013),new Vector3(x+.076*side,1.052,-1.119),
+      new Vector3(x+.169,.981,-1.171+side*.026),new Vector3(x+.253,.972,-1.055),
+      new Vector3(x+.251+side*.011,y+.003,-.963)
+    ]);
+    const pts=path.getPoints(23);
+    for(let i=1;i<pts.length;i++)b.beam(pts[i-1].toArray(),pts[i].toArray(),.004,rubber);
+  }
+  const x1=x-.471,z=-.35;
+  // Elastic-bound notebook, paper layers, page tabs and a knurled pencil.
+  const ink=["#366b68","#934d3a","#425564"][slot+1];
+  const paper="#e3d7c0";
+  b.cushion([x1,y+.015,z],[.211,.029,.277],.004,ink,undefined,2);
+  b.cushion([x1+.003,y+.015,z],[.205,.024,.274],.003,paper,undefined,2);
+  b.box([x1+.078,y+.023,z],[.008,.018,.281],"#2e3636");
+  b.box([x1+.024,y+.01,z+.142],[.006,.002,.035],"#cda44e");
+  b.box([x1-.004,y+.031,z-.032],[.103,.002,.038],"#ddc999");
+  for(const h of [0,.004,.008])b.box([x1,y+.01+h,z+.137],[.201,.0006,.001],"#bdab92");
+  b.beam([x1-.077,y+.035,z+.064],[x1+.056,y+.035,z+.101],.005,brassTone);
+  b.beam([x1-.094,y+.035,z+.059],[x1-.077,y+.035,z+.064],.003,alloy);
+  if(slot===-1){
+    const colors=["#c25647","#e99e48","#dac95b","#80af86","#274a63","#93689b","#d29b9a","#d9c9b5"];
+    for(let j=0;j<8;j++){
+      const z=-.081;
+      b.box([x-.733+j*.056,y+.001,z],[.053,.002,.091],paper);
+      b.box([x-.733+j*.056,y+.0024,z-.008],[.05,.0009,.071],colors[j]);
+    }
+    // A pot of sharpened pencils of varying lengths.
+    for(let j=0;j<15;j++){
+      const d=j*2.4,r=.018+.049*rand(),a=.13+.097*rand();
+      const tip:XYZ=[x-.647+r*Math.cos(d),y+a,-.717+r*Math.sin(d)];
+      const p:XYZ=[x-.647,y+.011,-.717];
+      b.beam(p,tip,.0047,colors[j%8]);
+      b.beam(tip,[tip[0]+.004*Math.cos(d),tip[1]+.009,tip[2]+.004*Math.sin(d)],.0029,paper);
+    }
+    b.beam([x-.647,y,-.717],[x-.647,y+.108,-.717],.056,ink);
+    b.beam([x-.647,y+.104,-.717],[x-.647,y+.109,-.717],.057,brassTone);
+    b.beam([x-.647,y+.109,-.717],[x-.647,y+.11,-.717],.051,rubber);
+  }else if(slot===1){
+    // Financial calculator with a recessed display and alternating banks.
+    const u=x+.6,z=-.312;
+    b.cushion([u,y+.012,z],[.158,.024,.207],.009,graphite);
+    b.box([u,y+.023,z-.068],[.134,.004,.042],"#7b8a7d");
+    for(let j=0;j<6;j++)for(let i=0;i<5;i++)b.box([u-.054+.027*i,y+.026,z-.026+.022*j],
+      [.022,.01,.018],i===4?j===5?"#bd632f":ink:j%3?alloy:paper);
+  }
+  if(slot!==1){
+    const cx=x+.569,cz=-.494;
+    b.beam([cx,y,cz],[cx,y+.007,cz],.076,"#936b46");
+    const glaze=slot===0?"#dfd7b8":"#346d6a";
+    spun(b,cx,cz,[[.034,y+.007,glaze],[.046,y+.011,glaze],[.047,y+.104,glaze],
+      [.044,y+.108,glaze],[.041,y+.106,glaze],[.04,y+.094,glaze],[0,y+.094,"#452516"]],20);
+    const tab=(a:number):XYZ=>[cx+.042+.035*Math.sin(a),y+.057+.031*Math.cos(a),cz];
+    for(let i=0;i<14;i++)b.beam(tab(i*Math.PI/14),tab((i+1)*Math.PI/14),.006,glaze);
+  }
 }
