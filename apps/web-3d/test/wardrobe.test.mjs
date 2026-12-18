@@ -1,3 +1,5 @@
+import {fitGarment} from "../src/scene/garmentFit";
+import {clone} from "three/examples/jsm/utils/SkeletonUtils.js";
 import {projectedShadows} from "../src/scene/lampShadows";
 import {incidentAtFeet,streetProbe} from "../src/scene/streetLight";
 import {promenadeHeight} from "../src/scene/westWalks";
@@ -42,6 +44,74 @@ describe("dressing and resting at home",()=>{
       models.set(model,scene);
     }
   },30000);
+
+  it("keeps sleeve panels facing outwards through arm swings, reaching and seated poses",()=>{
+    let total=0;
+    const triangle=new THREE.Triangle();
+    const normal=new V();
+    for(const [model,source] of models){
+      const root=clone(source),mesh=root.getObjectByName("Citizen");
+      mesh.geometry=mesh.geometry.clone();
+      const {position,uv,skinIndex,skinWeight}=mesh.geometry.attributes;
+      fitGarment(mesh,model);
+      const version=skinWeight.version;
+      fitGarment(mesh,model);
+      expect(skinWeight.version,model).toBe(version);
+      const bone=name=>mesh.skeleton.getBoneByName(name);
+      const hips=mesh.skeleton.bones.indexOf(bone("Hips"));
+      const bind=mesh.skeleton.boneInverses[hips].clone().multiply(mesh.bindMatrix);
+      const rest=[],moving=[],panel=[];
+      let invalid=0,waist=0;
+      for(let i=0;i<position.count;i++){
+        if(uv.getY(i)>2/3)continue;
+        let sum=0;
+        for(let k=0;k<4;k++){
+          sum+=skinWeight.array[4*i+k];
+          if(skinIndex.array[4*i+k]>=mesh.skeleton.bones.length)invalid++;
+        }
+        if(sum!==255)invalid++;
+        if(uv.getX(i)<.5)continue;
+        const p=new V().fromBufferAttribute(position,i).applyMatrix4(bind);
+        if(p.y>.056&&p.y<.078&&(model==="runner"||model==="ochre")){
+          const h=[0,1,2,3].find(k=>skinIndex.getComponent(i,k)===hips);
+          if(h!==undefined&&skinWeight.getComponent(i,h)>.98)waist++;
+        }
+        if(p.y<.197||p.y>.51||Math.abs(p.x)<.08||Math.abs(p.x)>.33)continue;
+        panel.push(i);
+        rest[i]=p;
+        moving[i]=new V();
+      }
+      expect(invalid,model).toBe(0);
+      if(model==="runner"||model==="ochre")expect(waist,model).toBeGreaterThan(25);
+      const indices=mesh.geometry.index.array,front=[];
+      for(let j=0;j<indices.length;j+=3){
+        const a=indices[j],b=indices[j+1],c=indices[j+2];
+        if(!rest[a]||!rest[b]||!rest[c])continue;
+        const direction=THREE.Triangle.getNormal(rest[a],rest[b],rest[c],new V());
+        if(direction.z>.246)front.push({a,b,c,direction});
+      }
+      expect(front.length).toBeGreaterThan(20);
+      const gait=createGait(mesh,456,{value:0});
+      for(const kind of ["idle","talk","computer","read","meal","walk"]){
+        const walking=kind==="walk";
+        const body={x:0,y:0,z:0,yaw:0,sitting:walking?0:1,seatHeight:.451,speaking:1};
+        for(let k=0;k<6;k++)gait(2.6,.35,walking?1.25:0,walking?"idle":kind,false,kind==="talk"?.97:undefined,body);
+        root.updateMatrixWorld(true);
+        const chest=bone("Spine2").matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+        for(const i of panel)mesh.getVertexPosition(i,moving[i]).applyMatrix4(chest);
+        // Sum the actual areas facing back in the moving chest frame,
+        // excluding triangles that simply roll edge-on around the arm.
+        let area=0;
+        for(const {a,b,c,direction} of front){
+          triangle.set(moving[a],moving[b],moving[c]).getNormal(normal);
+          if(normal.z<-.28&&normal.dot(direction)<-.04)area+=triangle.getArea();
+        }
+        expect(area,model+" "+kind).toBeLessThan(.0015);
+        total+=area;
+      }
+    }
+    expect(total).toBeLessThan(.016);
+  });
 
   it("fits each second outfit to the same face and skeleton, with complete triangle and weight streams",()=>{
     for(const [model,root] of models){

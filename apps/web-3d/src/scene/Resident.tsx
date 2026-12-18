@@ -1,3 +1,4 @@
+import {fitGarment} from "./garmentFit";
 import {streetProbe,incidentAtFeet,streetSource,streetLight} from "./streetLight";
 import {ContactShade} from "./ContactShade";
 import {fitCuffs} from "./footPlant";
@@ -76,6 +77,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   distant.removeFromParent();
   const initial=mesh.geometry;
   const a=highDetail(first),b=highDetail(second);
+  if(!visitor&&!athlete)fitGarment(mesh,look.model);
   const full=inheritFace(initial,a.geometry,b.geometry,look);
   const {frame,mouth}=faceOf(full);
   mesh.geometry=full;
