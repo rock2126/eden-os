@@ -103,7 +103,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       pitch=step.roll*travel+(sole.flat-zero)/resolution;
       yaw=sign*lerp(.134,.071,walk);
       const sample=zero+pitch*resolution,index=Math.floor(sample),blend=sample-index;
-      const height=lerp(sole.height[index],sole.height[index+1],blend);
+      let height=lerp(sole.height[index],sole.height[index+1],blend);
       const dz=lerp(sole.roll[index],sole.roll[index+1],blend)-sole.roll[sole.flat];
       const moving=walk>.06;
       const lift=step.lift*walk+turn*walk*.026*(1-step.support);
@@ -144,20 +144,37 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
         // correction at curbs so a trailing foot cannot pull the hip down.
         bank=0;
         if(root.groundAt && sit<.001){
-          const px=root.x+c*footX*scale.x+s*footZ*scale.z;
-          const pz=root.z-s*footX*scale.x+c*footZ*scale.z;
+          // Project both sole axes through the resident's actual X/Z scale.
+          // Include ankle travel as the weight rolls from heel to toe.
+          const sy=Math.sin(yaw),cy=Math.cos(yaw);
+          const fx=c*sy*scale.x+s*cy*scale.z,fz=-s*sy*scale.x+c*cy*scale.z;
+          const rx=c*cy*scale.x-s*sy*scale.z,rz=-s*cy*scale.x-c*sy*scale.z;
+          const px=root.x+c*footX*scale.x+s*footZ*scale.z+fx*dz*step.support;
+          const pz=root.z-s*footX*scale.x+c*footZ*scale.z+fz*dz*step.support;
           const level=root.groundAt(px,pz);
-          previousFoot=lerp(previousFoot,clamp((level-root.y)/scale.y,-.16,.18),root.onPlant?.83:.35);
-          if(root.onPlant){
-            // On continuously sloped sand both standing and rolling feet
-            // can follow the local tangent at the ankle. Curbs stay level.
-            const fx=Math.sin(root.yaw+yaw),fz=Math.cos(root.yaw+yaw);
-            const across=root.groundAt(px+fz*.056,pz-fx*.056)-root.groundAt(px-fz*.056,pz+fx*.056);
-            const along=root.groundAt(px+fx*.144,pz+fz*.144)-root.groundAt(px-fx*.063,pz-fz*.063);
-            const weight=1.-smoothstep(lift,.018,.116);
-            bank=weight*clamp(Math.atan2(across,.112),-.208,.208);
-            pitch-=weight*clamp(Math.atan2(along,.207),-.25,.25);
+          const offset=clamp((level-root.y)/scale.y,-.16,.18);
+          let response=.35;
+          if(root.onPlant||Math.abs(offset)>.00005||Math.abs(previousFoot)>.00005){
+            const right=root.groundAt(px+rx*.056,pz+rz*.056)-level;
+            const left=root.groundAt(px-rx*.056,pz-rz*.056)-level;
+            const toe=root.groundAt(px+fx*.144,pz+fz*.144)-level;
+            const heel=root.groundAt(px-fx*.063,pz-fz*.063)-level;
+            // Opposite slopes agree on a ramp but disagree on a kerb.
+            // Reject a step discontinuity instead of tipping the shoe into it.
+            const kink=Math.max(Math.abs(right+left),Math.abs((toe*7+heel*16)/23));
+            const ramp=1-smoothstep(kink,.0018,.007);
+            const weight=ramp*(1-smoothstep(lift,.018,.116));
+            const across=weight*clamp((right-left)/(.112*scale.y),-.21,.21);
+            const along=weight*clamp((toe-heel)/(.207*scale.y),-.25,.25);
+            if(Math.abs(offset-previousFoot)<.024)response+=.65*ramp;
+            // Rotate the fitted sole normal onto the local ground normal
+            // without changing the mocap roll angle in the tangent plane.
+            const norm=Math.hypot(1,across,along);
+            pitch=Math.asin(clamp(Math.sin(pitch)*norm/Math.hypot(1,along),-1,1))-Math.atan(along);
+            bank=Math.atan2(across,Math.cos(pitch)-along*Math.sin(pitch));
+            height*=norm;
           }
+          previousFoot=lerp(previousFoot,offset,response);
         }else previousFoot=0;
       }
       if(root?.lying)pitch+=root.lying*.788;
