@@ -1,3 +1,4 @@
+import {officeKeyboard} from "./deskProps";
 import {Surface} from "./Surface";
 import { memo, useEffect, useMemo } from "react";
 import { Html, RoundedBox } from "@react-three/drei";
@@ -13,7 +14,10 @@ const covers=["#7c4935","#ac8869","#526669","#993c32","#c6ba92","#614d3b","#5158
 
 // Each texture stays legible in first-person mode. Text is painted locally so
 // there is no external font request and the canvas works offline.
-function lettering(room:Room,inside:boolean){
+export function cityDisplay(){
+  return lettering({id:"interior-lab"},true);
+}
+function lettering(room:Pick<Room,"id">,inside:boolean){
   const canvas=document.createElement("canvas");
   canvas.width=1024;canvas.height=inside?512:160;
   const c=canvas.getContext("2d")!;
@@ -178,8 +182,7 @@ function furnish(room:Room){
       const x=i*1.7;
       steel.box([x,1.16,-.95],[.072,.4,.12],frame);
       steel.box([x,1.45,-.95],[1.13,.697,.092],frame);
-      steel.box([x,.997,-.39],[.568,.036,.18],frame);
-      for(let k=0;k<4;k++)steel.box([x,1.022,-.455+k*.042],[.537,.014,.029],"#a2a69f");
+      officeKeyboard(steel,x,.365);
       steel.beam([x,.17,.365],[x,.609,.365],.047,frame);
       steel.box([x,.614,.365],[.51,.095,.45],"#3e5052");
       steel.box([x,.943,.573],[.518,.59,.082],"#54696d",[.089,0,0]);
@@ -230,7 +233,7 @@ const Interior=memo(function Interior({room}:{room:Room}){
         <RoundedBox radius={.098} args={[.942,.799,.267]} position={[0,.873,-.385]} rotation={[-.15,0,0]}><Surface kind="leather" vertexColors={false} color="#758b79" roughness={.94}/></RoundedBox>
       </group>)}
     </>}
-    <pointLight color={lab?"#e5f4ff":"#ffe1ba"} intensity={35} distance={5.7} decay={2} position={[0,room.h-.83,.51]}/>
+    <pointLight color={lab?"#e5f4ff":"#ffe1ba"} intensity={(lab?10.5:15.7)+3.64*lights} distance={5.7} decay={2} position={[0,room.h-.83,.51]}/>
     {showLabels&&<Html center position={[0,room.h+.85,d]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}><div className="agent-tag">{room.zhName} · 可步入</div></Html>}
   </group>;
 });

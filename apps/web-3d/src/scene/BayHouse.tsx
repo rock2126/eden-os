@@ -1,3 +1,4 @@
+import {Desks} from "./Desks";
 import {Pillows} from "./Pillows";
 import {RoomLighting} from "./RoomLighting";
 import {beachHeight} from "./terrain";
@@ -113,13 +114,19 @@ function furnishings(floors:number){
       }
       cloth.cushion([cx,y+chair.height-.041,cz],[.477,.082,.448],.039,accent,undefined,2);
       oak.box([cx,y+.681,cz-v*.218],[.455,.509,.066],honey);
-      metal.box([cx,y+.813,cz+v*.576],[.374,.021,.261],black);
-      metal.box([cx,y+.941,cz+v*.735],[.374,.249,.025],black,[v*.21,0,0]);
-      lights.box([cx,y+.944,cz+v*.719],[.347,.214,.006],"#688694",[v*.21,0,0]);
-      for(let n=0;n<3;n++)metal.box([cx+s*.336,y+.823+n*.046,cz+v*.68],[.211,.04,.25],
-        [accent,brass,cream][n],[0,rand()*.34,0]);
-      metal.beam([cx-s*.286,y+.803,cz+v*.82],[cx-s*.286,y+1.261,cz+v*.82],.021,brass);
-      lights.beam([cx-s*.286,y+1.14,cz+v*.82],[cx-s*.286,y+1.311,cz+v*.82],.109,glow);
+      // Page blocks are inset, exposing the paper edges between cloth covers.
+      for(let n=0;n<3;n++){
+        const by=y+.799+n*.039,bx=cx+s*.346,bz=cz+v*.68;
+        const angle=rand()*.28-.14,binding=[accent,"#995f3d","#345361"][n];
+        const rot:XYZ=[0,angle,0];
+        for(const l of [0,.036])cloth.box([bx,by+l,bz],[.193,.003,.249],binding,rot);
+        cloth.box([bx,by+.018,bz],[.184,.034,.241],"#f5eacd",rot);
+        oak.box([bx+s*.091*Math.cos(angle),by+.018,bz-s*.091*Math.sin(angle)],[.01,.036,.249],binding,rot);
+      }
+      const sx=cx-s*.299,sz=cz+v*.813;
+      metal.beam([sx,y+.798,sz],[sx,y+.821,sz],.083,trim);
+      metal.beam([sx,y+.821,sz],[sx,y+1.247,sz],.012,brass);
+      readingLamp(metal,lights,sx,y+1.12,sz);
       metal.box([x,y+1.732,A.z+v*.083],[.953,.821,.04],brass);
       cloth.box([x,y+1.734,A.z+v*.112],[.89,.763,.026],accent);
       cloth.ellipsoid([x+.12*s,y+1.82,A.z+v*.134],[.201,.201,.019],linen);
@@ -258,6 +265,7 @@ export const BayHouse=memo(function BayHouse(){
       <meshBasicMaterial map={photographs[i]} color="#b8b6af"/>
     </mesh>)}
     <Lift floors={floors}/>
+    <Desks floors={floors}/>
     <Pillows floors={floors}/>
     <RoomLighting/>
   </group>;

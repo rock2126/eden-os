@@ -109,7 +109,7 @@ export const tissueLighting=/* glsl */`
       float ribbon=exp(-58.*pow(abs(cone-.114),2.));
       float broad=exp(-14.*pow(abs(cone+.215),2.));
       outputLight.directSpecular+=light.color*max(0.,incidence)*fibreStrength*
-        (vec3(.046,.041,.037)*ribbon+(.017+.123*material.diffuseColor)*broad);
+        (vec3(.021,.018,.016)*ribbon+(.009+.11*material.diffuseColor)*broad);
     }
   }
 
@@ -124,7 +124,7 @@ export const finishResponse=/* glsl */`
     material.roughness=clamp(.117+.26*geometryRoughness,.116,.261);
     material.specularColor=vec3(.030);
   }else if(hairLayer){
-    material.specularColor=vec3(uCoiled?.011:.024);
+    material.specularColor=vec3(uCoiled?.009:.015);
   }
 `;
 

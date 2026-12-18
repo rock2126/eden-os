@@ -1,3 +1,4 @@
+import {looseHair,fallShader} from "./looseHair";
 import * as THREE from "three";
 import {hairTie,tieMotion} from "./ponytail";
 import type {ResidentAppearance} from "@eden/shared";
@@ -102,8 +103,9 @@ export function attachLocks(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Ve
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{uTime:time,uMotion:{value:motion}});
     if(pony)shader.uniforms.uTail={value:pony.bend};
-    shader.vertexShader=(pony?hairTie:"")+vertex+shader.vertexShader
-      .replace("#include <beginnormal_vertex>",guide+(pony?"centre=swayTail(centre);":""))
+    if(fall)Object.assign(shader.uniforms,fall.uniforms);
+    shader.vertexShader=(pony?hairTie:fall?fallShader:"")+vertex+shader.vertexShader
+      .replace("#include <beginnormal_vertex>",guide+(pony?"centre=swayTail(centre);":fall?"centre=drapeHair(centre);":""))
       .replace("#include <begin_vertex>","vec3 transformed=centre;");
     shader.fragmentShader="varying vec3 vFibre;\n"+shader.fragmentShader
       // View-facing ribbons can flip winding as the tangent changes sign.
@@ -124,8 +126,11 @@ export function attachLocks(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Ve
   mesh.scale.setScalar(eyes.w*bind.getMaxScaleOnAxis());
   mesh.raycast=()=>{};
   head.add(mesh);
+  const fall=cut==="long01"||cut==="braid01"?looseHair(body,head,eyes,mesh):undefined;
+  material.customProgramCacheKey=()=>pony?"tied":fall?"loose":"short";
   let last=NaN;
-  function update(d2:number,dt:number,elapsed:number,speed:number,yaw:number){
+  function update(d2:number,dt:number,elapsed:number,speed:number,yaw:number,lying=0){
+    if(fall&&d2<784)fall.update(dt,elapsed,speed,yaw,lying);
     pony?.advance(dt,d2);
     const near=d2<14;
     if(!near){
@@ -146,5 +151,5 @@ export function attachLocks(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Ve
     motion.z=THREE.MathUtils.damp(motion.z,-Math.min(speed,2)*give,6.3,dt);
     time.value=elapsed;
   }
-  return {material,update,pony};
+  return {material,update,pony,fall};
 }

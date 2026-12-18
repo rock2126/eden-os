@@ -1,3 +1,4 @@
+import {getActiveInterior} from "./worldPhysics";
 import {memo,useMemo,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
 import {APARTMENTS as home,hotels} from "@eden/shared";
@@ -25,7 +26,9 @@ export const RoomLighting=memo(function RoomLighting(){
     const hotel=hotels.find(h=>Math.abs(h.x-at.x)<4.83&&Math.abs(h.z-at.z)<5&&p.y<4.33);
     const dx=at.x-home.x,dz=at.z-home.z;
     const floor=Math.floor((p.y-home.lobbyHeight)/home.floor);
-    const inside=!!hotel||Math.abs(dx)<4.64&&Math.abs(dz)<4.67&&floor>=0;
+    const room=!hotel&&p.y<4.23?getActiveInterior(at.x,at.z):undefined;
+    const publicRoom=room&&room.id!=="interior-lobby"&&!room.id.startsWith("hotel-");
+    const inside=!!hotel||publicRoom||Math.abs(dx)<4.64&&Math.abs(dz)<4.67&&floor>=0;
     main.visible=inside;
     if(!inside){
       bounce.color.set("#ffe1bb");
@@ -34,7 +37,20 @@ export const RoomLighting=memo(function RoomLighting(){
       return;
     }
     const s=dx>=0?1:-1,v=dz>=0?1:-1;
-    if(hotel){
+    if(room&&publicRoom){
+      const lab=room.id==="interior-lab",cafe=room.id==="interior-cafe";
+      // One broad source, above and in front of the monitors. Its spill
+      // favours the face and hands, while the window lights the silhouette.
+      const x=room.cx,z=room.cz;
+      const side=lab?1:-1;
+      main.position.set(x+side*(cafe?1.44:1.59),lab?2.578:2.49,z+(lab?-.692:cafe?-1.476:1.251));
+      target.position.set(x-side*.443,1.123,z+(lab?.427:cafe?-.4:-.876));
+      bounce.position.set(x-side*1.47,1.977,z+(lab?-.467:cafe?-1.27:1.156));
+      main.color.set(lab?(night?"#b0d6fd":"#ffefdb"):night?"#ffc17e":"#ffe4c3");
+      main.intensity=(night?.83:1)*(lab?7.41:cafe?4.81:9.63);
+      bounce.color.set(night?"#c2cbe7":"#c2d9ee");
+      bounce.intensity=lab?2.19:cafe?1.61:3.08;
+    }else if(hotel){
       const side=at.x>hotel.x?1:-1;
       const sleep=at.z<hotel.z+.43;
       main.position.set(hotel.x+side*(sleep?1.69:2.56),sleep?2.09:2.46,hotel.z+(sleep?-1.1:.006));

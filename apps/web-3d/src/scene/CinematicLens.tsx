@@ -16,7 +16,9 @@ function aperture(mobile:boolean){
     float z=-getViewZ(depth);
     float f=max(.4,subjectDistance);
     float aperture=min(.010,.0165/f)*smoothstep(.46,1.,f)*(1.-smoothstep(4.5,12.,f));
-    float radius=aperture*max(0.,1.-(f+.64)/z);
+    float rack=smoothstep(.97,2.211,f);
+    float zone=mix(.194,.64,rack);
+    float radius=aperture*max(0.,1.-(f+zone)/z);
     vec3 scene=inputColor.rgb;
     if(radius>.44*texelSize.y){
       vec2 disc=radius*vec2(1./aspect,1.);
@@ -28,7 +30,7 @@ function aperture(mobile:boolean){
         float r=sqrt((float(i)+.51)/${taps}.);
         vec2 coord=uv+disc*d*r;
         float other=-getViewZ(readDepth(coord));
-        float reject=smoothstep(f+.41,f+1.31,other);
+        float reject=smoothstep(f+zone*.68,f+zone*2.12,other);
         vec3 c=texture2D(inputBuffer,coord).rgb;
         float w=reject*(1.+.38*clamp(dot(c,vec3(.22,.59,.19))-.38,0.,2.));
         sum+=c*w;

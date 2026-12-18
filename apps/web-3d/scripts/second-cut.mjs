@@ -6,7 +6,7 @@ import {fileURLToPath} from "node:url";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {MeshoptEncoder} from "meshoptimizer";
-import {Vector3,BufferGeometry,Float32BufferAttribute,DoubleSide,Ray,MathUtils} from "three";
+import {Box3,Vector3,BufferGeometry,Float32BufferAttribute,DoubleSide,Ray,MathUtils} from "three";
 import {MeshBVH} from "three-mesh-bvh";
 import {forEachRig} from "./fitted-rigs.mjs";
 
@@ -61,8 +61,12 @@ function bake(body,id){
   const bones=joints.map(name=>body.skeleton.bones.findIndex(b=>b.name===name));
   if(bones.some(i=>i<0))throw Error("Missing joint "+id);
   const bind=body.skeleton.boneInverses[bones[joints.indexOf("Hips")]].clone().multiply(body.bindMatrix).invert();
+  const eyes=new Box3();
+  const vertex=new Vector3();
   const map=new Map();
   for(let i=0;i<uv.count;i++){
+    if(uv.getX(i)>.75&&uv.getX(i)<.875&&uv.getY(i)>2/3&&uv.getY(i)<5/6)
+      eyes.expandByPoint(vertex.fromBufferAttribute(position,i));
     if(uv.getX(i)>=.5||uv.getY(i)>2/3)continue;
     const key=vertexKey(uv.getX(i),uv.getY(i));
     if(!map.has(key))map.set(key,[]);
@@ -75,6 +79,8 @@ function bake(body,id){
     for(const i of map.get(key)??[])if(old.fromBufferAttribute(position,i).distanceToSquared(p)<1.e-7)return i;
     return -1;
   }
+  const center=eyes.getCenter(new Vector3()),span=eyes.getSize(new Vector3());
+  const eyeWidth=span.x-span.y;
   const patches=[],addresses=new Uint32Array(vertices.length/16);
   const shadow=dimples(vertices,triangles);
   let extraSkin=0;
@@ -85,7 +91,10 @@ function bake(body,id){
     // The old cuffs and high collars cast contact shadows onto bare
     // wrists and necks. Resample the skin next to the new sleeve openings.
     const joint=joints[vertices[offset+8]];
-    const redrape=skin&&(/(ForeArm|Arm|Hand|Shoulder|Neck|Spine2)$/.test(joint));
+    // The nape spans two joints. Some vertices that touched the raised
+    // collar in the original GLB are weighted primarily to the head.
+    const nape=joint==="Head"&&p.y<center.y-.91*eyeWidth&&p.z<eyes.max.z-1.85*eyeWidth;
+    const redrape=skin&&(nape||/(ForeArm|Arm|Hand|Shoulder|Neck|Spine2)$/.test(joint));
     const shared=skin&&!redrape?match(material[0],material[1]):-1;
     if(shared>=0){addresses[i]=shared;continue}
     if(skin)extraSkin++;

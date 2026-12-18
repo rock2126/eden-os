@@ -56,7 +56,7 @@ function request(model:ResidentModel){
   const prior=clothFiles.get(model);
   if(prior)return prior;
   const load=Promise.all([
-    fetch("/materials/wardrobe/fit/"+model+".bin?v=2").then(r=>{
+    fetch("/materials/wardrobe/fit/"+model+".bin?v=3").then(r=>{
       if(!r.ok)throw Error("Unavailable garment "+model);
       return r.arrayBuffer();
     }),MeshoptDecoder.ready,

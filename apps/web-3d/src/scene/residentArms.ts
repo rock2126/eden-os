@@ -1,3 +1,4 @@
+import {homeKeys,labKeys,padLookup,typingPitch,typingYaw} from "./keyboard";
 import {drinkingHand,sipAngle} from "./drink";
 import * as THREE from "three";
 import {Channel} from "./locomotion";
@@ -34,6 +35,7 @@ export interface ArmPose {
   drive:number;
   steering:number;
   computer:number;
+  lab:boolean;
   meal:number;
   sip:number;
   sleep:number;
@@ -43,7 +45,7 @@ export interface ArmPose {
   signal:number;
 }
 
-export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3){
+export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:THREE.SkinnedMesh){
   const arm=bones[side+"Arm"],elbow=bones[side+"ForeArm"],hand=bones[side+"Hand"];
   const upper=elbow.position.clone().normalize(),fore=hand.position.clone().normalize();
   const lengthA=elbow.position.length(),lengthB=hand.position.length();
@@ -62,6 +64,8 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3){
   const wristTarget=new THREE.Vector3(),chestInverse=new THREE.Quaternion();
   const proportion=(lengthA+lengthB)/.534;
   const hip=bones.Hips;
+  const rise=.061*proportion;
+  let pad:ReturnType<typeof padLookup>|undefined;
 
   function pointArm(v:THREE.Vector3,front:number,out:number){
     const c=Math.cos(out);
@@ -109,8 +113,14 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3){
     reach(sit*(1-drive),s*.138*u,y+.123*u,.35*u,-.15,-.16,1);
     reach(sleep,s*.21*u,y-.023*u,.074*u,-.14,-1,.04);
     reach(read,s*.122,y+.214*u+(s<0?.009:0),.372*u,.17,.31,1);
-    reach(computer,s*(.125+.052*Math.sin(t*2.32+s)),.804+.009*Math.sin(t*8.96+s),
-      .51+.033*Math.cos(t*2.32+s),-.15,-.17,1);
+    if(computer>.001){
+      const k=hip.parent!.scale;
+      const keys=pose.lab?labKeys:homeKeys;
+      const rhythm=t*2.13+s+.84*Math.sin(.85*t);
+      reach(computer,s*(.074+.013*Math.sin(rhythm))/k.x,keys.height/k.y+rise,
+        (keys.depth-.054*proportion+.009*Math.cos(rhythm))/k.z,-typingYaw,typingPitch,1);
+      pad??=padLookup(mesh,axis,index,fingers);
+    }
     reach(craft,s*(.125+.026*Math.sin(t*4+s)),y+u*(.183+.035*Math.sin(t*6+s*2)),.363*u,-.28,-.3,.97);
     reach(wave,-.324*u,y+u*(.542+.066*Math.sin(3*t)),.325*u,Math.sin(t*6.1)*.67,.93,.14);
     if(tend>0){
@@ -143,7 +153,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3){
     // Orienting only the wrist-to-index vector twists palms outward.
     hand.quaternion.setFromUnitVectors(index,pointer);
     across.copy(axis).applyQuaternion(hand.quaternion);
-    palm.set(-s*(1-wave),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
+    palm.set(-s*(1-wave)*(1-computer),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
     if(s<0&&meal>0)palm.lerp(aim.set(1,0,0),meal);
     aim.crossVectors(pointer,palm).normalize();
     const twist=Math.atan2(pointer.dot(delta.crossVectors(across,aim)),across.dot(aim));
@@ -153,7 +163,14 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3){
     const grip=clamp(.34+.048*walk+.31*run+.77*held+.17*read+.23*craft-.18*gesture-.32*wave-.25*computer,.025,1);
     for(let i=0;i<fingers.length;i++){
       const {base,middle,end,amount}=fingers[i];
-      const relaxed=grip*amount+.092*computer*Math.sin(t*15+s*1.3+i*3);
+      let relaxed=grip*amount;
+      if(pad&&computer>.001){
+        const phase=t*6.54+Math.sin(2.85*t)+s*.83+i*1.67;
+        const moving=smoothstep(Math.cos(.92*t+s*.37),-.963,-.47);
+        const strike=smoothstep(Math.sin(phase),.34,.985)*moving;
+        const lift=lerp(.005+.0016*Math.cos(i+t*3),-.0008,strike);
+        relaxed=lerp(relaxed,pad(i,lift/hip.parent!.scale.y-rise),computer);
+      }
       const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
       base.quaternion.setFromAxisAngle(axis,.79*curl-.082*wave);
       middle.quaternion.setFromAxisAngle(axis,1.14*curl);
@@ -162,6 +179,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3){
     thumb.rotation.z=-s*(.23*grip-.14*wave);
     thumb2.quaternion.setFromAxisAngle(axisX,.42*grip);
     thumb2.rotation.z=-s*.41*held;
+    if(computer>.001)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.42),computer);
     if(s<0&&meal>.002){
       // Oppose the thumb over the upper curve of the handle. Transform
       // from the cup's frame to the rotated palm, then to each joint.

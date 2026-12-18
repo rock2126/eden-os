@@ -1,3 +1,4 @@
+import {fallShader} from "./looseHair";
 import {pillowContact} from "./pillowContact";
 import {createChange} from "./secondCut";
 import {secondFabric} from "./cotton";
@@ -108,6 +109,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   material.onBeforeCompile=(shader)=>{
     Object.assign(shader.uniforms,cloth.uniforms);
     if(athlete)shader.uniforms.uDrape={value:drape};
+    if(locks.fall)Object.assign(shader.uniforms,locks.fall.uniforms);
     if(locks.pony)shader.uniforms.uTail={value:locks.pony.bend};
     if(vest){
       shader.uniforms.uBind={value:vest.matrix};
@@ -151,7 +153,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.uniforms.uFaceTile={value:new THREE.Vector2(
       detail?portraitTile(visitor??look.skin[0]):-1,detail?portraitTile(visitor??look.skin[1]):-1
     )};
-    shader.vertexShader=`${locks.pony?hairTie:""}
+    shader.vertexShader=`${locks.pony?hairTie:locks.fall?fallShader:""}
       ${frameVertex}
       varying vec3 vRest; varying vec3 vFace;
       ${athlete?"attribute vec4 _kit; varying vec4 vKit; uniform vec3 uDrape;":""}
@@ -168,7 +170,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       ${athlete?"vKit=_kit;":""}
       ${expressionVertex}
       vFace=(transformed-uEyes.xyz)/uEyes.w;
-      ${locks.pony?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+swayTail(vFace)*uEyes.w;":""}
+      ${locks.pony?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+swayTail(vFace)*uEyes.w;":
+        locks.fall?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+drapeHair(vFace)*uEyes.w;":""}
       ${fabric?coastVertex:athlete?wind:""}
     `);
     shader.fragmentShader=`${anatomy}
@@ -275,7 +278,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       `)
       .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
         if(vMapUv.y > .666667) {
-          roughnessFactor=vMapUv.x<.5?.65:(vMapUv.x<.75?.42:(vMapUv.x<.875&&vMapUv.y<.833?.22:.74));
+          roughnessFactor=vMapUv.x<.5?.682:(vMapUv.x<.75?.42:(vMapUv.x<.875&&vMapUv.y<.833?.22:.74));
         }else if(vMapUv.x<.5){
           roughnessFactor=clamp(.588+.039*uVariation-.223*moisture+
             .235*poreGain*(grain.b-.51),.302,.713);
@@ -291,7 +294,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       .replace("#include <aomap_fragment>",`#include <aomap_fragment>
         ${occlusion}`);
   };
-  material.customProgramCacheKey=()=>(inherited?"inherited-":"")+(locks.pony?"tied-":"")+(athlete?"eden-tennis-v1":visitor?"eden-coast-v3":vest?"eden-port-v3":"eden-wardrobe-v7");
+  material.customProgramCacheKey=()=>(inherited?"inherited-":"")+(locks.pony?"tied-":locks.fall?"loose-":"")+(athlete?"eden-tennis-v1":visitor?"eden-coast-v3":vest?"eden-port-v3":"eden-wardrobe-v7");
   function dress(duty:Duty,d2:number,time:number,dt:number,selected:boolean){
     const type=cutNumber[duty];
     const alt=change?.choose(type>0,d2,time);
@@ -395,7 +398,7 @@ function Character({appearance,visitor,uniform,citizen,duty="everyday", watering
     if(reclining>.84&&posture.current?.parent&&d2<1600){
       rig.pillow(posture.current.parent.matrixWorld,body?.seatHeight??.5,!!body?.seatId?.startsWith("hotel/"),reclining);
     }
-    rig.locks.update(d2,since,time,speed.current,body?.yaw??0);
+    rig.locks.update(d2,since,time,speed.current,body?.yaw??0,reclining);
     if(d2<500||selected){
       const view=rig.vision.update();
       if(body)body.eyeFrame=view;

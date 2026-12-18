@@ -8,6 +8,7 @@ export interface Movement {
   yaw:number;
   /** Normalized sitting depth and cushion height relative to the floor. */
   sitting?:number;
+  seatId?:string;
   seatHeight?:number;
   driving?:number;
   steering?:number;

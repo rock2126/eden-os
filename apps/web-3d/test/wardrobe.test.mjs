@@ -1,3 +1,4 @@
+import {homeKeys,labKeys} from "../src/scene/keyboard";
 import {readFileSync} from "node:fs";
 import {describe, beforeAll, expect, it} from "vitest";
 import * as THREE from "three";
@@ -107,6 +108,53 @@ describe("dressing and resting at home",()=>{
       root.removeFromParent();
     }
   },15000);
+
+  it("presses keys with both sets of fingertips above the desk on each skeleton",()=>{
+    const point=new V();
+    for(const [i,model] of residentModels.entries()){
+      const root=models.get(model);
+      const mesh=root.getObjectByName("Citizen");
+      const {skinIndex,uv}=mesh.geometry.attributes;
+      const names=mesh.skeleton.bones.map(b=>b.name);
+      const fingers=[[],[]];
+      for(let j=0;j<skinIndex.count;j++){
+        if(uv.getX(j)>.5||uv.getY(j)>2/3)continue;
+        const name=names[skinIndex.getX(j)];
+        if(!/Hand(Index|Middle|Ring|Pinky|Thumb)3$/.test(name))continue;
+        fingers[name.startsWith("Left")?0:1].push({index:j,thumb:name.includes("Thumb")});
+      }
+      const look=wardrobe((i+734)*26759,model,"#002233","#224433");
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      const gait=createGait(mesh,look.seed);
+      for(const [seatId,seatHeight,keys] of [["home/1",.46,homeKeys],["desk0",.522,labKeys]]){
+        const body={sitting:1,x:0,y:0,z:0,yaw:0,seatId,seatHeight};
+        const contact=[1,1],lift=[0,0];
+        let through=0,edge=0;
+        for(let n=-4;n<=27;n++){
+          gait(n/16,.25,0,"computer",false,undefined,body);
+          if(n<0)continue;
+          root.updateMatrixWorld(true);
+          for(let k=0;k<2;k++){
+            let lowest=1;
+            for(const {index,thumb} of fingers[k]){
+              mesh.getVertexPosition(index,point).applyMatrix4(mesh.matrixWorld);
+              const gap=point.y-keys.height;
+              through=Math.min(through,gap);
+              if(thumb)continue;
+              lowest=Math.min(lowest,gap);
+              if(gap<.001)edge=Math.max(edge,Math.abs(point.x)-.163,Math.abs(point.z-keys.depth)-.073);
+            }
+            contact[k]=Math.min(contact[k],lowest);
+            lift[k]=Math.max(lift[k],lowest);
+          }
+        }
+        expect(through,model).toBeGreaterThan(-.002);
+        expect(Math.max(...contact),model).toBeLessThan(.002);
+        expect(Math.min(...lift),model).toBeGreaterThan(.0015);
+        expect(edge,model).toBeLessThan(.003);
+      }
+    }
+  },12000);
 
   it("matches the current activity and chosen service, keeping off-duty clothing",()=>{
     const chef={profession:"chef",service:"咖啡烘焙与手冲"};

@@ -66,7 +66,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
       state.snapshot?.timestamp??0,groundAt,state.gamePhase==="playing"&&state.simSpeed>0);
     speed.current=body.speed;
     attention.current=trip.attention;
-    group.position.set(body.x,body.y+.003,body.z);
+    group.position.set(body.x,body.y+.003*(1-(body.sitting??0)-(body.lying??0)),body.z);
     if(body.deck){
       group.rotation.set(body.deck.pitch,body.deck.yaw,body.deck.roll,"YXZ");
       group.rotateY(body.yaw-body.deck.yaw);

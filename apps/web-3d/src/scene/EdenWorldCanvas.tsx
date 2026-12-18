@@ -107,6 +107,14 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
         hotel.z+(hotelBed.z-.17)*resting);
       return true;
     }
+    if(body.seatId?.startsWith("desk")){
+      // Stand between the two adjacent seats and just in front of the
+      // keyboards. Looking across the desk clears all three displays.
+      const side=body.x<12?-1:1;
+      desiredCam.set(body.x+side*(mobile?1.272:1.114),body.y+1.44,body.z-.446);
+      desiredTarget.set(body.x,body.y+(sheet?.822:1.063),body.z-(mobile?.162:.316));
+      return true;
+    }
     if(body.apartment){
       const room=(body.apartment%100)-1;
       const side=room%2?1:-1,wing=room<2?-1:1;
@@ -119,8 +127,8 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
         desiredCam.set(edge+side*.124,h+2.169,APARTMENTS.z+wing*1.477);
         desiredTarget.set(body.x,h+(sheet?.331:.727),body.z+wing*.209);
       }else{
-        desiredCam.set(APARTMENTS.x+side*3.47,h+1.58,APARTMENTS.z+wing*2.926);
-        desiredTarget.set(body.x,h+(sheet?.454:1.022),body.z+wing*.117);
+        desiredCam.set(APARTMENTS.x+side*2.833,h+1.457,APARTMENTS.z+wing*2.433);
+        desiredTarget.set(body.x,h+(sheet?.728:1.051),body.z+wing*(mobile?.147:.284));
       }
       return true;
     }

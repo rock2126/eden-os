@@ -78,6 +78,7 @@ export class PortraitTracker {
         const pos=this.test.copy(this.facing).applyAxisAngle(this.vertical,angle);
         pos.multiplyScalar(r).add(head.center);
         if(body.apartment?apartmentWall(head.center,pos):!unobstructed(head.center,pos,layout.walls))score+=12;
+        if(body.seatId?.startsWith("desk")&&pos.z<-12.79)score+=8;
         if(body.apartment&&body.seatId){
           // The desk lamp rises to seated eye level. Avoid looking through
           // its shade, including when framing the shot to the left of the UI.

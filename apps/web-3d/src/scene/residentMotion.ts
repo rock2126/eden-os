@@ -33,8 +33,10 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   const restY=.5*(left.restHeight+right.restHeight);
   const lip=lowerLip(mesh);
   const articulation=new THREE.Vector2();
-  const moveLeft=armRig(bones,"Left",1,lip),moveRight=armRig(bones,"Right",-1,lip);
+  const moveLeft=armRig(bones,"Left",1,lip,mesh),moveRight=armRig(bones,"Right",-1,lip,mesh);
   const ease=.15+((seed>>>6)%71)*.01;
+  const arm=bones.LeftHand.position.length()+bones.LeftForeArm.position.length();
+  const typingLean=.23+.119*(1-smoothstep(arm,.484,.573));
   const period=11+(seed%9);
   const pillowSide=(seed%2?1:-1)*(.214+.36*ease);
   const sample=makeSample(),other=makeSample();
@@ -42,7 +44,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   let phase=(seed%997)/997,gaze=0,velocity=0,lastYaw=NaN,turnSpeed=0;
   const pose:ArmPose={
     t:0,walk:0,run:0,read:0,talk:0,wave:0,tend:0,craft:0,carry:0,
-    sit:0,drive:0,steering:0,computer:0,meal:0,sip:0,sleep:0,crate:0,haul:0,helm:0,signal:0
+    sit:0,drive:0,steering:0,lab:false,computer:0,meal:0,sip:0,sleep:0,crate:0,haul:0,helm:0,signal:0
   };
   function gait(time:number,dt:number,speed:number,activity:Activity,selected:boolean,
                 partnerAngle?:number,root?:Movement){
@@ -82,6 +84,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     pose.sip=smoothstep(sipTime,1.4,2.61)*(1-smoothstep(sipTime,3.51,4.69));
     pose.talk=lerp(pose.talk,gesturing*idle*(1-pose.sip*pose.meal),smooth);
     pose.read=lerp(pose.read,checking&&!engaged?idle:0,smooth);
+    pose.lab=root?.seatId?.startsWith("desk")??false;
     pose.computer=lerp(pose.computer,activity==="computer"?sit:0,smooth);
     pose.meal=lerp(pose.meal,activity==="meal"?idle:0,smooth);
     pose.craft=lerp(pose.craft,activity==="craft"?idle:0,smooth);
@@ -119,7 +122,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     hips.position.y=softMinimum(reach,lerp(standing,sitting,sit),.028);
     left.pose();right.pose();
 
-    const work=.086*read+.078*computer+.138*craft;
+    const work=.086*read+typingLean*computer+.138*craft;
     const tired=activity==="rest"?.11:0;
     const bend=haul*(.21+.126*Math.cos(t*3.7))-.059*crate+.56*tend+.445*transition+.081*sit+work+tired;
     const lean=(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188;
