@@ -1,3 +1,4 @@
+import {hotels} from "./households";
 import type { AgentProfile, FarmPlotRecord } from "./index";
 import { residentSeed } from "./appearance";
 import { venues, WORLD_DAY_MS, WORLD_HOUR_MS, type DailyPlanSlot, type ResidentVisit, type Venue } from "./dailyLife";
@@ -12,12 +13,15 @@ export interface Place {
   x: number;
   z: number;
   yaw?: number;
-  seat?: { x:number; z:number; height:number; style:"bench"|"cafe"|"desk"|"sofa" };
+  seat?: { x:number; z:number; height:number; style:"bench"|"cafe"|"desk"|"sofa"|"bed" };
   pair?: string;
 }
 
 export const APARTMENTS = { x:-29, z:12, width:7.64, depth:7.56, lobbyHeight:3.66, floor:3.09 };
 export const LIFT = {x:APARTMENTS.x,z:APARTMENTS.z-2.55};
+// Stern faces the quay. Passengers cross the short gangway on the port side.
+export const FISH_PIER={x:-38.48,z:44.81,width:2.18,deck:.037,end:49.39};
+export const TRAWLER={x:-35.818,z:45.635,deck:.794};
 export const BERTH = {x:-19.79,z:32.974};
 export function apartmentFor(number:number) {
   const index=Math.max(0,number-1);
@@ -42,8 +46,18 @@ export const benches = [
   ...Array.from({length:10},(_,i)=>({id:"sea-"+i,venue:"coast" as const,x:-30.5+i*8,z:36.06,yaw:0,ground:-.067})),
 ] as const;
 
+export const hotelBed={z:-.994,width:2.304,depth:2.23,height:.517,offset:.514};
+export const hotelSeat={x:1.91,z:1.621,height:.487};
+
 function makePlaces(): Place[] {
   const places:Place[]=[];
+  for(const {id,x,z} of hotels)for(const side of [-1,1]){
+    const pair="hotel/"+id;
+    places.push({venue:"hotel",id:pair+"/tea/"+side,pair,x:x+side*.944,z:z+hotelSeat.z,yaw:-side*Math.PI/2,
+      seat:{x:x+side*hotelSeat.x,z:z+hotelSeat.z,height:hotelSeat.height,style:"sofa"}});
+    places.push({venue:"hotel",id:pair+"/sleep/"+side,pair,x:x+side*1.658,z:z+hotelBed.z+.193,yaw:0,
+      seat:{x:x+side*hotelBed.offset,z:z+hotelBed.z,height:hotelBed.height,style:"bed"}});
+  }
   for(const {id,venue,x,z,yaw} of benches){
     const dx=Math.sin(yaw),dz=Math.cos(yaw);
     for(const offset of [-.49,.49]){
@@ -84,6 +98,9 @@ function makePlaces(): Place[] {
   }
   for(const x of [-22,-18,-14])for(const dx of [-.72,.72])stand("market",x+dx,x===-18?-12.12:-11.27,Math.PI);
   for(const x of [-30,-25,-22.88,-16,-12,-4,1,5,12,17,20,27])stand("coast",x,32.32,0);
+  for(const [x,z,yaw] of [[-51.64,33.38,0],[-44.88,35.912,0],[-55.043,35.843,-.95],
+    [-41.461,36.996,-Math.PI/2],[-60.91,37.26,Math.PI/2],[-50.98,39.884,0]])stand("dock",x,z,yaw);
+  places.push({venue:"fishing",id:"trawler",x:FISH_PIER.x,z:FISH_PIER.z,yaw:Math.PI/2});
   places.push({venue:"road",id:"roadster",x:BERTH.x-1.24,z:BERTH.z,yaw:Math.PI});
   return places;
 }
@@ -100,6 +117,12 @@ function findPlace(agent:AgentProfile,slot:DailyPlanSlot,day:number,ctx:Reservat
   const seed=residentSeed(day+"/"+agent.id+"/"+slot.id);
   const home:Place={id:"home/"+(agent.citizenNumber??agent.id),venue:"home",...LIFT};
   if(slot.venue==="home")return home;
+  if(slot.venue==="hotel"){
+    const booking=slot.booking;
+    if(!booking||!slot.companionId)return home;
+    const target=placeById.get("hotel/"+booking.room+(slot.kind==="sleep"?"/sleep/":"/tea/")+booking.side);
+    return target&&!ctx.reserved.has(target.id)?target:home;
+  }
   if(slot.venue==="farm"){
     const open=ctx.plots.filter(p=>(!p.ownerAgentId||p.ownerAgentId===agent.id)&&!ctx.reserved.has("plot/"+p.id))
       .sort((a,b)=>Number(b.ownerAgentId===agent.id)-Number(a.ownerAgentId===agent.id)||a.id.localeCompare(b.id));
@@ -107,19 +130,20 @@ function findPlace(agent:AgentProfile,slot:DailyPlanSlot,day:number,ctx:Reservat
     if(plot)return {id:"plot/"+plot.id,venue:"farm",x:plot.posX,z:plot.posZ};
   }
   const pair=ctx.otherSeat?placeById.get(ctx.otherSeat)?.pair:undefined;
-  const wantsSeat=["work","meal","read","rest","meet"].includes(slot.kind);
+  const wantsSeat=slot.venue!=="fishing"&&slot.venue!=="dock"&&["work","meal","read","rest","meet"].includes(slot.kind);
   const available=places.filter(p=>!ctx.reserved.has(p.id)&&Boolean(p.seat)===wantsSeat);
   // First try the intended venue, then alternatives which support this action.
-  const alternatives:Venue[]=slot.kind==="meal"?["cafe"]:slot.kind==="drive"?["road","coast"]:
+  const alternatives:Venue[]=slot.venue==="fishing"?["dock"]:slot.kind==="meal"?["cafe"]:slot.kind==="drive"?["road","coast"]:
     slot.kind==="meet"?["lounge","lobby","cafe","plaza"]:
     slot.kind==="rest"||slot.kind==="read"?["lobby","lounge","plaza","coast"]:[];
-  for(const venue of new Set([slot.venue,...alternatives])){
+  for(const venue of new Set([pair?placeById.get(ctx.otherSeat!)!.venue:slot.venue,slot.venue,...alternatives])){
     const options=available.filter(p=>p.venue===venue);
     if(!options.length)continue;
     const together=options.find(p=>pair&&p.pair===pair);
     if(together)return together;
     const freePair=slot.companionId&&!pair
       ?options.filter(p=>p.pair&&options.some(q=>q!==p&&q.pair===p.pair)):[];
+    if(slot.companionId&&!pair&&!freePair.length)continue;
     const candidates=freePair.length?freePair:options;
     return candidates[seed%candidates.length];
   }
@@ -130,15 +154,24 @@ export function reserveVisit(agent:AgentProfile,slot:DailyPlanSlot,day:number,no
   const place=findPlace(agent,slot,day,ctx);
   ctx.reserved.add(place.id);
   const {venue,x,z}=place;
-  const location=venue==="home"?"海湾公馆 "+apartmentFor(agent.citizenNumber??1).number+" 室":venues[venue][0];
+  const location=venue==="home"?"海湾公馆 "+apartmentFor(agent.citizenNumber??1).number+" 室":
+    venue==="hotel"?slot.location:venues[venue][0];
   const districtId=venues[venue][1];
   const result={...slot};
+  if(slot.venue==="fishing"&&venue==="dock"){
+    result.title="在岸边整理渔具，接收渔获";
+    result.reason="船上已经满员，先在港内帮忙。";
+  }
   if(slot.kind==="drive" && venue!=="road"){
     result.kind="walk";
     result.title="沿着海湾慢慢走";
     result.reason="车还没空出来，改走滨海步道。";
   }
   if(venue==="home" && slot.venue!=="home"){
+    result.booking=undefined;
+    result.companionId=undefined;
+    result.date=false;
+    if(result.kind==="sleep")result.title="回家睡觉";
     if(["tend","craft","shop","walk","jog","meet"].includes(result.kind)){
       result.kind="read";
       result.title="回家整理手边的事情";

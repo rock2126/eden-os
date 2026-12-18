@@ -1,6 +1,6 @@
 import { useCallback,useEffect, useRef, useState } from "react";
 import type { WorldSnapshot } from "@eden/shared";
-import { apiRequest, speakCyberVoice, useEdenStore, type CameraPresetId } from "./store";
+import { apiRequest, speakCyberVoice, useEdenStore, scenicKeys, type CameraPresetId } from "./store";
 import { EdenWorldCanvas } from "./scene/EdenWorldCanvas";
 import { TopBar } from "./components/TopBar";
 import { BottomDock } from "./components/BottomDock";
@@ -145,6 +145,24 @@ export function App() {
     };
   }, [simSpeed, gamePhase, setSnapshot]);
 
+  const view=useEdenStore(s=>s.scenicView);
+  const initialTour=useRef(true);
+  useEffect(()=>{
+    if(gamePhase!=="playing"||!initialTour.current)return;
+    initialTour.current=false;
+    const query=new URLSearchParams(window.location.search).get("view");
+    const view=scenicKeys.find(id=>id===query);
+    if(view)useEdenStore.getState().takeTour(view);
+  },[gamePhase]);
+
+  useEffect(()=>{
+    if(gamePhase!=="playing"||initialTour.current)return;
+    const url=new URL(window.location.href);
+    if(cameraMode==="tour")url.searchParams.set("view",view);
+    else if(scenicKeys.some(key=>key===url.searchParams.get("view")))url.searchParams.delete("view");
+    if(url.href!==window.location.href)window.history.replaceState(window.history.state,"",url);
+  },[gamePhase,cameraMode,view]);
+
   // Global Industrial Keyboard Shortcuts (⌘K / Esc / 1-5 Camera Presets / L Labels)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -173,6 +191,15 @@ export function App() {
       }
       if(state.cameraMode==="first_person")return;
 
+      if(e.code==="Digit9"||e.code==="Digit0"){
+        state.takeTour(e.code==="Digit9"?"whales":"reef");
+        return;
+      }
+      if(state.cameraMode==="tour"&&(e.code==="BracketLeft"||e.code==="BracketRight")){
+        const n=scenicKeys.length;
+        state.takeTour(scenicKeys[(scenicKeys.indexOf(state.scenicView)+(e.code==="BracketLeft"?-1:1)+n)%n]);
+        return;
+      }
       const preset = PRESET_SHORTCUTS[e.code];
       if (preset) {
         state.flyToPreset(preset);

@@ -5,6 +5,8 @@ import {Storefronts} from "./Storefronts";
 import { WORLD_DISTRICTS, type DistrictId } from "@eden/shared";
 import { useEdenStore } from "../store";
 import { Trees, type Tree } from "./Vegetation";
+import {Beachgoers} from "./Beachgoers";
+import {ShoreHotels} from "./ShoreHotels";
 import {BayHouse} from "./BayHouse";
 import { Skyline } from "./Skyline";
 import { Marina } from "./Marina";
@@ -105,6 +107,8 @@ export function EdenCityWorld() {
 
       <Skyline />
       <BayHouse/>
+      <ShoreHotels/>
+      <Beachgoers/>
 
       <Trees trees={palms} type="palm" />
 

@@ -2,7 +2,7 @@ import type { AgentProfile,BuiltStructureRecord,FarmPlotRecord } from "@eden/sha
 import { LIVE_VEHICLES, furnitureColliders,STATIC_COLLIDERS,type AabbCollider } from "./worldPhysics";
 import { lamps,marketStalls,cityStands,planterRows,restPods,inStreet,streets } from "./streetLayout";
 
-import {BERTH,placeById,type ResidentVisit} from "@eden/shared";
+import {BERTH,FISH_PIER,placeById,type ResidentVisit} from "@eden/shared";
 import {crossings,curb,crossesOnRed,safeToEnter,signalAt,temperament,type Crossing,type Temperament} from "./trafficRules";
 export interface FootPoint {x:number;z:number;crossing?:Crossing}
 export interface Destination extends FootPoint {yaw?:number;visit?:ResidentVisit}
@@ -19,6 +19,7 @@ export interface WalkerPose extends FootPoint,Movement {
   sidestep:number;
   turnRate:number;
   vehicleId?:string;
+  deck?:{pitch:number;yaw:number;roll:number};
   indoors?:boolean;
   activityLabel?:string;
   seatId?:string;
@@ -42,7 +43,11 @@ const stalls=[
   ...restPods.map(([x,z])=>box(x,z,1.92,1.94)),
   ...lamps.map(([x,z])=>box(x,z,.34,.34)),
 ];
+const pierLeft=FISH_PIER.x-FISH_PIER.width/2,pierRight=pierLeft+FISH_PIER.width;
 const furniture=[
+  {minX:-63,maxX:pierLeft,minZ:40.973,maxZ:50},
+  {minX:pierRight,maxX:-33.57,minZ:40.973,maxZ:50},
+  {minX:pierLeft,maxX:pierRight,minZ:FISH_PIER.end,maxZ:50},
   ...furnitureColliders,
   ...stalls,
   ...planterRows.flatMap(z=>[-5.46,5.46].map(x=>box(x,z,.89,2.32))),

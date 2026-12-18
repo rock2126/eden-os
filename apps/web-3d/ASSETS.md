@@ -45,3 +45,13 @@ Use **1–8** for camera presets, **V** for street level, **L** for labels and *
 Local derivatives of the CC0 vehicles from Tevy include [Family Sedan](https://tevy.dev/models/family-sedan), [Electric GT](https://tevy.dev/models/electric-gt), [SUV](https://tevy.dev/models/suv), [Hatchback](https://tevy.dev/models/hatchback), [Yellow Taxi](https://tevy.dev/models/yellow-taxi), [Pickup Truck](https://tevy.dev/models/pickup-truck) and [Farm Tractor](https://tevy.dev/models/farm-tractor).
 
 The local GLBs preserve metric wheel pivots, bake occlusion and trim color into the geometry and store roughness, metalness and paint/lamp selection in `_FINISH`. The wheels rotate by distance, independently from steering and suspension. Texture data is encoded in WebP.
+
+## Motion, faces and the coast
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+The locomotion samples are derived from [CMU Graphics Lab](https://mocap.cs.cmu.edu/) trials 07_01, 07_05, 07_12, 16_47 and 16_45. The bake discards translation, fits periodic joint curves and retains phase information for contact IK. The shipped file contains derived curves. The original database files are not distributed. See `scripts/bake-locomotion.py`.
+
+The face atlas in `public/materials/faces.webp` is baked from the same CC0 MakeHuman system skin assets used by the resident models. See `scripts/face-atlas.mjs` and `scripts/face-sources.json`.
+
+Four adult beach visitors have a separate wardrobe and are excluded from the inheritance pool. See the [asset credits](public/visitors/credits.txt) for the original garments by Mindfront and punkduck, the applicable CC BY 4.0 or CC BY 3.0 licenses and details of the changes. Each GLB also carries its clothing attribution.

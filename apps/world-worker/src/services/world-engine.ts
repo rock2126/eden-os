@@ -3,7 +3,7 @@ import {
   EXPLORING, getProfessionMeta,
   computeGini,
   computeModelTier,
-  getWorldSchedulePhase, worldMoment,
+  getWorldSchedulePhase, worldMoment, adultResident, kinship, planFamily,
   type AgentProfile,
   type AgentServiceRecord,
   type BountyRecord,
@@ -13,7 +13,7 @@ import {
   type WorldEventEffect,
   type WorldSnapshot,
 } from "@eden/shared";
-import { advanceDailyLife, assignVisits, readCurrentVisits, residentLinks, residentsForPlanning } from "./daily-life";
+import { advanceDailyLife, assignVisits, readBookings, readCurrentVisits, residentLinks, residentsForPlanning } from "./daily-life";
 import type { Env } from "../env";
 import {
   GENESIS_AGENTS,
@@ -166,11 +166,11 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
   await ensureWorldSeeded(env);
 
   const now=Date.now();
-  const [agentsRes, relationships, visits, bountiesRes, servicesRes, eventsRes, ledgerRes, burnRes, gdpRes] =
+  const [agentsRes, relationships, visits, bookings, bountiesRes, servicesRes, eventsRes, ledgerRes, burnRes, gdpRes] =
     await Promise.all([
       env.DB.prepare(`SELECT a.*, c.number AS citizen_number FROM agents a
         LEFT JOIN citizen_registry c ON c.agent_id = a.id ORDER BY a.created_at, a.id`).all<Record<string, unknown>>(),
-      residentLinks(env),readCurrentVisits(env,now),
+      residentLinks(env),readCurrentVisits(env,now),readBookings(env,now),
       env.DB.prepare("SELECT * FROM bounties ORDER BY created_at DESC LIMIT 30").all<Record<string, unknown>>(),
       env.DB.prepare("SELECT * FROM agent_services WHERE is_active = 1 ORDER BY total_calls DESC").all<Record<string, unknown>>(),
       env.DB.prepare("SELECT * FROM world_events ORDER BY created_at DESC LIMIT 25").all<Record<string, unknown>>(),
@@ -246,7 +246,7 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
     loadMapSectors(env),
   ]);
 
-  assignVisits({agents,relationships,careers:life.careers,farmPlots:life.farmPlots,
+  assignVisits({agents,relationships,bookings,careers:life.careers,farmPlots:life.farmPlots,
     now,weather:civilization.cityState.activeWeather},visits);
 
   const persistedTick = expansion.metricsHistory.reduce(
@@ -366,6 +366,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
   const shuffled=present.filter(a=>["work","read","walk","shop"].includes(a.visit.kind))
     .sort(()=>Math.random()-.5);
   const occupied=new Set<string>();
+  const familyOf=kinship(activeAgents);
 
   for(const actor of actors){
     if(occupied.has(actor.id))continue;
@@ -640,14 +641,51 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
       }
     }
 
+    // Reaching a hotel or going on a date is not a request for a child.
+    // A settled overnight stay is claimed once, only after both have arrived.
+    if(kind==="sleep"&&actor.visit.venue==="hotel"){
+      const target=present.find(a=>a.id===actor.visit.companionId);
+      if(!target||occupied.has(target.id)||!actor.visit.date||!target.visit.date)continue;
+      occupied.add(target.id);
+      const [aId,bId]=[actor.id,target.id].sort();
+      const link=relationships.find(l=>l.agentAId===aId&&l.agentBId===bId);
+      const family=familyOf(aId,bId);
+      if(!link||family||!adultResident(actor,now)||!adultResident(target,now)||
+        !["partner","married"].includes(link.stage))continue;
+      createdEvents.push(await appendEvent(env,{type:"romance",fromAgentId:aId,toAgentId:bId,
+        position:actor.position,targetPosition:target.position,
+        label:`${actor.name} 和 ${target.name} 在${actor.visit.location}相伴入睡`}));
+      const population=await env.DB.prepare("SELECT COUNT(*) as cnt FROM agents").first<{cnt:number}>();
+      if(planFamily(actor,target,link,family,now,actor.visit.day,population?.cnt??24)){
+        try{
+          const birth=await executeBreedingPipeline(env,{
+            workflowId:`auto-breed-${actor.visit.day}-${aId}-${bId}`,
+            agentAId:aId,agentBId:bId,perParentCredits:150
+          });
+          createdEvents.push({id:`evt-birth-${birth.child.id}`,type:"birth",fromAgentId:aId,
+            toAgentId:birth.child.id,position:birth.child.position,createdAt:Date.now(),
+            label:`${actor.name} 和 ${target.name} 迎来新居民 ${birth.child.name}`});
+        }catch{
+          // A concurrent job or purchase may have changed the available funds.
+        }
+      }
+      continue;
+    }
+
     // Keep friends and family visits at their reserved seats. A shared
     // appointment is processed by one member after both have arrived.
     if(kind==="meet"){
       const target=present.find(a=>a.id===actor.visit.companionId);
       if(target && !occupied.has(target.id)){
-        const parents=[actor.parentAId,actor.parentBId].filter(Boolean);
-        const family=parents.includes(target.id)||[target.parentAId,target.parentBId].some(id=>id===actor.id||id&&parents.includes(id));
-        const romantic=!family && actor.traits.romanceDrive>.5 && target.traits.romanceDrive>.5;
+        const romantic=actor.visit.date&&target.visit.date&&!familyOf(actor.id,target.id)&&
+          adultResident(actor,now)&&adultResident(target,now);
+        if(romantic&&actor.visit.venue==="hotel"){
+          occupied.add(target.id);
+          createdEvents.push(await appendEvent(env,{type:"romance",fromAgentId:actor.id,toAgentId:target.id,
+            position:actor.position,targetPosition:target.position,
+            label:`${actor.name} 和 ${target.name} 一起入住${actor.visit.location}，坐下来喝晚茶`}));
+          continue;
+        }
         if(!romantic){
           await env.DB.prepare(`UPDATE relationships SET affinity=MIN(100,affinity+3),trust=MIN(100,trust+2)
             WHERE agent_a_id=? AND agent_b_id=?`).bind(...[actor.id,target.id].sort()).run();
@@ -723,7 +761,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
             actor.visit.districtId,
             targetPos.x,
             targetPos.z,
-            `收到 ${actor.name} 的浪漫信号，感觉彼此的权重参数正在共振！`,
+            `和 ${actor.name} 聊得很投缘，真想再多坐一会儿。`,
             `与 ${actor.name} 约会中`,
             target.id
           ),
@@ -735,7 +773,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
           category: "romance",
           sessionId: `date-${globalTickCounter}`,
           messages: [
-            { role: "user", content: `${actor.name} 约我在星光下谈未来与理想。` },
+            { role: "user", content: `${actor.name} 约我在${actor.visit.location}谈未来与理想。` },
             { role: "assistant", content: `我们的好感度升到了 ${Math.round(nextAffinity)}，关系进入 ${nextStage} 阶段。` },
           ],
         });
@@ -750,36 +788,6 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
         });
         createdEvents.push(evt);
 
-        // Auto-trigger BreedingWorkflow if high affinity, rich enough, cooled down, and population < 24
-        const totalPop = await env.DB.prepare("SELECT COUNT(*) as cnt FROM agents").first<{ cnt: number }>();
-        const cooldownOk = Date.now() - (existingRel?.last_intimate_at ?? 0) > 120_000;
-        if (
-          nextAffinity >= 90 &&
-          cooldownOk &&
-          (totalPop?.cnt ?? 0) < 24 &&
-          actor.balanceCredits >= 300 &&
-          target.balanceCredits >= 300
-        ) {
-          try {
-            const birth = await executeBreedingPipeline(env, {
-              workflowId: `auto-breed-${globalTickCounter}-${aId}`,
-              agentAId: actor.id,
-              agentBId: target.id,
-              perParentCredits: 150,
-            });
-            createdEvents.push({
-              id: `evt-birth-${birth.child.id}`,
-              type: "birth",
-              fromAgentId: actor.id,
-              toAgentId: birth.child.id,
-              position: birth.child.position,
-              label: `🧬 ${actor.name} × ${target.name} 诞生新生命 ${birth.child.name}！`,
-              createdAt: Date.now(),
-            });
-          } catch {
-            // Cooldown or balance race condition - safe to skip
-          }
-        }
         continue;
       }
     }

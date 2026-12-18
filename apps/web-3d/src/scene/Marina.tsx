@@ -1,12 +1,13 @@
+import {Surface} from "./Surface";
 import { memo, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
-import { getOceanWaveHeight } from "./worldPhysics";
+import {applyHull,buoyancy,courses,hull as makeHull,navigate,type Course} from "./seamanship";
+import {BoatWake} from "./BoatWake";
 import { useAtmosphere } from "./Atmosphere";
-import { useCityTextures } from "./cityTextures";
-import { MeshBuilder, TAU, ground, type XYZ } from "./geometry";
-import { beachHeight } from "./terrain";
+import { MeshBuilder, ground, type XYZ } from "./geometry";
+import {SunDeck} from "./SunDeck";
 
 const ivory = "#f7f3e7", chrome = "#bdc8cf", navy = "#172a40", teak = "#b88054";
 const hull: [number,number][] = [
@@ -78,24 +79,26 @@ function buildYacht(sailing:boolean) {
   return {boat:boat.build(),glass:glazing.build(),lamps:lamps.build()};
 }
 
-function Yacht({x,z,heading,sailing=false}:{x:number;z:number;heading:number;sailing?:boolean}) {
+function Yacht({x=0,z=0,heading=0,sailing=false,course,pace=1.51,offset=0}:{x?:number;z?:number;heading?:number;sailing?:boolean;course?:Course;pace?:number;offset?:number}) {
   const ref=useRef<THREE.Group>(null);
   const {lights} = useAtmosphere();
   const {boat,glass,lamps}=useMemo(()=>buildYacht(sailing),[sailing]);
-  useFrame(({clock})=>{
+  const h=useMemo(()=>makeHull(x,z,heading),[x,z,heading]);
+  const distance=useRef(course?courses[course].getLength()*offset:0);
+  useFrame(({clock},delta)=>{
     if(!ref.current)return;
-    const weather=useEdenStore.getState().snapshot?.cityState?.activeWeather??"clear";
-    const sin=Math.sin(heading),cos=Math.cos(heading);
-    const sample=(a:number,b:number)=>getOceanWaveHeight(x+a*cos+b*sin,z-a*sin+b*cos,clock.elapsedTime,weather);
-    ref.current.position.y=-.7+sample(0,0);
-    const pitch=Math.atan2(sample(0,-3.4)-sample(0,3.4),6.8);
-    const roll=Math.atan2(sample(1.25,0)-sample(-1.25,0),2.5);
-    ref.current.rotation.set(pitch,heading,roll,"YXZ");
-  });
+    const s=useEdenStore.getState(),weather=s.snapshot?.cityState.activeWeather??"clear";
+    if(course){
+      const speed=s.simSpeed===0?0:pace*(weather==="typhoon"?.582:1);
+      distance.current+=speed*Math.min(.08,delta);
+      navigate(h,course,distance.current,speed,clock.elapsedTime,weather);
+    }else buoyancy(h,clock.elapsedTime,weather,3.47,1.265,.97);
+    applyHull(ref.current,h);
+  },-2);
   return (
-    <group ref={ref} position={[x,-.7,z]}>
-      <mesh geometry={boat} receiveShadow castShadow>
-        <meshStandardMaterial vertexColors side={THREE.DoubleSide} metalness={.13} roughness={.34}/>
+    <><group ref={ref} position={[x,-.7,z]}>
+    <mesh geometry={boat} receiveShadow castShadow>
+        <Surface kind="steel" side={THREE.DoubleSide} metalness={.13} roughness={.34} contrast={.119} relief={.13}/>
       </mesh>
       <mesh geometry={glass}>
         <meshStandardMaterial vertexColors metalness={.6} roughness={.12}/>
@@ -103,12 +106,12 @@ function Yacht({x,z,heading,sailing=false}:{x:number;z:number;heading:number;sai
       <mesh geometry={lamps}>
         <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.5+lights*4)}/>
       </mesh>
-    </group>
+    </group>{course&&<BoatWake boat={h} width={3.04} bow={4.34}/>}</>
   );
 }
 
 function boardwalk() {
-  const frame=new MeshBuilder(), glow=new MeshBuilder(), canvas=new MeshBuilder();
+  const frame=new MeshBuilder(), glow=new MeshBuilder();
   frame.box([6,.425,53],[4.4,.27,20],"#574335");
   for (const side of [-1,1]) {
     const x=6+side*2.11;
@@ -126,43 +129,24 @@ function boardwalk() {
   // A short ramp bridges the changes in level between the beach, pier and causeway.
   frame.box([6,.104,42],[4.37,.19,2.24],teak,[-.338,0,0]);
   frame.box([6,.614,62.5],[4.37,.19,1.13],teak,[-.30,0,0]);
-  const colors=["#ae4936","#205571","#d28d2e","#a2362f","#1b787a","#daa750","#254665"];
-  for (const [i,x] of [-24,-17,-10,-3,15,22,29].entries()){
-    const z=39.7+Math.sin(i*3.7), y=beachHeight(x,z);
-    frame.beam([x,y-.15,z],[x,y+2.54,z],.042,teak);
-    const top=(a:number,r:number,h:number):XYZ=>[x+Math.cos(a)*r,y+h,z+Math.sin(a)*r];
-    for(let j=0;j<16;j++) {
-      const a=j*TAU/16, b=(j+1)*TAU/16, color=j%2===0?colors[i]:ivory;
-      canvas.quad(top(a,.02,2.52),top(b,.02,2.52),top(b,1.65,1.97),top(a,1.65,1.97),color)
-        .quad(top(a,1.65,1.97),top(b,1.65,1.97),top(b,1.65,1.83),top(a,1.65,1.83),color);
-      frame.beam([x,y+2.49,z],top(a,1.65,1.95),.015,teak);
-    }
-    for (const s of [-1,1]) {
-      const cx=x+s*.92;
-      frame.box([cx,y+.26,z+.67],[.79,.085,1.96],teak)
-        .box([cx,y+.36,z+.88],[.74,.12,1.46],ivory)
-        .box([cx,y+.59,z-.13],[.75,.13,.76],ivory,[.58,0,0])
-        .box([cx,y+.434,z+1.22],[.74,.024,.35],colors[i]);
-      for(const offset of [-.08,1.34])frame.box([cx,y+.12,z+offset],[.65,.32,.077],teak);
-    }
-  }
-  return {frame:frame.build(),glow:glow.build(),canvas:canvas.build(),deck:ground(4.4,20,6)};
+  return {frame:frame.build(),glow:glow.build(),deck:ground(4.4,20,6)};
 }
 
 export const Marina=memo(function Marina(){
-  const {frame,glow,canvas,deck}=useMemo(boardwalk,[]);
-  const {woodFloor,woodNormal}=useCityTextures();
+  const {frame,glow,deck}=useMemo(boardwalk,[]);
   const {lights}=useAtmosphere();
   return (<group>
-    <mesh geometry={frame} receiveShadow castShadow><meshStandardMaterial vertexColors roughness={.68}/></mesh>
-    <mesh geometry={canvas} receiveShadow castShadow><meshStandardMaterial vertexColors roughness={.88} side={THREE.DoubleSide}/></mesh>
+    <mesh geometry={frame} receiveShadow castShadow><Surface kind="walnut" roughness={.68}/></mesh>
+    <SunDeck/>
     <mesh geometry={deck} position={[6,.575,53]} receiveShadow>
-      <meshStandardMaterial map={woodFloor} normalMap={woodNormal} roughness={.72}/>
+      <Surface kind="boards" vertexColors={false} roughness={.72} color="#a9917d"/>
     </mesh>
     <mesh geometry={glow}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.6+lights*4)}/></mesh>
-    <Yacht x={13.5} z={56} heading={-.33}/>
-    <Yacht x={-6} z={60} heading={.42} sailing/>
-    <Yacht x={30} z={69} heading={-1.16} sailing/>
+    <Yacht course="launch" offset={.36} pace={2.2}/>
+    <Yacht course="sail" offset={.19} pace={1.34} sailing/>
+    <Yacht course="ocean" offset={.04} pace={2.829} sailing/>
+    <Yacht course="ocean" offset={.547} pace={2.829} sailing/>
+    <Yacht course="east" offset={.823} pace={4.3}/>
     <Yacht x={-30} z={54.8} heading={1.49}/>
   </group>);
 });

@@ -1,3 +1,4 @@
+import {Surface} from "./Surface";
 import { memo, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -65,12 +66,12 @@ export const PublicSquare=memo(function PublicSquare(){
   return <group>
     <mesh position={[0,.139,0]} receiveShadow>
       <cylinderGeometry args={[6.26,6.6,.325,96]}/>
-      <meshStandardMaterial color="#424648" roughness={.61}/>
+      <Surface kind="rock" vertexColors={false} color="#424648" roughness={.61}/>
     </mesh>
     <mesh geometry={model.slabs} receiveShadow>
-      <meshStandardMaterial map={tex.concreteWall} normalMap={tex.concreteNormal} vertexColors roughness={.62}/>
+      <Surface kind="marble" roughness={.62} color="#d9c7a7"/>
     </mesh>
-    <mesh geometry={model.edges}><meshStandardMaterial vertexColors roughness={.41} metalness={.67}/></mesh>
+    <mesh geometry={model.edges}><Surface kind="steel" roughness={.41} metalness={.67}/></mesh>
     <mesh geometry={model.led}><meshBasicMaterial vertexColors color={glow}/></mesh>
     <mesh position={[0,.612,0]} receiveShadow castShadow>
       <cylinderGeometry args={[1.08,1.31,.67,64]}/>
@@ -143,14 +144,13 @@ function streetShops(){
 }
 
 export const DistrictLandmarks=memo(function DistrictLandmarks(){
-  const tex=useCityTextures();
   const {lights}=useAtmosphere();
   const model=useMemo(streetShops,[]);
   return <group>
-    <mesh geometry={model.wood} castShadow receiveShadow><meshStandardMaterial vertexColors map={tex.woodFloor} roughness={.74}/></mesh>
-    <mesh geometry={model.metal} castShadow receiveShadow><meshStandardMaterial vertexColors metalness={.53} roughness={.26}/></mesh>
-    <mesh geometry={model.stone} castShadow receiveShadow><meshStandardMaterial vertexColors map={tex.concreteWall}/></mesh>
-    <mesh geometry={model.fabric} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.8}/></mesh>
+    <mesh geometry={model.wood} castShadow receiveShadow><Surface kind="walnut" roughness={.74} color="#c9a883"/></mesh>
+    <mesh geometry={model.metal} castShadow receiveShadow><Surface kind="steel" metalness={.53} roughness={.26}/></mesh>
+    <mesh geometry={model.stone} castShadow receiveShadow><Surface kind="cement" /></mesh>
+    <mesh geometry={model.fabric} castShadow receiveShadow><Surface kind="cotton" roughness={.8}/></mesh>
     <mesh geometry={model.lit}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.76+lights*2.4)}/></mesh>
   </group>;
 });

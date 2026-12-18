@@ -4,6 +4,8 @@ export * from "./appearance";
 import type { DailyPlanSlot, ResidentVisit } from "./dailyLife";
 export * from "./dailyLife";
 export * from "./places";
+export * from "./geography";
+export * from "./households";
 
 export const DISTRICT_IDS = [
   "plaza",

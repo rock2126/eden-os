@@ -4,6 +4,8 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import * as THREE from "three";
 import { Boulevards } from "./Boulevards";
 import { useAtmosphere } from "./Atmosphere";
+import { useCityTextures } from "./cityTextures";
+import { marineLife } from "./marineLife";
 import { waveParameters } from "./worldPhysics";
 
 // A single obliquely clipped reflection pass for the whole bay. Wave displacement
@@ -15,16 +17,17 @@ const oceanShader = {
     ripples: {value:null}, time: {value:0}, amplitude: {value:0}, sun: {value:null},
     tint: {value:null}, sky: {value:null}, strength: {value:0}, density: {value:0},
     storm: {value:false}, night: {value:false},
+    lagoon:{value:null}, seeBelow:{value:false}, backA:{value:null},backB:{value:null},washA:{value:null},washB:{value:null},
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
     uniform float time, amplitude;
     varying vec3 vWorld;
     varying vec2 vSlope;
-    varying vec4 vMirror;
+    varying vec4 vMirror, vScreen;
 
     void main() {
-      vec2 p = vec2(position.x,-position.y);
+      vec2 p = vec2(position.x,-position.y)+modelMatrix[3].xz;
       float a = dot(p,vec2(.085,.03))+time;
       float b = dot(p,vec2(-.025,.105))+time*.82;
       float c = dot(p,vec2(.16,-.16))+time*1.4;
@@ -34,16 +37,33 @@ const oceanShader = {
       vWorld = (modelMatrix*vec4(displaced,1.)).xyz;
       vMirror = textureMatrix*vec4(position+vec3(0.,0.,-.73),1.);
       gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
+      vScreen=gl_Position;
     }
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse, ripples;
     uniform float time, amplitude, strength, density;
     uniform vec3 sun, tint, sky;
-    uniform bool storm, night;
+    uniform bool storm, night, seeBelow;
+    uniform sampler2D lagoon;
+    uniform vec4 backA, backB, washA, washB;
+    float blowWash(vec2 p,vec4 back,vec4 wash,float swirl){
+      if(wash.w<.01)return 0.;
+      vec2 d=p-back.xy;
+      vec2 h=vec2(sin(back.z),cos(back.z));
+      vec2 q=vec2(dot(d,h.yx*vec2(1.,-1.)),dot(d,h))/wash.z;
+      float ring=length(q*vec2(1.,.368));
+      float foam=(1.-smoothstep(.12,1.3,abs(ring-1.47+.34*swirl)))*.772;
+      d=(p-wash.xy)/wash.z;
+      float astern=-dot(h,d);
+      float trailing=abs(dot(d,h.yx*vec2(1.,-1.)));
+      foam+=.36*smoothstep(-2.,4.,astern)*(1.-smoothstep(4.,16.,astern))*
+        (1.-smoothstep(.0,1.32,abs(trailing-1.04-.131*astern+swirl*.41)));
+      return foam*wash.w;
+    }
     varying vec3 vWorld;
     varying vec2 vSlope;
-    varying vec4 vMirror;
+    varying vec4 vMirror, vScreen;
 
     void main() {
       vec2 p = vWorld.xz;
@@ -67,6 +87,16 @@ const oceanShader = {
       if(storm) deep *= vec3(.79,.62,.63);
       if(night) deep *= .14;
       vec3 water = mix(deep, reflected*vec3(.86,.93,1.), .24+.73*fresnel);
+      if(seeBelow) {
+        vec2 uvScreen=.5+.5*vScreen.xy/vScreen.w;
+        vec2 distortion=slopes*vec2(.083,.144)*clamp(10./dist,.29,1.);
+        vec4 beneath=texture2D(lagoon,clamp(uvScreen+distortion,.001,.999));
+        float clarity=(1.-fresnel)*(storm?.48:.88);
+        water=mix(water,beneath.rgb,clarity*beneath.a);
+        float swirl=(a.y+.55*b.x+c.y)*2.;
+        float wash=blowWash(p,backA,washA,swirl)+blowWash(p,backB,washB,swirl);
+        water+=vec3(.62,.733,.741)*wash*smoothstep(-.29,.57,swirl)*(night?.11:1.);
+      }
       // A rough sun trail broadens with the slope distribution at grazing angles.
       vec3 h = normalize(view+sun);
       float nh = max(0.,dot(n,h));
@@ -86,8 +116,13 @@ export function WaterfrontSurfaces() {
   const small = useThree((s) => s.size.width < 820);
   const light = useAtmosphere();
   const rippleMap = useLoader(THREE.TextureLoader, "/materials/ripples.webp");
+  const camera=useThree(s=>s.camera);
+  const atlas=useLoader(THREE.TextureLoader,"/materials/lagoon.webp");
+  const maps=useCityTextures();
+  const sea=useMemo(()=>marineLife(atlas,rippleMap,small,maps),[atlas,rippleMap,small,maps]);
+  useEffect(()=>()=>sea.dispose(camera),[sea,camera]);
   const surface = useMemo(() => {
-    const n = small ? 112 : 208;
+    const n = small ? 168 : 296;
     const geometry = new THREE.PlaneGeometry(2, 2, n, n);
     const v = geometry.attributes.position;
     // Retain fine waves around the coast and a continuous plane to the horizon.
@@ -105,6 +140,7 @@ export function WaterfrontSurfaces() {
     const last = new THREE.Matrix4();
     let frame = 0;
     mirror.onBeforeRender = function (renderer, scene, camera, ...rest) {
+      sea.draw(renderer,camera);
       // Still camera reflections need only track moving ships and lights.
       if (last.equals(camera.matrixWorld) && ++frame % (small ? 5 : 3) !== 0) return;
       last.copy(camera.matrixWorld);
@@ -117,7 +153,7 @@ export function WaterfrontSurfaces() {
       }
     };
     return mirror;
-  }, [small]);
+  }, [small,sea]);
   useEffect(() => () => {
     surface.geometry.dispose();
     surface.dispose();
@@ -135,7 +171,17 @@ export function WaterfrontSurfaces() {
   u.storm.value = light.storm;
   const { amp, freq } = waveParameters(light.storm ? "typhoon" : "clear");
   u.amplitude.value = amp;
-  useFrame(({ clock }) => { u.time.value = clock.elapsedTime * freq; });
+  u.lagoon.value=sea.texture;
+  u.backA.value=sea.pod[0].back;u.washA.value=sea.pod[0].wash;
+  u.backB.value=sea.pod[1].back;u.washB.value=sea.pod[1].wash;
+  useFrame(({clock,gl,camera})=>{
+    // Re-centre the finely tessellated patch around the viewer, including
+    // beyond the outer islands. The waves themselves stay fixed in world space.
+    surface.position.x=8*Math.round(camera.position.x/8);
+    surface.position.z=8*Math.round(camera.position.z/8);
+    u.time.value=clock.elapsedTime*freq;
+    u.seeBelow.value=sea.advance(clock.elapsedTime,gl,camera,light,amp,freq);
+  });
 
   const mirror = useMemo(() => ({
     texture: surface.getRenderTarget().texture,
@@ -143,6 +189,7 @@ export function WaterfrontSurfaces() {
   }), [surface,u]);
   return (
     <>
+      <primitive object={sea.group} />
       <primitive object={surface} />
       <Boulevards mirror={mirror} surfaces={surfaces} />
     </>

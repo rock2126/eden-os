@@ -4,7 +4,12 @@ import type { MemoryItem, SoulCommitEntry, WorldSnapshot } from "@eden/shared";
 
 export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "citizens";
 export type DayNightMode = "auto" | "day" | "sunset" | "night";
-export type CameraMode = "orbit" | "first_person" | "follow";
+export type CameraMode = "orbit" | "first_person" | "follow" | "tour";
+export const SCENIC_VIEWS={
+  whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步"
+} as const;
+export type ScenicView=keyof typeof SCENIC_VIEWS;
+export const scenicKeys=Object.keys(SCENIC_VIEWS) as ScenicView[];
 export type CameraPresetId =
   | "overview"
   | "downtown"
@@ -75,6 +80,7 @@ interface EdenUIStore {
   selectedAgentId: string | null;
   leftDrawerOpen: boolean;
   cameraMode: CameraMode;
+  scenicView: ScenicView;
   cameraPreset: CameraPresetId;
   cameraFlyTarget: CameraFlyTarget | null;
   cameraFlyNonce: number;
@@ -104,6 +110,7 @@ interface EdenUIStore {
   setLeftDrawerOpen: (open: boolean) => void;
   setCameraMode: (mode: CameraMode) => void;
   flyToPreset: (preset: CameraPresetId) => void;
+  takeTour: (view:ScenicView)=>void;
   visitRoom: (room:EnterableInteriorSpec)=>void;
   flyToPoint: (x: number, z: number, label?: string, height?: number) => void;
   setPointerLocked: (locked: boolean) => void;
@@ -133,6 +140,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   selectedAgentId: null,
   leftDrawerOpen: false,
   cameraMode: "orbit",
+  scenicView:"whales",
   cameraPreset: "overview",
   cameraFlyTarget: null,
   cameraFlyNonce: 0,
@@ -260,6 +268,10 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
       };
     }),
   setCameraMode: (cameraMode) => set({ cameraMode, pointerLocked: false }),
+  takeTour: (scenicView)=>set({
+    scenicView,cameraMode:"tour",pointerLocked:false,leftDrawerOpen:false,
+    selectedAgentId:null,cameraFlyTarget:null,commandPaletteOpen:false,activeModal:null,
+  }),
   flyToPreset: (cameraPreset) =>
     set((state) => {
       const preset = CAMERA_PRESETS[cameraPreset];
@@ -351,6 +363,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
       if (state.commandPaletteOpen) return { commandPaletteOpen: false };
       if (state.activeModal) return { activeModal: null };
       if (state.cameraMode === "first_person") return { cameraMode: "orbit", pointerLocked: false };
+      if(state.cameraMode==="tour")return {cameraMode:"orbit",cameraPreset:"overview",cameraFlyTarget:null};
       if (state.selectedAgentId) {
         return {
           selectedAgentId: null,

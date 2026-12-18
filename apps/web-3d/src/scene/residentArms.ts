@@ -36,6 +36,10 @@ export interface ArmPose {
   meal:number;
   sip:number;
   sleep:number;
+  crate:number;
+  haul:number;
+  helm:number;
+  signal:number;
 }
 
 export function armRig(bones:Bones,side:string,s:number){
@@ -81,7 +85,7 @@ export function armRig(bones:Bones,side:string,s:number){
   }
 
   return (pose:ArmPose,frame:Float32Array,chest:THREE.Quaternion)=>{
-    const {t,walk,run,talk,read,tend,craft,carry,sit,drive,steering,computer,meal,sip,sleep}=pose;
+    const {t,walk,run,talk,read,tend,craft,carry,sit,drive,steering,computer,meal,sip,sleep,crate,haul,helm,signal}=pose;
     const loaded=s>0?carry:0,can=s<0?tend:0;
     const wave=s<0?pose.wave:0;
     const beat=.5+.5*Math.sin(t*3.4+s+.42*Math.sin(t*1.1));
@@ -115,6 +119,11 @@ export function armRig(bones:Bones,side:string,s:number){
       reach(meal,lerp(-.156*u,lip.x-.078*u,sip),lerp(y+.237*u,lip.y+.023*u,sip),
         lerp(.386*u,lip.z+.188*u,sip),-.15,.1,.85);
     }
+    reach(crate,s*.264*u,y+.126*u,.357*u,-.126,-.157,.971);
+    const pull=t*3.7+(s<0?Math.PI:0);
+    reach(haul,s*.077*u,y+u*(.219-.112*Math.sin(pull)),(.405+.14*Math.cos(pull))*u,-.271,-.57,.71);
+    reach(helm,s*.197*u,y+.269*u,(.432+.056*s*Math.sin(t*.82))*u,-.093,.627,.712);
+    if(s<0)reach(signal,-.344*u,y+(.659+.074*Math.sin(4.8*t))*u,.281*u,-.32,.93,.27);
     const turn=s*steering;
     reach(drive,s*.17*Math.cos(turn)-.053*Math.sin(steering),
       y+.298+.17*Math.sin(turn),.449-.064*Math.sin(turn),-.06,.36,1);
@@ -133,7 +142,7 @@ export function armRig(bones:Bones,side:string,s:number){
     const twist=Math.atan2(pointer.dot(delta.crossVectors(across,aim)),across.dot(aim));
     hand.quaternion.premultiply(wristQ.setFromAxisAngle(pointer,twist)).premultiply(foreQ.invert());
 
-    const held=clamp(loaded+can+drive+(s<0?meal:0),0,1);
+    const held=clamp(loaded+can+drive+haul+.7*crate+helm+(s<0?meal:0),0,1);
     const grip=clamp(.34+.048*walk+.31*run+.77*held+.17*read+.23*craft-.18*gesture-.32*wave-.25*computer,.025,1);
     for(let i=0;i<fingers.length;i++){
       const {base,middle,end,amount}=fingers[i];

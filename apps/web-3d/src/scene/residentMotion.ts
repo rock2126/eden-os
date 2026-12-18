@@ -5,7 +5,7 @@ import {Channel as C,makeSample,running,sampleCycle,strideLength} from "./locomo
 export {strideAt} from "./locomotion";
 
 export type Activity = "idle" | "portrait" | "talk" | "read" | "wave" | "tend" | "rest" | "carry" | "craft" |
-  "computer" | "meal" | "drive" | "sleep";
+  "computer" | "meal" | "drive" | "sleep" | "crate" | "haul" | "helm" | "signal";
 const {clamp,lerp,smoothstep}=THREE.MathUtils;
 export function activityFor(status:string,text:string):Activity {
   if(status==="hibernated" || /充电休整|休眠|睡觉/.test(text))return "rest";
@@ -23,7 +23,7 @@ export function softMinimum(a:number,b:number,smoothing:number){
   return Math.min(a,b)-h*h/(4*smoothing);
 }
 
-export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
+export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},coastSway=0){
   const bones=Object.fromEntries(mesh.skeleton.bones.map(b=>[b.name,b]));
   const hips=bones.Hips,head=bones.Head;
   const scale=hips.parent!.scale;
@@ -38,7 +38,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
   let phase=(seed%997)/997,gaze=0,velocity=0,lastYaw=NaN,turnSpeed=0;
   const pose:ArmPose={
     t:0,walk:0,run:0,read:0,talk:0,wave:0,tend:0,craft:0,carry:0,
-    sit:0,drive:0,steering:0,computer:0,meal:0,sip:0,sleep:0
+    sit:0,drive:0,steering:0,computer:0,meal:0,sip:0,sleep:0,crate:0,haul:0,helm:0,signal:0
   };
   function gait(time:number,dt:number,speed:number,activity:Activity,selected:boolean,
                 partnerAngle?:number,root?:Movement){
@@ -85,15 +85,19 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
     pose.tend=lerp(pose.tend,activity==="tend"?idle*(.796+.131*Math.sin(t*2.18)):0,smooth);
     const waving=activity==="wave" || (activity==="idle" && !engaged && selected && t%period<1.42 && !root?.driving && !sit);
     pose.wave=portrait?0:lerp(pose.wave,waving?idle*free:0,smooth);
-    const {talk,read,craft,tend,computer,meal,sip}=pose;
+    pose.crate=lerp(pose.crate,activity==="crate"?free:0,smooth);
+    pose.haul=lerp(pose.haul,activity==="haul"?free:0,smooth);
+    pose.helm=lerp(pose.helm,activity==="helm"?free:0,smooth);
+    pose.signal=lerp(pose.signal,activity==="signal"?free:0,smooth);
+    const {talk,read,craft,tend,computer,meal,sip,crate,haul}=pose;
     const sway=portrait?.1:1;
     const focus=chatting?clamp(partnerAngle??0,-.87,.87):0;
     gaze=lerp(gaze,focus*idle+(root?.looking??0)+.102*turnSpeed,smooth*.74);
     const breath=.008*Math.sin(t*(1.36+ease*.56));
     const walkPower=walk*(1-.57*turning);
-    const pelvisYaw=sample[C.PelvisYaw]*walkPower;
-    const pelvisRoll=sample[C.PelvisRoll]*walkPower*.66;
-    const x=sample[C.Sway]*walkPower+.014*Math.sin(t*1.24)*idle*sway*free;
+    const pelvisYaw=sample[C.PelvisYaw]*walkPower*(1+.51*coastSway);
+    const pelvisRoll=sample[C.PelvisRoll]*walkPower*(.66+.68*coastSway);
+    const x=sample[C.Sway]*walkPower*(1+.59*coastSway)+.014*Math.sin(t*1.24)*idle*sway*free;
     const transition=Math.sin(sit*Math.PI);
     hips.position.set(x,restY,sample[C.Surge]*walkPower*.43+.028*transition);
     hips.rotation.set(-.078*sit,pelvisYaw,pelvisRoll);
@@ -112,10 +116,10 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
 
     const work=.086*read+.078*computer+.138*craft;
     const tired=activity==="rest"?.11:0;
-    const bend=.56*tend+.445*transition+.081*sit+work+tired;
+    const bend=haul*(.21+.126*Math.cos(t*3.7))-.059*crate+.56*tend+.445*transition+.081*sit+work+tired;
     const lean=(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188;
     const chestYaw=sample[C.ChestYaw]*walkPower+.03*turnSpeed+
-      (.019*sway*idle*free+.044*talk)*Math.sin(1.45*t)+.24*gaze-.042*steering;
+      (.019*sway*idle*free+.044*talk)*Math.sin(1.45*t)+.24*gaze-.042*steering+.12*haul*Math.sin(t*3.7);
     const roll=sample[C.ChestRoll]*walkPower-.021*turnSpeed*walk;
     const twist=chestYaw-pelvisYaw;
     bones.Spine.rotation.set(lean*.52,twist*.52,(roll-pelvisRoll)*.75);
@@ -127,7 +131,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0}){
     const nod=root?.nod??0;
     const headPitch=.026*sway*Math.cos(t*1.38)+sample[C.HeadPitch]*walkPower*.47+
       .44*read+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
-      .36*tired+.29*craft+.081*transition+.054*walk-.72*lean+.102*sleep;
+      .36*tired+.29*craft+.081*transition+.054*walk-.72*lean+.102*sleep+.22*haul+.098*crate-.282*pose.signal;
     bones.Neck.rotation.set(headPitch*.39,turn*.36,-roll*.36);
     head.rotation.set(.61*headPitch,.64*turn,.024*sway*Math.sin(.94*t)-.41*roll+.061*talk);
     moveLeft(pose,sample,chest);

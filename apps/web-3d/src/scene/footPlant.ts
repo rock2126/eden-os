@@ -18,6 +18,7 @@ export interface Movement {
   energy?:number;
   looking?:number;
   /** Ground sampled in world space including steps and uneven terrain. */
+  onPlant?:(x:number,z:number,yaw:number,side:number,size:number)=>void;
   groundAt?:(x:number,z:number)=>number;
 }
 export type Bones=Record<string,THREE.Bone>;
@@ -49,7 +50,9 @@ function readSole(mesh:THREE.SkinnedMesh,bone:THREE.Bone):Sole {
     s[j]=Math.sin((j-zero)/resolution);
   }
   for(let i=0;i<position.count;i++){
-    if(skinIndex.getX(i)!==id||uv.getY(i)<2/3||uv.getX(i)<.5||uv.getX(i)>.75)continue;
+    // The coast rigs use rigid skin vertices under the ankle rather than shoes.
+    const foot=uv.getY(i)<2/3&&uv.getX(i)<.5;
+    if(skinIndex.getX(i)!==id||(!foot&&(uv.getY(i)<2/3||uv.getX(i)<.5||uv.getX(i)>.75)))continue;
     local.fromBufferAttribute(position,i).applyMatrix4(shoe);
     if(local.y>0)continue;
     for(let j=0;j<size;j++)height[j]=Math.max(height[j],s[j]*local.z-c[j]*local.y);
@@ -89,7 +92,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
   const pivot=new THREE.Vector3(),ankle=new THREE.Vector3();
   const step=footfall();
   const stanceWidth=clamp(Math.abs(thigh.position.x)*1.13,.09,.136);
-  let pitch=0,yaw=0;
+  let pitch=0,yaw=0,bank=0;
   let anchored=false,lockX=0,lockZ=0,lockYaw=0,previousPhase=0,previousFoot=0;
   let releaseX=0,releaseZ=0,releaseYaw=0;
   return {
@@ -118,6 +121,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
         if(canPlant && support && (!anchored || phase<previousPhase)){
           anchored=true;
           lockX=targetX;lockZ=targetZ;lockYaw=yaw+root.yaw;
+          if(travel>.43)root.onPlant?.(lockX,lockZ,lockYaw,sign,scale.z);
         }
         // Stay planted through a turn. Release at toe-off, and release
         // implausible anchors when a server correction moves the root.
@@ -138,10 +142,22 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
         }
         // Sample separate contact levels on slopes. Limit the vertical
         // correction at curbs so a trailing foot cannot pull the hip down.
-        if(root.groundAt && moving && sit<.001){
-          const level=root.groundAt(root.x+c*footX*scale.x+s*footZ*scale.z,
-            root.z-s*footX*scale.x+c*footZ*scale.z);
-          previousFoot=lerp(previousFoot,clamp((level-root.y)/scale.y,-.16,.18),.35);
+        bank=0;
+        if(root.groundAt && sit<.001){
+          const px=root.x+c*footX*scale.x+s*footZ*scale.z;
+          const pz=root.z-s*footX*scale.x+c*footZ*scale.z;
+          const level=root.groundAt(px,pz);
+          previousFoot=lerp(previousFoot,clamp((level-root.y)/scale.y,-.16,.18),root.onPlant?.83:.35);
+          if(root.onPlant){
+            // On continuously sloped sand both standing and rolling feet
+            // can follow the local tangent at the ankle. Curbs stay level.
+            const fx=Math.sin(root.yaw+yaw),fz=Math.cos(root.yaw+yaw);
+            const across=root.groundAt(px+fz*.056,pz-fx*.056)-root.groundAt(px-fz*.056,pz+fx*.056);
+            const along=root.groundAt(px+fx*.144,pz+fz*.144)-root.groundAt(px-fx*.063,pz-fz*.063);
+            const weight=1.-smoothstep(lift,.018,.116);
+            bank=weight*clamp(Math.atan2(across,.112),-.208,.208);
+            pitch-=weight*clamp(Math.atan2(along,.207),-.25,.25);
+          }
         }else previousFoot=0;
       }
       if(root?.lying)pitch+=root.lying*.788;
@@ -165,7 +181,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       lowerRotation.setFromUnitVectors(b,bend.copy(local).multiplyScalar(distance).sub(hinge).normalize());
       thigh.quaternion.copy(hip.quaternion).invert().multiply(upperRotation);
       shin.quaternion.copy(upperRotation).invert().multiply(lowerRotation);
-      foot.rotation.set(pitch,yaw,0,"YXZ");
+      foot.rotation.set(pitch,yaw,bank,"YXZ");
       foot.quaternion.premultiply(upperRotation.copy(lowerRotation).invert());
     }
   };

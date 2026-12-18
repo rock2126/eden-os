@@ -1,6 +1,6 @@
-import { createContext, memo, useContext, useMemo, type ReactNode } from "react";
+import { createContext, memo, useContext, useMemo, useRef, type ReactNode } from "react";
 import { Environment } from "@react-three/drei";
-import { useLoader } from "@react-three/fiber";
+import { useFrame,useLoader } from "@react-three/fiber";
 import type { MacroWeather } from "@eden/shared";
 import * as THREE from "three";
 import { useEdenStore, type DayNightMode } from "../store";
@@ -79,6 +79,50 @@ const skyFragment = /* glsl */ `
   }
 `;
 
+// Keep one shadow pass. Frame the street in front of a walking camera,
+// then enlarge coverage for aerial shots. Align the projection to the
+// light's pixel grid so contact edges stay still during a slow pan.
+function Sunlight({light,small}:{light:Lighting;small:boolean}){
+  const lamp=useRef<THREE.DirectionalLight>(null);
+  const pixels=small?1024:2048;
+  const target=useMemo(()=>new THREE.Object3D(),[]);
+  const {forward,x,y}=useMemo(()=>{
+    const x=new THREE.Vector3(light.sun.z,0,-light.sun.x).normalize();
+    return {x,y:new THREE.Vector3().crossVectors(light.sun,x),forward:new THREE.Vector3()};
+  },[light]);
+  useFrame(({camera})=>{
+    const key=lamp.current;
+    if(!key)return;
+    const {shadow}=key;
+    const ortho=shadow.camera;
+    const height=Math.max(0,camera.position.y);
+    const span=Math.min(175,Math.max(17,Math.ceil((height*2.28+14)/4)*4));
+    const texel=2*span/pixels;
+    if(span!==ortho.right){
+      ortho.top=ortho.right=span;
+      ortho.left=ortho.bottom=-span;
+      ortho.updateProjectionMatrix();
+      shadow.normalBias=Math.min(.059,texel*.84);
+      shadow.bias=-Math.min(.00014,.000015+texel*.00084);
+    }
+    const p=target.position.copy(camera.position);
+    camera.getWorldDirection(forward);
+    p.addScaledVector(forward,Math.min(span*.74,(height+10)/Math.max(.19,-forward.y)));
+    for(const axis of [x,y]){
+      const step=p.dot(axis)/texel;
+      p.addScaledVector(axis,(Math.round(step)-step)*texel);
+    }
+    key.position.copy(p).addScaledVector(light.sun,248);
+    target.updateMatrixWorld();
+  });
+  return <>
+    <primitive object={target}/>
+    <directionalLight ref={lamp} target={target} color={light.sunColor} castShadow
+      intensity={light.strength} shadow-mapSize-width={pixels} shadow-mapSize-height={pixels}
+      shadow-camera-near={.5} shadow-camera-far={498}/>
+  </>;
+}
+
 const SkyLighting = memo(function SkyLighting({ light, small }: { light: Lighting; small: boolean }) {
   const maps = useLoader(THREE.TextureLoader, ["/materials/dusk.webp", "/materials/day.webp", "/materials/rain.webp"]);
   const uniforms = useMemo(() => ({
@@ -106,19 +150,12 @@ const SkyLighting = memo(function SkyLighting({ light, small }: { light: Lightin
     <>
       <fogExp2 attach="fog" args={[light.haze, light.density]} />
       {sky}
-      <Environment resolution={small ? 128 : 256} frames={1} environmentIntensity={light.night ? 0.9 : 0.65}>
+      <Environment key={light.sky+(light.night?"-night":"")} resolution={small ? 128 : 256} frames={1} environmentIntensity={light.night ? 0.9 : 0.65}>
         {sky}
       </Environment>
       <hemisphereLight args={[light.night ? "#88b1ef" : "#d2e4ff", light.sunset ? "#d59778" : "#9a897e",
         light.night ? 0.38 : light.storm ? 0.82 : light.sunset ? 0.68 : 0.75]} />
-      <directionalLight
-        color={light.sunColor} position={light.sun.clone().multiplyScalar(170)}
-        intensity={light.strength} castShadow
-        shadow-mapSize-width={small ? 1024 : 2048} shadow-mapSize-height={small ? 1024 : 2048}
-        shadow-bias={-0.00012} shadow-normalBias={0.025}
-        shadow-camera-left={-74} shadow-camera-right={74} shadow-camera-top={74} shadow-camera-bottom={-74}
-        shadow-camera-near={20} shadow-camera-far={340}
-      />
+      <Sunlight light={light} small={small}/>
     </>
   );
 });

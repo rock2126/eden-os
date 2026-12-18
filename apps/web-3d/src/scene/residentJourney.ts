@@ -1,6 +1,7 @@
+import {deckPoint,fishingTrip,sailingTimes} from "./seamanship";
 import * as THREE from "three";
 import {
-  apartmentFor,APARTMENTS,BERTH,LIFT,placeById,residentSeed,
+  apartmentFor,APARTMENTS,BERTH,LIFT,FISH_PIER,placeById,residentSeed,
   type AgentProfile,type Place
 } from "@eden/shared";
 import {driverSeat,knobAngle,roadster,seatPosition} from "./driving";
@@ -48,7 +49,7 @@ export function suite(number:number){
   return {...unit,bed,chair,corridor,threshold,aisle};
 }
 type Cushion={height:number;x:number;z:number;yaw:number;style:NonNullable<Place["seat"]>["style"]|"bed"};
-type Step="rest"|"depart"|"outside"|"sit"|"lobby"|"floor"|"lift"|"embark"|"drive"|"alight";
+type Step="rest"|"depart"|"outside"|"sit"|"lobby"|"floor"|"lift"|"embark"|"drive"|"alight"|"boarding"|"aboard"|"disembark";
 type Ground=(x:number,z:number)=>number;
 
 export function dailyActivity(agent:AgentProfile,destination:Destination):Activity {
@@ -57,9 +58,9 @@ export function dailyActivity(agent:AgentProfile,destination:Destination):Activi
   switch(visit.kind){
     case "sleep":return "sleep";
     case "drive":return "drive";
-    case "work":return visit.venue==="lab"||visit.venue==="home"?"computer":"read";
+    case "work":return visit.venue==="fishing"?"haul":visit.venue==="lab"||visit.venue==="home"?"computer":"read";
     case "shop":return "carry";
-    case "meet":return "talk";
+    case "meet":return visit.venue==="hotel"?"meal":"talk";
     case "tend":case "meal":case "rest":case "read":case "craft":return visit.kind;
     default:return "idle";
   }
@@ -67,6 +68,7 @@ export function dailyActivity(agent:AgentProfile,destination:Destination):Activi
 const waits={signal:"等人行绿灯",car:"观察来车，等候过街",queue:"排队等候"};
 function goalKey(d:Destination){
   const v=d.visit;
+  if(v?.kind==="sleep")return "sleep/"+v.stop;
   return v?[v.day,v.id,v.stop,v.kind].join("/"):[d.x,d.z,d.yaw].join("/");
 }
 function settle(b:WalkerPose,pos:FootPoint,yaw:number){
@@ -115,10 +117,12 @@ export class ResidentJourney {
     }
     if(this.seat)this.posture(1);
     if(destination.visit?.venue==="road")this.enter("embark");
+    if(destination.visit?.venue==="fishing")this.enter("boarding");
   }
 
   dispose(){
     if(roadster.driver===this.id)roadster.release();
+    if(fishingTrip.guest===this.id)fishingTrip.guest=undefined;
     if(livePedestrians.get(this.id)===this.body)livePedestrians.delete(this.id);
   }
 
@@ -163,7 +167,10 @@ export class ResidentJourney {
     const angle=seat.yaw;
     const forward=seat.style==="cafe"||seat.style==="desk"?.195:.385;
     const end={x:seat.x+Math.sin(angle)*forward*(1-sit),z:seat.z+Math.cos(angle)*forward*(1-sit)};
-    if(bed)end.x-=this.unit.side*.38*(1-lie);
+    if(bed){
+      const side=this.target.visit?.booking?.side;
+      end.x+=(side?side*.592:-this.unit.side*.38)*(1-lie);
+    }
     const approach=this.approach;
     blend(b,approach,end,step);
     const facing=Math.atan2(end.x-approach.x,end.z-approach.z);
@@ -202,6 +209,8 @@ export class ResidentJourney {
     if(this.target.visit?.venue==="home"){
       this.up=true;
       this.enter("lobby");
+    }else if(this.target.visit?.venue==="fishing"){
+      this.enter("boarding");
     }else if(this.target.visit?.venue==="road"){
       this.enter("embark");
     }else if(this.seat){
@@ -250,6 +259,46 @@ export class ResidentJourney {
         this.key="";
         this.path=[];
         this.enter("outside");
+      }
+    }
+  }
+
+  private sail(dt:number){
+    const b=this.body,{boat,ops}=fishingTrip;
+    const working=this.phase==="aboard",boarding=this.phase==="boarding";
+    if(boarding&&!this.progress&&!fishingTrip.board(this.id)){
+      b.activityLabel=fishingTrip.weather==="typhoon"?"等风浪平息":"在码头候船";
+      b.looking=.41*Math.sin(this.time*.54);
+      b.yaw=turn(b.yaw,1.34,dt*3);
+      return;
+    }
+    const t=Math.min(1,(this.progress+=dt)/3.15);
+    const u=working?1:boarding?t:1-t;
+    const step=ease(u);
+    const berth=deckPoint(boat,.508,-1.286);
+    const foot=fishingTrip.landing;
+    const crossing=smoothstep(step,.12,.492);
+    const onDeck=smoothstep(step,.506,.98);
+    const x=b.x,z=b.z;
+    blend(b,this.target,foot,smoothstep(step,0,.46));
+    blend(b,b,berth,smoothstep(step,.46,1));
+    b.y=lerp(lerp(FISH_PIER.deck,foot.y,crossing),berth.y,onDeck);
+    b.vehicleId="trawler";
+    b.deck={yaw:boat.yaw,pitch:boat.pitch*crossing,roll:boat.roll*crossing};
+    const facing=working?boat.yaw+Math.PI-.194:boarding?Math.PI/2:-Math.PI/2;
+    b.yaw=turn(b.yaw,facing,dt*5.9);
+    b.speed=!working&&dt>0?Math.min(1.6,Math.hypot(b.x-x,b.z-z)/dt):0;
+    b.activityLabel=working?ops.phase:boarding?"走过跳板登船":"上岸交接渔获";
+    if(working){
+      b.activity=ops.rope>.12?"haul":"idle";
+      b.looking=.26*Math.sin(this.time*.7);
+      if(fishingTrip.weatherHold||fishingTrip.elapsed>=sailingTimes.unload)this.enter("disembark");
+    }else if(t>=1){
+      if(boarding)this.enter("aboard");
+      else{
+        fishingTrip.guest=undefined;
+        b.deck=undefined;b.vehicleId=undefined;
+        this.enter("rest");
       }
     }
   }
@@ -312,10 +361,12 @@ export class ResidentJourney {
       const progress=(t+this.seed%23)%5.8;
       b.looking=.67*(smoothstep(progress,.1,.7)-smoothstep(progress,.95,1.4)-
         smoothstep(progress,1.4,2.13)+smoothstep(progress,2.84,3.46))*(b.speed>.15?.54:1);
+    }else if(b.lying&&v?.booking){
+      b.looking=-v.booking.side*(.33+.027*Math.sin(.312*t))*b.lying;
     }else if(this.phase==="rest"&&!b.lying){
-      const social=b.activity==="talk";
+      const social=b.activity==="talk"||b.activity==="meal"&&!!v?.companionId;
       const relaxed=b.activity==="idle"||b.activity==="meal"||b.activity==="carry"||b.activity==="rest";
-      let gaze=0,peer:string|undefined,nearby=social?3.44:2.13;
+      let gaze=0,peer:string|undefined,nearby=social?(v?.venue==="hotel"?4.46:3.44):2.13;
       if(social||relaxed){
         for(const [key,other] of livePedestrians){
           if(other===b||other.vehicleId||other.lying||other.speed>.24||Math.abs(other.y-b.y)>.38)continue;
@@ -369,6 +420,7 @@ export class ResidentJourney {
     const appointment=v&&["work","meet","craft","drive","tend"].includes(v.kind);
     b.habits.urgency=v?clamp((appointment?.21:.034)+deadline*(appointment?.66:.38)+
       (this.temperamentSeed%81)*.002-.09*clamp((40-agent.energy)/30,0,1),0,1):.08;
+    if(this.phase==="boarding"&&changed&&!this.progress)this.newRoute(layout,d);
     if(this.phase==="rest"&&changed&&!(b.apartment&&floorBusy(b))){
       if(this.seat){b.inHall=!!b.apartment;this.enter("depart");}
       else this.newRoute(layout,d);
@@ -382,6 +434,11 @@ export class ResidentJourney {
     b.activity=this.phase==="rest"?(intent==="drive"?"idle":intent):"idle";
     b.activityLabel=this.target.visit?.title??agent.currentAction??"";
     if(this.phase==="rest"){
+      if(this.target.visit?.venue==="fishing"){
+        b.activity="read";
+        b.activityLabel="在码头核对今天的渔获";
+        if(fishingTrip.berthed&&fishingTrip.elapsed<=8&&v&&v.endsAt-now>147000)this.enter("boarding");
+      }
       if(intent==="drive")b.activityLabel="停好车，在海边歇一会儿";
       if(!this.seat&&!agent.traits.isHumanAvatar&&roam&&
         (kind==="walk"||kind==="jog"||(!kind&&agent.status==="active"&&d.yaw==null&&intent!=="tend"))){
@@ -469,6 +526,9 @@ export class ResidentJourney {
         }
         break;
       }
+      case "boarding":case "aboard":case "disembark":
+        this.sail(dt);
+        break;
       case "embark":case "drive":case "alight":
         b.activity="drive";
         this.ride(dt);

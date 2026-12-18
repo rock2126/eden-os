@@ -1,8 +1,8 @@
+import {Surface} from "./Surface";
 import { memo, useMemo } from "react";
 import * as THREE from "three";
 import type { BuiltStructureRecord } from "@eden/shared";
 import { MeshBuilder, type XYZ } from "./geometry";
-import { useCityTextures } from "./cityTextures";
 import { useAtmosphere } from "./Atmosphere";
 
 type Kind = BuiltStructureRecord["style"] | "barn";
@@ -148,13 +148,12 @@ function build(kind: Kind, accent: string) {
 }
 
 export const LowRise=memo(function LowRise({kind,accent}:{kind:Kind;accent:string}){
-  const tex=useCityTextures();
   const {lights}=useAtmosphere();
   const g=useMemo(()=>build(kind,accent),[kind,accent]);
   return <>
-    <mesh geometry={g.wood} castShadow receiveShadow><meshStandardMaterial map={tex.woodFloor} normalMap={tex.woodNormal} vertexColors side={THREE.DoubleSide} roughness={.81}/></mesh>
-    <mesh geometry={g.walls} castShadow receiveShadow><meshStandardMaterial map={tex.concreteWall} normalMap={tex.concreteNormal} vertexColors side={THREE.DoubleSide} roughness={.85}/></mesh>
-    <mesh geometry={g.metal} castShadow receiveShadow><meshStandardMaterial vertexColors metalness={.21} roughness={.52}/></mesh>
+    <mesh geometry={g.wood} castShadow receiveShadow><Surface kind="boards" side={THREE.DoubleSide} roughness={.81} color="#a9917d"/></mesh>
+    <mesh geometry={g.walls} castShadow receiveShadow><Surface kind="stucco" side={THREE.DoubleSide} roughness={.85}/></mesh>
+    <mesh geometry={g.metal} castShadow receiveShadow><Surface kind="steel" metalness={.21} roughness={.52}/></mesh>
     <mesh geometry={g.glass}><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={.145} metalness={.41} transparent depthWrite={false} opacity={kind==="glass_greenhouse"?.31:.64} envMapIntensity={1.56}/></mesh>
     <mesh geometry={g.lights}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(1+lights*3.6)}/></mesh>
   </>;

@@ -17,6 +17,7 @@ function groundAt(x:number,z:number){
 
 interface AgentAvatarProps {
   agent: AgentProfile;
+  clean:boolean;
   destination:Destination;
   layout:Walkways;
   isSelected: boolean;
@@ -29,7 +30,7 @@ const TIER_RING_COLOR: Record<AgentProfile["modelTier"], string> = {
   economy: "#94a3b8",
 };
 
-export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:AgentAvatarProps){
+export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}:AgentAvatarProps){
   const groupRef=useRef<THREE.Group>(null);
   const speed=useRef(0);
   // Immutable profiles arrive as new JSON objects on each tick.
@@ -63,7 +64,10 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
     speed.current=body.speed;
     attention.current=trip.attention;
     group.position.set(body.x,body.y+.003,body.z);
-    group.rotation.y=body.yaw;
+    if(body.deck){
+      group.rotation.set(body.deck.pitch,body.deck.yaw,body.deck.roll,"YXZ");
+      group.rotateY(body.yaw-body.deck.yaw);
+    }else group.rotation.set(0,body.yaw,0,"YXZ");
     if(label.current&&body.activityLabel&&label.current.textContent!==body.activityLabel)
       label.current.textContent=body.activityLabel;
   },-1);
@@ -73,6 +77,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
   const isWorking = agent.status === "working";
   const moodColor = agent.mood >= 72 ? "#4ade80" : agent.mood >= 42 ? "#facc15" : "#fb7185";
   const detail=isSelected||hovered||showLabels;
+  const rings=!clean&&!inInspector&&!["home","hotel","road"].includes(agent.visit?.venue??"");
   const energyOpacity = 0.22 + Math.max(0, Math.min(100, agent.energy)) / 260;
   const actionLabel = agent.currentAction || (isWorking ? "专注工作" : isDating ? "寻找共鸣" : "漫游城市");
 
@@ -98,7 +103,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
       }}
     >
       {/* Ground selection aura */}
-      {!agent.visit?.stop.startsWith("home/")&&(isSelected || hovered) && (
+      {rings&&(isSelected || hovered) && (
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.5, 0.53, 40]} />
           <meshStandardMaterial
@@ -110,15 +115,16 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
           />
         </mesh>
       )}
-      {detail&&!agent.visit?.stop.startsWith("home/") && <mesh position={[0, 0.065, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      {detail&&rings && <mesh position={[0, 0.065, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.38, 0.43, 24]} />
         <meshBasicMaterial color={moodColor} transparent opacity={energyOpacity} side={THREE.DoubleSide} />
       </mesh>}
 
-      <Resident citizen walker={pose} appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")||destination.visit?.title.includes("浇水")}
+      <Resident citizen uniform={destination.visit?.venue==="dock"?"quay":destination.visit?.venue==="fishing"?"deck":undefined}
+        walker={pose} appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")||destination.visit?.title.includes("浇水")}
         activity={activity} selected={isSelected} attention={attention}/>
       {/* Clean Hover/Selected/Toggle Nameplate (Human Digital Avatar stays visibly badged!) */}
-      {(!inInspector||showLabels) && (isSelected || hovered || showLabels || isMyAvatar) && (
+      {!clean&&(!inInspector||showLabels) && (isSelected || hovered || showLabels || isMyAvatar) && (
         <Html position={[0, destination.visit?.venue==="home"?1.872:2.35, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
             {(isSelected || hovered) && agent.thought && (
@@ -161,7 +167,7 @@ export function AgentAvatar({agent,destination,layout,isSelected,onSelect}:Agent
               <span style={{ color: ringColor, marginLeft: 5 }}>{agent.balanceCredits}¢</span>
 
             </div>
-            {!agent.visit?.stop.startsWith("home/")&&(isSelected || hovered) && (
+            {rings&&(isSelected || hovered) && (
               <div className="agent-vitals">
                 <span style={{ color: moodColor }}>● {Math.round(agent.mood)} 心情</span>
                 <span ref={label}>{actionLabel}</span>

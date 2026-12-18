@@ -1,10 +1,11 @@
+import {Surface} from "./Surface";
 import { BERTH } from "@eden/shared";
 import { useMemo, useEffect, type RefObject } from "react";
 import * as THREE from "three";
 import { useAtmosphere } from "./Atmosphere";
 import { useCityTextures } from "./cityTextures";
 import { MeshBuilder, ground, type XYZ } from "./geometry";
-import { beachHeight } from "./terrain";
+import {Strand} from "./Strand";
 import { SKYLINE_BUILDINGS } from "./worldPhysics";
 import { Trees, type Tree } from "./Vegetation";
 
@@ -175,15 +176,7 @@ function streetDetails() {
 
 export function Boulevards({ mirror, surfaces }: { mirror: Reflections; surfaces:RefObject<THREE.Group> }) {
   const pavement = useMemo(()=>ground(115,84,3.8).translate(-4.5,-.034,-8),[]);
-  const beach = useMemo(()=>{
-    const geometry = ground(130,26,6.3,118,26).translate(3,0,46);
-    const p=geometry.attributes.position;
-    for(let i=0;i<p.count;i++) p.setY(i,beachHeight(p.getX(i),p.getZ(i)));
-    geometry.computeVertexNormals();
-    return geometry;
-  },[]);
-  const { sand,sandNormal }=useCityTextures();
-  const { lights,storm }=useAtmosphere();
+  const {lights}=useAtmosphere();
   const lightMap = useMemo(pavementLightMap,[]);
   useEffect(()=>()=>lightMap.dispose(),[lightMap]);
   const roads = useMemo(buildStreets,[]);
@@ -196,14 +189,11 @@ export function Boulevards({ mirror, surfaces }: { mirror: Reflections; surfaces
         <mesh geometry={pavement} material={tiles} receiveShadow />
         <mesh geometry={roads.road} material={asphalt} receiveShadow />
       </group>
-      <mesh geometry={beach} receiveShadow>
-        <meshStandardMaterial map={sand} normalMap={sandNormal} roughness={storm?.45:.91}
-          color={new THREE.Color().setRGB(1.56,1.48,1.32)} />
-      </mesh>
-      <mesh geometry={roads.curb} receiveShadow><meshStandardMaterial vertexColors roughness={.84}/></mesh>
-      <mesh geometry={roads.paint} receiveShadow><meshStandardMaterial vertexColors roughness={.56} /></mesh>
+      <Strand/>
+      <mesh geometry={roads.curb} receiveShadow><Surface kind="cement" roughness={.81} span={.88}/></mesh>
+      <mesh geometry={roads.paint} receiveShadow><Surface kind="stucco" roughness={.63} bevel={0}/></mesh>
       <mesh geometry={details.objects} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors metalness={.25} roughness={.61} />
+        <Surface kind="steel" metalness={.31} roughness={.54} />
       </mesh>
       <mesh geometry={details.lights}>
         <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.66+lights*4.1)} />

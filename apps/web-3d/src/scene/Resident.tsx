@@ -1,14 +1,20 @@
+import {tailoring,surfaceNormal} from "./tailoring";
+import {attachLocks} from "./hair";
+import {FishBox,HardHat,jacket,uniformData,type Uniform} from "./DockGear";
 import { memo, Suspense, useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { registerPortrait,renderPortrait } from "../residentPortraits";
-import { useFrame,useThree } from "@react-three/fiber";
+import { createPortal,useFrame,useThree,useLoader } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import * as THREE from "three";
 import type { ResidentAppearance } from "@eden/shared";
 import { useAtmosphere } from "./Atmosphere";
-import { inheritFace, faceOf, eyeLevel, blinkAt,expressionVertex } from "./facialShape";
+import { inheritFace, faceOf, eyeLevel, expressionVertex } from "./facialShape";
 import type {WalkerPose} from "./pedestrians";
 import { GardenTool,Tablet,PorcelainCup } from "./WorkTools";
+import {expression} from "./expression";
+import {cornea,irisTint,portraitTile} from "./faceMaterials";
+import {coastVertex,fabricMotion,type Visitor} from "./coastMotion";
 import {Bedding} from "./Bedding";
 import { createGait, type Activity } from "./residentMotion";
 
@@ -19,6 +25,8 @@ interface Props {
   selected?: boolean;
   walker?: MutableRefObject<WalkerPose>;
   citizen?: boolean;
+  visitor?:Visitor;
+  uniform?:Uniform;
   watering?: boolean;
   headshot?:boolean;
   attention?: MutableRefObject<number|undefined>;
@@ -27,7 +35,7 @@ interface Props {
 function highDetail(group:THREE.Object3D){
   return group.getObjectByName("Citizen") as THREE.SkinnedMesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>;
 }
-export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THREE.Group,second:THREE.Group) {
+export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THREE.Group,second:THREE.Group,detail?:THREE.Texture,visitor?:Visitor,uniform?:Uniform) {
   const {seed,width,height,outfit}=look;
   const root = clone(source);
   const mesh=highDetail(root);
@@ -38,12 +46,17 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const full=inheritFace(initial,a.geometry,b.geometry,look);
   const {frame,mouth}=faceOf(full);
   mesh.geometry=full;
-  const blink={value:0},speech={value:0};
+  const emotions=expression(seed);
+  emotions.update(0,1,"portrait",0);
+  const blink=emotions.blink,speech={value:0};
   const coarse = distant.geometry;
-  const gait = createGait(mesh,seed,speech);
+  const vest=uniform?uniformData(mesh,uniform):undefined;
+  const fabric=visitor?fabricMotion(mesh,visitor):undefined;
+  const gait = createGait(mesh,seed,speech,fabric?.sway);
   const shade = new THREE.Color(outfit);
   root.scale.set(width, height, .96 + ((seed >>> 15) % 14) * .006);
   const head = mesh.skeleton.getBoneByName("Head")!;
+  const locks=attachLocks(mesh,head,frame,look,visitor);
   head.scale.set(look.headWidth,look.headHeight,1);
   root.updateMatrixWorld(true);
   const headCentre=head.getWorldPosition(new THREE.Vector3());
@@ -54,8 +67,21 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   // A single shared shader program, palette per resident. Keep photographed
   // shadows, seams and print. The atlas has separate skin, cloth, hair and shoe panels.
   const material = mesh.material = mesh.material.clone();
+  const cloth=tailoring(look.model,material);
   const fill = {value:.06};
   material.onBeforeCompile=(shader)=>{
+    Object.assign(shader.uniforms,cloth.uniforms);
+    if(vest){
+      shader.uniforms.uBind={value:vest.matrix};
+      shader.uniforms.uRig={value:vest.rig};
+      shader.uniforms.uVest={value:vest.color};
+    }
+    if(fabric){
+      shader.uniforms.uBind={value:fabric.bind};
+      shader.uniforms.uForm={value:fabric.shape};
+      shader.uniforms.uLag={value:fabric.offset};
+    }
+    shader.uniforms.uIris={value:new THREE.Color(irisTint(look.skin[0])).lerp(new THREE.Color(irisTint(look.skin[1])),look.blend)};
     shader.uniforms.uOutfit={value:shade};
     shader.uniforms.uVariation={value:look.complexion};
     shader.uniforms.uSkinA={value:a.material.map};
@@ -65,20 +91,42 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.uniforms.uHair={value:new THREE.Color(look.hair)};
     shader.uniforms.uAccent={value:new THREE.Color(look.accent)};
     shader.uniforms.uFill=fill;
+    shader.uniforms.uPart={value:visitor==="coral"?.95:visitor?0:look.model==="journal"?1:
+      ["pearl","designer","dawn"].includes(look.model)?.9:["student","broker"].includes(look.model)?.802:0};
     shader.uniforms.uEyes={value:frame};
     shader.uniforms.uMouth={value:mouth};
     shader.uniforms.uBlink=blink;
     shader.uniforms.uSpeech=speech;
-    shader.vertexShader=`varying vec3 vRest;
-      uniform float uBlink,uSpeech,uMouth;
-      uniform vec4 uEyes;
+    shader.uniforms.uFeeling={value:emotions.values};
+    shader.uniforms.uGaze={value:emotions.eyes};
+    shader.uniforms.uFaceMap={value:detail??a.material.map};
+    shader.uniforms.uFaceTile={value:new THREE.Vector2(
+      detail?portraitTile(look.skin[0]):-1,detail?portraitTile(look.skin[1]):-1
+    )};
+    shader.vertexShader=`varying vec3 vRest; varying vec3 vFace;
+      ${fabric?"uniform mat4 uBind;uniform vec3 uForm;uniform vec4 uLag;":""}
+      uniform float uBlink,uSpeech,uMouth,uPart;
+      uniform vec4 uEyes,uFeeling;
+      uniform vec2 uGaze;
     `+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
       vRest = position;
       ${expressionVertex}
+      vFace=(transformed-uEyes.xyz)/uEyes.w;
+      ${fabric?coastVertex:""}
     `);
-    shader.fragmentShader=`uniform vec3 uOutfit, uHair, uAccent;
+    shader.fragmentShader=`uniform vec3 uOutfit, uHair, uAccent, uIris;
+      ${vest?"uniform mat4 uBind; uniform vec2 uRig; uniform vec3 uVest;":""}
       uniform float uVariation, uFill, uPattern, uSkinBlend;
-      uniform sampler2D uSkinA, uSkinB;
+      uniform sampler2D uFabricColor,uSeams;
+      uniform vec2 uLoom;
+      uniform sampler2D uSkinA, uSkinB, uFaceMap;
+      uniform vec2 uFaceTile;
+      uniform vec4 uEyes,uFeeling;
+      uniform float uMouth,uBlink; varying vec3 vFace;
+      vec3 faceDetail(vec2 pixels,float tile){
+        vec2 origin=vec2(mod(tile,4.),floor(tile*.25));
+        return texture2D(uFaceMap,(origin+clamp(pixels,.002,.998))*.25).rgb;
+      }
       varying vec3 vRest;
     `+shader.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
@@ -87,46 +135,83 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
             if(uSkinBlend>0.) {
               diffuseColor.rgb=mix(texture2D(uSkinA,vMapUv).rgb,texture2D(uSkinB,vMapUv).rgb,uSkinBlend);
             }
+            vec2 panel=(vMapUv*vec2(4096.,3072.)-vec2(1504.,800.))/512.;
+            vec3 p=(vRest-uEyes.xyz)/uEyes.w;
+            vec2 blend=smoothstep(vec2(.01),vec2(.054),min(panel,1.-panel));
+            float fidelity=blend.x*blend.y*smoothstep(-1.34,-.55,p.z)*
+              (1.-smoothstep(7.,20.,length(vViewPosition)));
+            if(uFaceTile.x>=0. && fidelity>.001 && abs(p.y)<2.21){
+              vec3 closeUp=faceDetail(panel,uFaceTile.x);
+              if(uSkinBlend>0.&&uFaceTile.y>=0.)
+                closeUp=mix(closeUp,faceDetail(panel,uFaceTile.y),uSkinBlend);
+              diffuseColor.rgb=mix(diffuseColor.rgb,closeUp,fidelity);
+            }
+            vec2 socket=vec2(abs(vFace.x)-.5,vFace.y);
+            float curved=socket.y+.051-.53*socket.x*socket.x-.018*socket.x;
+            float lidEdge=exp(-pow(abs(curved)*56.,2.))*(1.-smoothstep(.169,.258,abs(socket.x)));
+            diffuseColor.rgb*=1.-.87*lidEdge*uBlink*smoothstep(-.25,-.097,p.z);
+            float blush=exp(-5.*pow(abs(abs(p.x)-.73),2.)-11.*pow(abs(p.y+.55),2.))*smoothstep(-.5,-.15,p.z);
+            diffuseColor.rgb*=vec3(1.,.977,.957)+vec3(.079,-.042,-.033)*blush*(.32+max(uFeeling.x,.0));
             diffuseColor.rgb *= mix(vec3(.87,.81,.78), vec3(1.11,1.09,1.05),uVariation);
           } else {
+            if(uLoom.x>.0){
+              vec2 texel=(vMapUv-vec2(.5,0.))*vec2(2.,1.5);
+              float amount=uLoom.x*(1.-smoothstep(2.15,5.1,length(vViewPosition)));
+              diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uFabricColor,texel).rgb,amount);
+            }
             float lightness = dot(diffuseColor.rgb,vec3(.299,.587,.114));
-            float shirt = smoothstep(-.078,.09,vRest.y);
+            float shirt = ${visitor?"1.":"smoothstep(-.078,.09,vRest.y)"};
             float band = sin(vRest.y*105.+7.*uVariation);
             float contrast = uPattern<.5 ? 0. : (uPattern<1.5 ?
               smoothstep(.52,.75,band) : (uPattern<2.5 ? smoothstep(.22,.24,vRest.y) :
               .5*(smoothstep(.7,.96,band)+smoothstep(.7,.96,sin(vRest.x*104.)))));
             contrast*=1.-smoothstep(.014,.049,fwidth(vRest.y));
-            vec3 dye=mix(uOutfit,uAccent,contrast*.72);
-            vec3 fabric=(lightness+.017)*(vec3(.17)+1.81*dye);
+            vec3 dye=mix(uOutfit,uAccent,contrast*.39);
+            vec3 fabric=(lightness+.017)*(vec3(.12)+1.125*dye);
             diffuseColor.rgb=mix(diffuseColor.rgb,fabric,shirt*(.64+.24*uVariation)+.075);
             if(uSkinBlend>0.) diffuseColor.rgb=mix(diffuseColor.rgb,fabric,.48*shirt+.13);
+            float collar=dot(diffuseColor.rgb,vec3(.3,.58,.12));
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(collar),.138)/(1.+.32*collar);
+            ${vest?jacket:""}
+            ${visitor?"diffuseColor.rgb=mix(dye*(.51+lightness*1.08),diffuseColor.rgb,.24);":""}
 
           }
         } else if(vMapUv.x < 0.5) {
           float strand=dot(diffuseColor.rgb,vec3(.3,.6,.1));
-          diffuseColor.rgb=mix(diffuseColor.rgb,(.18+strand*4.4)*uHair,uSkinBlend>0.?.73:.33);
+          diffuseColor.rgb=mix(diffuseColor.rgb,(.06+strand*3.42)*uHair,uSkinBlend>0.?.69:.44);
         } else if(vMapUv.x<.75){
           diffuseColor.rgb*=vec3(.79)+uAccent*.28;
-        } else if(vMapUv.x<.875 && vMapUv.y<.83333 && uSkinBlend>0.){
-          diffuseColor.rgb=mix(texture2D(uSkinA,vMapUv).rgb,texture2D(uSkinB,vMapUv).rgb,uSkinBlend);
+        } else if(vMapUv.x<.875 && vMapUv.y<.83333){
+          ${cornea}
         } else if(vMapUv.x>=.875){
-          diffuseColor.rgb+=uHair*.32;
+          // The new face atlas contains individual brow follicles.
+          if(uFaceTile.x>=0.)discard;
+          diffuseColor.rgb=diffuseColor.rgb*.78+uHair*.42;
+        } else {
+          // Keep the fine upper lashes clear of the lower waterline.
+          if(vRest.y<uEyes.y-.011*uEyes.w || diffuseColor.a<.65)discard;
+          diffuseColor.rgb=vec3(.042,.024,.018);
         }
       `)
       .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
         if(vMapUv.y > .666667) {
           roughnessFactor=vMapUv.x<.5?.65:(vMapUv.x<.75?.42:(vMapUv.x<.875&&vMapUv.y<.833?.22:.74));
         }else if(vMapUv.x<.5){
-          roughnessFactor=.56+.10*uVariation;
+          vec3 face=(vRest-uEyes.xyz)/uEyes.w;
+          float tZone=exp(-5.*face.x*face.x-1.2*pow(abs(face.y+.29),2.))*smoothstep(-.5,-.15,face.z);
+          roughnessFactor=.61+.063*uVariation-.205*tZone;
         }
       `)
+      .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>\n${surfaceNormal}`)
       .replace("#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb*uFill;\n#include <opaque_fragment>");
   };
-  material.customProgramCacheKey=()=>"eden-wardrobe-v3";
-  return {root,mesh,full,coarse,gait,fill,height,blink,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
+  material.customProgramCacheKey=()=>visitor?"eden-coast-v2":vest?"eden-port-v2":"eden-wardrobe-v6";
+  return {root,mesh,cloth,locks,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
     left:mesh.skeleton.getBoneByName("LeftHandMiddle1")!,right:mesh.skeleton.getBoneByName("RightHandMiddle1")!,
     dispose(){
       material.dispose();
+      locks?.material.dispose();
+      cloth.dispose();
       if(full!==initial)full.dispose();
       mesh.skeleton.dispose();
       distant.skeleton.dispose();
@@ -136,13 +221,17 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
 
 const position = new THREE.Vector3(), palm = new THREE.Vector3();
 
-function useBody(model:string) {
-  return useGLTF("/residents/"+model+".glb",false,true).scene;
+function useBody(model:string,visitor?:Visitor) {
+  return useGLTF((visitor?"/visitors/"+visitor:"/residents/"+model)+".glb",false,true).scene;
 }
-function Character({appearance, citizen, watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
-  const scene=useBody(appearance.model);
-  const first=useBody(appearance.skin[0]),second=useBody(appearance.skin[1]);
-  const rig=useMemo(()=>makeRig(scene,appearance,first,second),[scene,appearance,first,second]);
+function Character({appearance,visitor,uniform,citizen, watering=false, speed, activity, selected=false,attention,headshot,walker}:Props) {
+  const scene=useBody(appearance.model,visitor);
+  const detail=useLoader(THREE.TextureLoader,"/materials/faces.webp");
+  detail.flipY=false;
+  detail.colorSpace=THREE.SRGBColorSpace;
+  detail.anisotropy=4;
+  const first=useBody(appearance.skin[0],visitor),second=useBody(appearance.skin[1],visitor);
+  const rig=useMemo(()=>makeRig(scene,appearance,first,second,detail,visitor,uniform),[scene,appearance,first,second,detail,visitor,uniform]);
   const renderer=useThree(state=>state.gl);
   useEffect(()=>{
     // Sample the scaled rest pose once. Following the animated skull would
@@ -154,12 +243,13 @@ function Character({appearance, citizen, watering=false, speed, activity, select
   },[walker,rig]);
   useEffect(()=>{
     if (!citizen) return;
-    return registerPortrait(appearance.seed,()=>renderPortrait(renderer,appearance,()=>makeRig(scene,appearance,first,second)));
-  },[citizen,renderer,appearance,scene,first,second]);
+    return registerPortrait(appearance.seed,()=>renderPortrait(renderer,appearance,()=>makeRig(scene,appearance,first,second,detail)));
+  },[citizen,renderer,appearance,scene,first,second,detail]);
   const {lights}=useAtmosphere();
   const gardenTool=useRef<THREE.Group>(null);
   const device=useRef<THREE.Group>(null);
   const bag=useRef<THREE.Group>(null);
+  const crate=useRef<THREE.Group>(null);
   const cup=useRef<THREE.Group>(null);
   const posture=useRef<THREE.Group>(null);
   const previous=useRef(-1);
@@ -175,10 +265,14 @@ function Character({appearance, citizen, watering=false, speed, activity, select
     const body=walker?.current;
     const actual=body?.activity??activity;
     const reclining=body?.lying??0;
-    rig.blink.value=Math.max(reclining,d2<196?blinkAt(time,appearance.seed):0);
+    if(d2<500||selected)rig.emotions.update(time,Math.min(.36,Math.max(dt,since)),actual,speed.current,body,attention?.current);
+    else rig.blink.value=reclining;
     rig.mesh.geometry=d2<484 || (selected && d2<1600)?rig.full:rig.coarse;
     rig.mesh.castShadow=d2<2600;
+    if(!visitor)rig.cloth.update(d2,since);
+    if(rig.locks)rig.locks.visible=d2<49;
     const reading=rig.gait(time,Math.min(.36, Math.max(dt,since)),speed.current/rig.height,actual,selected,attention?.current,body);
+    rig.fabric?.update(Math.max(dt,since));
     if(!headshot&&posture.current){
       // Revolve about the pelvis so the head descends onto the pillow
       // while the hips remain in contact with the mattress.
@@ -186,7 +280,19 @@ function Character({appearance, citizen, watering=false, speed, activity, select
       const angle=reclining*Math.PI/2;
       posture.current.rotation.x=-angle;
       posture.current.position.set(0,
-        THREE.MathUtils.lerp(h,(body?.seatHeight??.5)+.142,reclining)-Math.cos(angle)*h,Math.sin(angle)*h);
+        THREE.MathUtils.lerp(h,(body?.seatHeight??.5)+.142,reclining)-Math.cos(angle)*h,Math.sin(angle)*h-(body?.seatId?.startsWith("hotel/")?.065:0)*reclining);
+    }
+    const box=crate.current;
+    if(box?.parent){
+      const load=rig.gait.pose.crate;
+      box.visible=load>.12&&d2<3200;
+      if(box.visible){
+        rig.left.getWorldPosition(position);
+        rig.right.getWorldPosition(palm);
+        box.parent.worldToLocal(box.position.lerpVectors(position,palm,.5));
+        box.position.y-=.059;
+        box.scale.x=THREE.MathUtils.clamp(position.distanceTo(palm)/.535,.87,1.11);
+      }
     }
     const mug=cup.current;
     if(mug?.parent){
@@ -239,6 +345,8 @@ function Character({appearance, citizen, watering=false, speed, activity, select
     <group ref={posture} position={headshot?[0,-rig.headCentre.y-.022,0]:[0,0,0]}>
       <primitive object={rig.root} dispose={null}/>
     </group>
+    {uniform&&createPortal(<HardHat duty={uniform}/>,rig.head)}
+    {uniform&&<group ref={crate} visible={false}><FishBox/></group>}
     {citizen&&walker&&<Bedding body={walker.current} seed={appearance.seed} height={rig.height}/>}
     {activity==="meal"&&<group ref={cup} visible={false}><PorcelainCup/></group>}
     {activity==="carry"&&<group ref={bag}>
@@ -265,12 +373,31 @@ function contactMap(){
 }
 const shadow=contactMap();
 
+function Contact({walker,visitor}:{walker?:Props["walker"];visitor?:Visitor}){
+  const node=useRef<THREE.Mesh>(null);
+  useFrame(()=>{
+    const mesh=node.current;
+    const body=walker?.current;
+    if(!mesh||!body)return;
+    mesh.visible=!(body.lying||body.driving);
+    if(!visitor||!body.groundAt)return;
+    const p=mesh.geometry.attributes.position,s=Math.sin(body.yaw),c=Math.cos(body.yaw);
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=-p.getY(i)+.018;
+      p.setZ(i,body.groundAt(body.x+c*x+s*z,body.z-s*x+c*z)-body.y);
+    }
+    p.needsUpdate=true;
+  });
+  const n=visitor?6:1;
+  return <mesh ref={node} rotation={[-Math.PI/2,0,0]} position={[0,visitor?.006:.025,.018]} raycast={()=>{}}>
+    <planeGeometry args={[1.05,.88,n,n]}/>
+    <meshBasicMaterial map={shadow} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1}/>
+  </mesh>;
+}
+
 export const Resident=memo(function Resident(props:Props) {
   return <Suspense fallback={null}>
     <Character {...props}/>
-    {!props.headshot&&<mesh rotation={[-Math.PI/2,0,0]} position={[0,.025,.018]} raycast={()=>{}}>
-      <planeGeometry args={[1.05,.88]}/>
-      <meshBasicMaterial map={shadow} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1}/>
-    </mesh>}
+    {!props.headshot&&<Contact walker={props.walker} visitor={props.visitor}/>}
   </Suspense>;
 });

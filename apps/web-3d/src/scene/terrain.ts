@@ -74,7 +74,10 @@ export function islandHeight(island: Island,x: number,z: number) {
 
 export function beachHeight(x:number,z:number) {
   const sea = z + .78*Math.sin(x*.15)+1.15*(noise(x*.08,z*.08)-.5)-4*smooth(38,63,x);
-  return -.05 - .22*smooth(33,46,z) - 1.15*smooth(46,54,sea);
+  // The quay has a vertical wall. Its seaward side needs a dredged basin
+  // under the full hull, not a continuation of the neighbouring beach.
+  const basin=smooth(-32.72,-34.1,x)*smooth(37.2,40.81,z);
+  return -.05-.22*smooth(33,46,z)-1.15*smooth(46,54,sea)-4.78*basin-3.891*smooth(50,58,sea);
 }
 
 /** Metres above the tidal datum, shared by bridge meshes and walking bodies. */

@@ -1,17 +1,15 @@
 import { EXPLORING, getProfessionMeta, type AgentProfile, type DistrictId, type MacroWeather, type RelationshipRecord } from "./index";
 import { residentSeed } from "./appearance";
 
-// The clock is shared by Workers, the inspector and the city's lighting.
-// Keep minutes integral at a boundary rather than rounding up to the next day.
-export const WORLD_HOUR_MS = 120_000;
-export const WORLD_DAY_MS = WORLD_HOUR_MS * 24;
-export function worldMoment(now: number) {
-  const day = Math.floor(now / WORLD_DAY_MS);
-  const minute = Math.floor((now - day * WORLD_DAY_MS) / (WORLD_HOUR_MS / 60));
-  return { day, minute, hour: minute / 60 };
-}
+import {adultResident,datePreference,hotels,kinship,type Booking} from "./households";
+import {WORLD_DAY_MS} from "./worldClock";
+import type {AgentCareerRecord} from "./index";
+export * from "./worldClock";
 
 export const venues = {
+  dock: ["西港装卸区", "market"],
+  fishing: ["渔人码头", "market"],
+  hotel: ["海湾情侣酒店", "apartments"],
   home: ["家", "apartments"],
   lobby: ["海湾公馆大厅", "apartments"],
   lounge: ["海景客厅", "apartments"],
@@ -39,6 +37,8 @@ export interface DailyPlanSlot {
   kind: RoutineKind;
   reason: string;
   companionId?: string;
+  date?: boolean;
+  booking?: Booking;
   status: "elapsed" | "done" | "active" | "upcoming";
 }
 
@@ -56,7 +56,7 @@ export interface ResidentVisit extends DailyPlanSlot {
 
 type Profile = Pick<AgentProfile, "id" | "name" | "traits" | "balanceCredits" | "energy"> &
   Partial<Pick<AgentProfile,"mood" | "citizenNumber" | "status">>;
-type Meeting = { id: string; name: string; seed: number; family: boolean };
+export type Meeting = { id: string; name: string; seed: number; family: boolean; date?:boolean; booking?:Booking };
 export interface PlanContext {
   day?: number;
   weather?: MacroWeather;
@@ -68,37 +68,79 @@ export function hasAutonomy(agent: Pick<AgentProfile,"status"|"traits">) {
     (!agent.traits.isHumanAvatar || Boolean(agent.traits.autoPilot));
 }
 
-// A shared invitation is symmetric. Two acquaintances can't each reserve
-// a third person for the same evening. Family links include new residents.
-export function eveningMeetings(people: AgentProfile[], links: RelationshipRecord[], day: number) {
+// One mutual invitation per evening. A confirmed reservation takes precedence
+// over new invitations when another relationship changes during the date.
+export function eveningMeetings(people: AgentProfile[], links: RelationshipRecord[], day: number,
+    jobs:Pick<AgentCareerRecord,"agentId"|"profession"|"service">[]=[],
+    bookings:ReadonlyMap<string,ResidentVisit>=new Map()){
   const eligible=new Map(people.filter(hasAutonomy).map(a=>[a.id,a]));
+  const shifts=new Map(jobs.map(c=>[c.agentId,c.profession+" "+(c.service??"")]));
+  const familyOf=kinship(people);
   const invitations=new Map<string,Meeting>();
-  const choices: { a:AgentProfile; b:AgentProfile; seed:number; priority:number; family:boolean }[]=[];
-  function consider(first:string, second:string, affinity:number, family:boolean) {
+  const rooms=hotels.map(h=>h.id);
+  const spouses=new Map<string,string>();
+  for(const link of links)if(link.stage==="married"){
+    spouses.set(link.agentAId,link.agentBId);
+    spouses.set(link.agentBId,link.agentAId);
+  }
+  const choices: {a:AgentProfile;b:AgentProfile;seed:number;priority:number;family:boolean;date:boolean;
+    room?:Booking["room"];overnight:boolean}[]=[];
+  function consider(first:string,second:string,affinity:number,relative:boolean,rel?:RelationshipRecord){
     const [left,right]=first<second?[first,second]:[second,first];
     const a=eligible.get(left),b=eligible.get(right);
-    if(!a||!b||a===b||(!family && affinity<34))return;
-    const seed=residentSeed("visit/"+day+"/"+left+"/"+right);
-    if((seed%100)/100 > .29+.21*(a.traits.sociability+b.traits.sociability)+affinity*.003)return;
-    choices.push({a,b,seed,priority:affinity+(seed>>>9)%45,family});
+    if(!a||!b||a===b||(!relative&&affinity<34))return;
+    const family=relative||familyOf(left,right);
+    const married=rel?.stage==="married";
+    const exclusive=(id:string,peer:string)=>!spouses.has(id)||spouses.get(id)===peer;
+    const date=!family && rel?.stage!=="ex" && affinity>=56 &&
+      exclusive(left,right)&&exclusive(right,left)&&
+      adultResident(a,day*WORLD_DAY_MS)&&adultResident(b,day*WORLD_DAY_MS)&&
+      datePreference(a,b,day,married)&&datePreference(b,a,day,married);
+    const booking=bookings.get(left);
+    const room=date&&booking?.companionId===right&&bookings.get(right)?.companionId===left
+      ?booking.booking:undefined;
+    const seed=room?.seed??residentSeed("visit/"+day+"/"+left+"/"+right);
+    if(!room&&(seed%100)/100 > .29+.21*(a.traits.sociability+b.traits.sociability)+affinity*.003)return;
+    const canStay=(p:AgentProfile)=>!nightWorker(p.id,shifts.get(p.id)??"")&&p.energy>=22&&
+      residentSeed(seed+"/stay/"+p.id)%1000<345+670*p.traits.romanceDrive;
+    const overnight=!!(date&&(married||rel?.stage==="partner")&&affinity>=78&&(rel?.trust??0)>=62&&
+      canStay(a)&&canStay(b));
+    const priority=affinity+(seed>>>9)%45+(date?20:0)+(married?130:0)+
+      (overnight?20:0)+(room?1000:0)+(date&&rel?.childrenCount?24:0);
+    choices.push({a,b,seed,priority,family,date,room:room?.room,overnight});
   }
-  for(const link of links)consider(link.agentAId,link.agentBId,link.affinity,false);
+  for(const link of links)consider(link.agentAId,link.agentBId,link.affinity,false,link);
   for(const child of eligible.values()){
     for(const id of [child.parentAId,child.parentBId])if(id)consider(child.id,id,64,true);
   }
   choices.sort((a,b)=>b.priority-a.priority||a.seed-b.seed||Number(b.family)-Number(a.family));
-  for(const {a,b,seed,family} of choices){
+  for(const choice of choices){
+    const {a,b,seed,family,date}=choice;
     if(invitations.has(a.id)||invitations.has(b.id))continue;
-    invitations.set(a.id,{id:b.id,name:b.name,seed,family});
-    invitations.set(b.id,{id:a.id,name:a.name,seed,family});
+    const index=choice.room?rooms.indexOf(choice.room):seed%rooms.length;
+    const room=choice.overnight&&rooms.length&&index>=0?rooms.splice(index,1)[0]:undefined;
+    const invite=(other:AgentProfile,side:1|-1):Meeting=>({
+      id:other.id,name:other.name,seed,family,date,
+      booking:room?{room,seed,side}:undefined
+    });
+    invitations.set(a.id,invite(b,-1));
+    invitations.set(b.id,invite(a,1));
   }
   return invitations;
+}
+
+function earlyWorker(text:string){
+  return /早班|早市|早餐|面包|烘焙|农|farmer|baker/i.test(text);
+}
+function nightWorker(id:string,text:string){
+  return /夜班|夜间|深夜|night shift/i.test(text)||
+    (!earlyWorker(text)&&(residentSeed(id+"/rhythm")>>>14)%19===0);
 }
 
 export const minuteLabel = (m:number) =>
   String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
 
-type Intent={kind:RoutineKind;venue:Venue;title:string;reason:string;companionId?:string};
+type Intent={kind:RoutineKind;venue:Venue;title:string;reason:string;companionId?:string;date?:boolean;booking?:Booking};
 
 function plan(kind:RoutineKind,venue:Venue,title:string,reason:string):Intent {
   return {kind,venue,title,reason};
@@ -117,6 +159,10 @@ function workIntent(agent:Profile, profession:string, service:string | undefined
   const text=job+" "+(service||"");
   const title=service ? job+" · "+service : (afternoon?"整理今天的成果 · ":"开始工作 · ")+job;
   const why=service?"按自己选择的服务安排今天的工作。":"给自己的专业留一段不受打扰的时间。";
+  if(/渔民|渔夫|渔船|出海|捕[鱼捞虾]|打鱼|远洋|渔业|fisher|fishing|trawler/i.test(text))
+    return plan("work","fishing",service?title:"随船出港，放网捕鱼","检查渔具和潮汐，收网后把鱼送回码头。");
+  if(/装卸|码头|理货|港口|吊车|港务|海运|货运|水手|海员|dock|stevedore|longshore|harbo[u]?r|port worker/i.test(text))
+    return plan("work","dock",service?title:"到码头接货，核对运单","等船靠岸，和同事交接这一批货。");
   if(/园艺|农|种植|植物|花匠|gardener|farmer/i.test(text))
     return plan("tend","farm",service?title:afternoon?"采摘成熟的作物":"检查菜苗，给土壤浇水","趁天气合适照看作物。");
   if(/厨|烘焙|餐|咖啡|chef|baker|barista/i.test(text))return plan("craft","cafe",title,why);
@@ -140,16 +186,17 @@ export function buildAgentDailyPlan(
   const sociable=agent.traits.sociability>.46;
   const exercise=/健身|跑|体育|运动|户外/.test(agent.traits.skills.join(" "))||fixed%3===1;
   const workText=profession+" "+(service??"");
-  const early=/早班|早市|早餐|面包|烘焙|农|farmer|baker/i.test(workText);
-  const night=/夜班|夜间|深夜|night shift/i.test(workText)||(!early&&(fixed>>>14)%19===0);
+  const early=earlyWorker(workText);
+  const night=nightWorker(agent.id,workText);
+  const stay=meeting?.booking&&!night?meeting.booking:undefined;
   const wake=(early?289:355)+(fixed>>>4)%81+chance("wake",26);
   const startWork=wake+99+chance("commute",34);
   const lunch=695+chance("lunch",80);
   const tea=lunch+137+chance("break",49);
   const supper=1040+chance("supper",61);
   const visit=1140+(meeting?meeting.seed%44:chance("meet",44));
-  const windDown=visit+92+chance("end",37);
-  const bedtime=Math.min(1430,Math.max(windDown+44,1319+(fixed>>>11)%67+chance("sleep",23)));
+  const windDown=visit+92+(meeting?meeting.seed%35:chance("end",37));
+  const bedtime=stay?windDown+72:Math.min(1430,Math.max(windDown+44,1319+(fixed>>>11)%67+chance("sleep",23)));
   const dayOff=day>0 && (day+(fixed>>>8))%7<2 && agent.balanceCredits>=420;
   const asleep=plan("sleep","home","关灯睡觉","补足睡眠，恢复精力。");
   const slots: {start:number;id:string;intent:Intent}[]=[];
@@ -177,13 +224,21 @@ export function buildAgentDailyPlan(
   add(supper,"supper",plan("meal",chance("dinner",4)?"home":"cafe","吃晚饭","留一段完整的用餐时间。"));
   if(meeting){
     const where=(["cafe","plaza","lounge","lobby"] as const)[meeting.seed%4];
-    add(visit,"visit",{...plan("meet",where,"和"+meeting.name+"聊聊近况",meeting.family?"约好今天和家人见面。":"和熟悉的朋友约好了时间。"),companionId:meeting.id});
+    const title="和"+meeting.name+(meeting.date?"约会":"聊聊近况");
+    const why=meeting.family?"约好今天和家人见面。":meeting.date?"两个人都想留一点时间给彼此。":"和熟悉的朋友约好了时间。";
+    add(visit,"visit",{...plan("meet",where,title,why),companionId:meeting.id,date:meeting.date,booking:stay});
   }else{
     add(visit,"visit",sociable||weather==="love_festival"?plan("walk","plaza","看看广场的夜景，和邻居打个招呼","热闹的地方总能遇到新面孔。"):
       chance("night",3)===1?plan("drive","road","夜游海岸","黄昏过后，路上清静些。"):plan("read","lounge","在沙发上看书","安静地享受自己的时间。"));
   }
-  add(windDown,"evening",plan("read","home","回家整理今天的笔记","想想明天还有什么事。"));
-  add(bedtime,"sleep",asleep);
+  if(stay&&meeting){
+    const pair={companionId:meeting.id,date:true,booking:stay};
+    add(windDown,"evening",{...plan("meet","hotel","和"+meeting.name+"喝一杯晚茶","一起入住，坐下来慢慢聊。"),...pair});
+    add(bedtime,"sleep",{...plan("sleep","hotel","和"+meeting.name+"一起休息","约好在这里过夜，明早再出发。"),...pair});
+  }else{
+    add(windDown,"evening",plan("read","home","回家整理今天的笔记","想想明天还有什么事。"));
+    add(bedtime,"sleep",asleep);
+  }
 
   // Keep social plans on the city clock so people on different shifts can
   // still meet. A night worker gets a single, uninterrupted daytime sleep.
@@ -213,7 +268,7 @@ export function buildAgentDailyPlan(
     // A tired resident can change the present, never their history.
     let choice=intent;
     if(status!=="elapsed"){
-      if(wet && ["plaza","farm","road","market","coast"].includes(intent.venue)){
+      if(wet && ["plaza","farm","road","market","coast","dock","fishing"].includes(intent.venue)){
         choice=intent.kind==="meet"?{...intent,venue:"lobby",reason:"风雨太大，约到大厅见面。"}:
           plan("read",intent.kind==="tend"?"home":"lounge",intent.kind==="tend"?"查看作物记录":"在室内读书","台风天留在室内。");
       }
@@ -223,7 +278,8 @@ export function buildAgentDailyPlan(
           choice=plan("rest",wet?"lobby":"coast","找个清静的地方放松","心情有些低落，先缓一缓。");
       }
     }
-    const [location,districtId]=venues[choice.venue];
+    const [name,districtId]=venues[choice.venue];
+    const location=choice.venue==="hotel"?hotels.find(h=>h.id===choice.booking?.room)?.name??name:name;
     return {id,startHour:start/60,endHour:end/60,timeLabel:minuteLabel(start)+"–"+minuteLabel(end),
       ...choice,location,districtId,status};
   });

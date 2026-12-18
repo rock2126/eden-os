@@ -40,9 +40,10 @@ export function DailyItinerary({agent,snapshot,history,nowLabel}:{
   const autonomous=hasAutonomy(agent);
   const schedule=buildAgentDailyPlan(agent,job?.profession??"exploring",hour,job?.service,{
     day,weather:snapshot.cityState.activeWeather,
-    meeting:eveningMeetings(snapshot.agents,snapshot.relationships??[],day).get(agent.id)
+    meeting:eveningMeetings(snapshot.agents,snapshot.relationships??[],day,snapshot.careers,
+      new Map(snapshot.agents.filter(a=>a.visit?.day===day&&a.visit.booking).map(a=>[a.id,a.visit!]))).get(agent.id)
   }).map(slot=>{
-    if(slot.status==="active"&&agent.visit?.day===day&&agent.visit.id===slot.id)return agent.visit;
+    if(agent.visit?.day===day&&snapshot.timestamp<agent.visit.endsAt&&agent.visit.id===slot.id)return agent.visit;
     if(slot.status==="elapsed")return history.find(s=>s.id===slot.id&&s.status==="done")??slot;
     return slot;
   });

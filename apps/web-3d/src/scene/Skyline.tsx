@@ -43,7 +43,7 @@ const glassFragment = /* glsl */ `
   normal = normalize(normal + ((st.x-.5)*.012 + (r-.5)*.024)*right + ((st.y-.5)*.018 + (room-.5)*.012)*up);
 `;
 
-function curtainMaterial() {
+export function curtainMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true });
   const lights = { value: 0 };
   material.onBeforeCompile = (shader) => {
@@ -106,7 +106,7 @@ function buildSkyline(distant: boolean) {
     const cut = Math.min(w,d)*(main?.22:k%4===0?.16:.044);
     const warm = hotel || k%3===0 ? "#ffd6a0" : "#b0dcf8";
     const base = distant ? 0 : 3.7;
-    if (!distant) {
+    if (!distant && !SKYLINE_BUILDINGS[k].openLobby) {
       steel.box([x,.21,z],[w+1.1,.42,d+1.1],"#696860");
       glassPodium(x,z,w,d,frame,steel,strips);
     }

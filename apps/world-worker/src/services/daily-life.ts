@@ -14,6 +14,7 @@ type Inputs = {
   farmPlots:FarmPlotRecord[];
   weather:MacroWeather;
   now:number;
+  bookings?:Map<string,ResidentVisit>;
 };
 
 export async function readCurrentVisits(env:Env,now:number) {
@@ -26,23 +27,68 @@ function visitOf(row:VisitRow):ResidentVisit {
   return {...JSON.parse(row.visit_json), recorded:true};
 }
 
-function activePlan({agents,careers,relationships,farmPlots,weather,now}:Inputs,rows:VisitRow[]){
+/** Keep a confirmed pair and their room stable after gifts change affinity.
+ * Read yesterday's *actual* stay across midnight, never invent an overnight
+ * visit from a forecast. Daytime snapshots need no additional query. */
+export async function readBookings(env:Env,now:number){
+  const {day,hour}=worldMoment(now);
+  const bookings=new Map<string,ResidentVisit>();
+  if(hour>=9&&hour<19)return bookings;
+  const morning=hour<9;
+  const entries=await env.DB.prepare(`SELECT agent_id,visit_json,settled_at,acted_at FROM resident_visits
+    WHERE world_day=? AND slot_id IN (?,?) AND started_at<=?
+    AND json_type(visit_json,'$.booking')='object' ORDER BY started_at`)
+    .bind(morning?day-1:day,morning?"sleep":"visit",morning?"sleep":"evening",now).all<VisitRow>();
+  for(const row of entries.results){
+    const visit=visitOf(row);
+    if(!morning||visit.venue==="hotel")bookings.set(row.agent_id,visit);
+  }
+  return bookings;
+}
+export function overnight(slot:DailyPlanSlot,prior?:ResidentVisit){
+  if(prior?.venue!=="hotel"||prior.kind!=="sleep"||slot.id!=="overnight"||slot.kind!=="sleep")return slot;
+  const {location,venue,booking,companionId,title,reason}=prior;
+  return {...slot,location,venue,booking,companionId,title,reason,date:true};
+}
+
+function activePlan({agents,careers,relationships,farmPlots,weather,now,bookings}:Inputs,rows:VisitRow[]){
   const {day,hour}=worldMoment(now);
   const visits=new Map(rows.map(row=>[row.agent_id,visitOf(row)]));
   const reserved=new Set([...visits.values()].map(v=>v.stop));
-  const friends=eveningMeetings(agents,relationships,day);
+  const friends=eveningMeetings(agents,relationships,day,careers,hour>=19?bookings:undefined);
   const jobs=new Map(careers.map(c=>[c.agentId,c]));
-  // Preserve existing reservations. Rotate the order between days so a scarce
-  // resource like a desk or a car is not always assigned to the oldest ID.
   const eligible=agents.filter(hasAutonomy).sort((a,b)=>
     (a.citizenNumber??0)-(b.citizenNumber??0)||a.id.localeCompare(b.id));
-  const first=day%Math.max(1,eligible.length);
-  for(const a of [...eligible.slice(first),...eligible.slice(0,first)]){
-    if(visits.has(a.id))continue;
+  function goalFor(a:AgentProfile,solo=false){
     const career=jobs.get(a.id);
     const plan=buildAgentDailyPlan(a,career?.profession??EXPLORING,hour,career?.service,
-      {day,weather,meeting:friends.get(a.id)});
-    const goal=plan.find(s=>s.status==="active")!;
+      {day,weather,meeting:solo?undefined:friends.get(a.id)});
+    const slot=plan.find(s=>s.status==="active")!;
+    const prior=bookings?.get(a.id);
+    return hour<9&&!solo&&prior?.day===day-1?overnight(slot,prior):slot;
+  }
+  const goals=new Map(eligible.map(a=>[a.id,goalFor(a)]));
+  // Rotate priority for scarce resources. A double room requires two free
+  // sides and a reciprocal plan. One early riser may leave before the other.
+  const first=day%Math.max(1,eligible.length);
+  const rotation=[...eligible.slice(first),...eligible.slice(0,first)];
+  const queue:AgentProfile[]=[];
+  const byId=new Map(eligible.map(a=>[a.id,a]));
+  for(const a of rotation){
+    const peer=byId.get(goals.get(a.id)?.companionId??"");
+    if(peer&&goals.get(peer.id)?.companionId===a.id)queue.push(a,peer);
+  }
+  for(const a of [...queue,...rotation]){
+    if(visits.has(a.id))continue;
+    let goal=goals.get(a.id)!;
+    if(goal.venue==="hotel"&&goal.id!=="overnight"){
+      const peer=goal.companionId!;
+      const other=visits.get(peer)??goals.get(peer);
+      const paired=other&&other.id===goal.id&&other.companionId===a.id&&other.venue==="hotel"&&
+        other.booking?.room===goal.booking?.room&&other.booking?.side!==goal.booking?.side;
+      if(!paired)goal={...goal,venue:"home",date:false,booking:undefined,companionId:undefined,
+        kind:goal.kind==="sleep"?"sleep":"read",title:goal.kind==="sleep"?"回家睡觉":"回家读书",reason:"对方临时有事，改天再约。"};
+    }
     const otherSeat=goal.companionId?visits.get(goal.companionId)?.stop:undefined;
     visits.set(a.id,reserveVisit(a,goal,day,now,{reserved,plots:farmPlots,otherSeat}));
   }
@@ -79,12 +125,29 @@ const availableSql=`status NOT IN ('working','hibernated')
 export async function advanceDailyLife(env:Env,inputs:Inputs){
   const {now}=inputs;
   const db=env.DB;
-  const current=await readCurrentVisits(env,now);
-  const visits=activePlan(inputs,current);
+  const [current,bookings]=await Promise.all([readCurrentVisits(env,now),readBookings(env,now)]);
+  const visits=activePlan({...inputs,bookings},current);
   const writes:D1PreparedStatement[]=[];
   for(const [id,v] of visits){
     if(v.recorded)continue;
     const [energy,mood]=effects[v.kind];
+    if(v.venue==="hotel"&&v.companionId&&v.id!=="overnight"){
+      const peer=v.companionId,other=visits.get(peer);
+      if(!other||other.recorded||peer<id||other.companionId!==id||other.booking?.room!==v.booking?.room)continue;
+      // A single conditional INSERT protects both sides of the bed even when
+      // two concurrent ticks race for the same room or a guest takes a job.
+      writes.push(db.prepare(`WITH guests(id,visit) AS (VALUES (?,?),(?,?)),
+        available AS MATERIALIZED (SELECT g.id,g.visit FROM guests g JOIN agents a ON a.id=g.id
+          WHERE ${availableSql} AND NOT EXISTS (SELECT 1 FROM resident_visits old
+            WHERE (old.agent_id=a.id AND (old.ends_at>? OR (old.world_day=? AND old.slot_id=?)))
+            OR (old.stop=json_extract(g.visit,'$.stop') AND old.ends_at>?)))
+        INSERT INTO resident_visits
+          (agent_id,world_day,slot_id,stop,started_at,arrives_at,ends_at,visit_json,energy_delta,mood_delta)
+          SELECT id,?,?,json_extract(visit,'$.stop'),?,json_extract(visit,'$.arrivesAt'),
+            json_extract(visit,'$.endsAt'),visit,?,? FROM available WHERE (SELECT COUNT(*) FROM available)=2`)
+        .bind(id,JSON.stringify(v),peer,JSON.stringify(other),now,v.day,v.id,now,v.day,v.id,now,energy,mood));
+      continue;
+    }
     writes.push(db.prepare(`INSERT OR IGNORE INTO resident_visits
       (agent_id,world_day,slot_id,stop,started_at,arrives_at,ends_at,visit_json,energy_delta,mood_delta)
       SELECT id,?,?,?,?,?,?,?,?,? FROM agents WHERE id=? AND ${availableSql}
@@ -111,9 +174,12 @@ export async function advanceDailyLife(env:Env,inputs:Inputs){
   const actors:typeof present=[];
   for(let i=0;i<present.length&&actors.length<3;i++){
     const row=rows.results[i],a=present[i];
-    if(row.acted_at!=null||["sleep","meal","rest","drive","jog"].includes(a.visit.kind))continue;
+    const stay=a.visit.venue==="hotel"&&a.visit.id==="sleep";
+    if(row.acted_at!=null||(!stay&&["sleep","meal","rest","drive","jog"].includes(a.visit.kind)))continue;
     const other=present.find(p=>p.id===a.visit.companionId);
-    if(a.visit.kind==="meet" && (!other||other.visit.companionId!==a.id||other.visit.venue!==a.visit.venue||other.id<a.id))continue;
+    if(stay&&(!other||other.visit.id!=="sleep"||other.visit.booking?.room!==a.visit.booking?.room||
+      now-Math.max(a.visit.arrivesAt,other.visit.arrivesAt)<24_000))continue;
+    if((a.visit.kind==="meet"||stay) && (!other||other.visit.companionId!==a.id||other.visit.venue!==a.visit.venue||other.id<a.id))continue;
     const result=await db.prepare(`UPDATE resident_visits SET acted_at=? WHERE agent_id=?
       AND world_day=? AND slot_id=? AND acted_at IS NULL AND ends_at>?`)
       .bind(now,a.id,a.visit.day,a.visit.id,now).run();
@@ -131,10 +197,12 @@ export async function dailyHistory(env:Env,agent:AgentProfile,profession:string,
     const v=visitOf(row);
     return [v.id,{v,arrived:row.settled_at!=null}];
   }));
-  const meeting=eveningMeetings(people,relationships,day).get(agent.id);
+  const bookings=await readBookings(env,now);
+  const meeting=eveningMeetings(people,relationships,day,[{agentId:agent.id,profession,service}],
+    hour>=19?bookings:undefined).get(agent.id);
   return buildAgentDailyPlan(agent,profession,hour,service,{day,weather,meeting}).map((slot):DailyPlanSlot=>{
     const entry=recorded.get(slot.id);
-    if(!entry)return slot;
+    if(!entry)return hour<9?overnight(slot,bookings.get(agent.id)):slot;
     if(slot.status==="elapsed"&&!entry.arrived)return {...entry.v,status:"elapsed"};
     return {...entry.v,status:slot.status==="elapsed"?"done":slot.status};
   });

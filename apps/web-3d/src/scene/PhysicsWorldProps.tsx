@@ -1,13 +1,15 @@
-import { useMemo, useRef } from "react";
+import {beachBalls,sandCollider} from "./coastLayout";
+import {beachHeight} from "./terrain";
+import { useEffect,useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { CuboidCollider, CylinderCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import { TrimeshCollider, CuboidCollider, CylinderCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import type { BuiltStructureRecord } from "@eden/shared";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
 import { useCityTextures } from "./cityTextures";
 import { farmRails } from "./streetLayout";
 import { MeshBuilder } from "./geometry";
-import { roomFurniture, ENTERABLE_INTERIORS, SKYLINE_BUILDINGS } from "./worldPhysics";
+import { getOceanWaveHeight,GRAVITY,roomFurniture, ENTERABLE_INTERIORS, SKYLINE_BUILDINGS } from "./worldPhysics";
 
 interface CrateSpec {
   id: string;
@@ -40,13 +42,13 @@ const PUSHABLE_CRATES: CrateSpec[] = [
 ];
 
 const BOUNCY_BALLS: BallSpec[] = [
-  { id: "ball-1", pos: [-6.5, 1.2, 37.5], radius: 0.48, color: "#ec4899" },
-  { id: "ball-2", pos: [2.5, 1.4, 38.2], radius: 0.46, color: "#38bdf8" },
-  { id: "ball-3", pos: [11.0, 1.2, 37.8], radius: 0.5, color: "#facc15" },
-  { id: "ball-4", pos: [-14.0, 1.2, 38.5], radius: 0.46, color: "#34d399" },
-  { id: "ball-5", pos: [20.8, 1.2, 38.5], radius: 0.42, color: "#a855f7" },
+  { id: "ball-1", pos: [-6.5, 1.2, 37.5], radius: 0.28, color: "#ec4899" },
+  { id: "ball-2", pos: [2.5, 1.4, 38.2], radius: 0.25, color: "#38bdf8" },
+  { id: "ball-3", pos: [11.0, 1.2, 37.8], radius: 0.305, color: "#facc15" },
+  { id: "ball-4", pos: [-14.0, 1.2, 38.5], radius: 0.25, color: "#34d399" },
+  { id: "ball-5", pos: [19.48, 1.2, 38.1], radius: 0.238, color: "#a855f7" },
   // Inside Starlight Cafe doorway so player can kick it inside the furnished room!
-  { id: "ball-6", pos: [-11.0, 0.9, 15.6], radius: 0.34, color: "#fb923c" },
+  { id: "ball-6", pos: [-11.0, 0.9, 15.6], radius: 0.188, color: "#fb923c" },
 ];
 
 const ROLLING_BARRELS: BarrelSpec[] = [
@@ -108,6 +110,8 @@ function PushableCrate({ spec, woodTex, woodNormal }: { spec: CrateSpec; woodTex
 
 function BouncyBall({ spec }: { spec: BallSpec }) {
   const rbRef = useRef<RapierRigidBody>(null);
+  const shadow=beachBalls[Number(spec.id.substring(5))-1];
+  useEffect(()=>()=>{shadow?.set(0,0,0,0);},[shadow]);
   const ball=useMemo(()=>{
     const geom=new THREE.SphereGeometry(spec.radius,40,26).toNonIndexed();
     const uv=geom.attributes.uv;
@@ -122,10 +126,44 @@ function BouncyBall({ spec }: { spec: BallSpec }) {
     geom.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
     return geom;
   },[spec]);
+  useFrame(({clock},delta)=>{
+    const rb=rbRef.current;
+    if(!rb)return;
+    const p=rb.translation();
+    shadow?.set(p.x,p.y,p.z,spec.radius);
+    if(p.z<=33||p.x< -33||p.x>49)return;
+    const r=spec.radius,ground=beachHeight(p.x,p.z);
+    const weather=useEdenStore.getState().snapshot?.cityState?.activeWeather??"clear";
+    const water=getOceanWaveHeight(p.x,p.z,clock.elapsedTime,weather)-.7;
+    const v=rb.linvel();
+    const gap=p.y-ground-r;
+    if(p.y-r<water&&ground<water){
+      // Buoyancy and drag act on the submerged spherical cap. A receding
+      // wave stops pushing as soon as it leaves the bottom of the ball.
+      const h=THREE.MathUtils.clamp((water-p.y+r)/r,0,2);
+      const fraction=h*h*(3-h)*.25;
+      const mass=rb.mass()*Math.min(delta,.04);
+      const lift=Math.min(65,-GRAVITY*fraction*39);
+      const drag=Math.min(1,h*3.7);
+      rb.applyImpulse({x:-2.9*v.x*mass*drag,y:(lift-7.8*v.y*drag)*mass,
+        z:-(.73+v.z)*1.52*mass*drag},true);
+    }else if(!rb.isSleeping()&&Math.abs(gap)<.0024&&Math.abs(v.y)<.06){
+      // Rolling resistance dissipates horizontal energy when in contact
+      // with loose sand. Never put a slow ball to sleep at a bounce apex.
+      if(Math.hypot(v.x,v.z)<.115)rb.sleep();
+      else{
+        const drag=-rb.mass()*Math.min(.19,delta*5.42);
+        rb.applyImpulse({x:drag*v.x,y:0,z:drag*v.z},true);
+        const w=rb.angvel();
+        rb.setAngvel({x:w.x*.91,y:w.y*.92,z:w.z*.91},true);
+      }
+    }
+  });
   const kickBall = () => {
     const rb = rbRef.current;
     if (!rb) return;
-    rb.applyImpulse({ x: (Math.random() - 0.5) * 5.2, y: 5.5, z: (Math.random() - 0.5) * 5.2 }, true);
+    const m=rb.mass();
+    rb.applyImpulse({ x: (Math.random() - 0.5)*7.2*m, y: 4.4*m, z: (Math.random() - 0.5)*7.2*m }, true);
   };
 
   return (
@@ -134,7 +172,8 @@ function BouncyBall({ spec }: { spec: BallSpec }) {
       position={spec.pos}
       colliders="ball"
       mass={0.45}
-      restitution={0.84}
+      ccd
+      restitution={0.68}
       friction={0.4}
       linearDamping={0.35}
       angularDamping={0.35}
@@ -234,14 +273,19 @@ const EMPTY_STRUCTURES: BuiltStructureRecord[] = [];
 
 export function PhysicsWorldProps() {
   const tex = useCityTextures();
+  const shore=useMemo(sandCollider,[]);
   const builtStructures = useEdenStore((s) => s.snapshot?.builtStructures) ?? EMPTY_STRUCTURES;
 
   return (
     <group>
       {/* Comprehensive Fixed World Colliders */}
       <RigidBody type="fixed" colliders={false}>
-        {/* Vast Open-World Base Ground Plane (1,500m x 1,500m) */}
-        <CuboidCollider args={[750, 0.5, 750]} position={[0, -0.5, 0]} />
+        {/* Stop the street slab at the promenade. The shore uses the
+            exact rendered triangles, down to the tidal channel. */}
+        <CuboidCollider args={[750,.5,391.5]} position={[0,-.531,-358.5]}/>
+        <CuboidCollider args={[12,.5,4]} position={[-50,-.553,37]}/>
+        <TrimeshCollider args={shore} friction={.85} restitution={.023}/>
+        <CuboidCollider args={[750,.5,750]} position={[0,-14,0]}/>
         {/* Starlight Wooden Pier Deck */}
         <CuboidCollider args={[2.2, 0.25, 10]} position={[6, 0.35, 53]} />
         {/* Central Plaza Raised Dais */}
@@ -254,7 +298,7 @@ export function PhysicsWorldProps() {
         {[-56.24,-47.09].map(x=><CuboidCollider key={x} args={[3.28,1.8,5.09]} position={[x,1.8,28.42]}/>)}
 
         {/* All 18 Skyscrapers */}
-        {SKYLINE_BUILDINGS.map((b, i) => (
+        {SKYLINE_BUILDINGS.filter(b=>!b.openLobby).map((b, i) => (
           <CuboidCollider
             key={`sky-${i}`}
             args={[(b.w + 1.1) / 2, b.h / 2, (b.d + 1.1) / 2]}
@@ -262,7 +306,7 @@ export function PhysicsWorldProps() {
           />
         ))}
 
-        {roomFurniture.map(([x,z,w,d,h],i)=><CuboidCollider key={"seat"+i} args={[w*.5,h*.5,d*.5]} position={[x,h*.5,z]}/>)}
+        {roomFurniture.map(([x,z,w,d,h,y=0],i)=><CuboidCollider key={"seat"+i} args={[w*.5,h*.5,d*.5]} position={[x,y+h*.5,z]}/>)}
         {/* Hollow Open-Door Interior Walls (allows physics props to enter & bounce inside rooms!) */}
         {ENTERABLE_INTERIORS.map((spec) => {
           const hw = spec.w / 2;
