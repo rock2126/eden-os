@@ -2,6 +2,7 @@ import {afterEach,describe,expect,it} from "vitest";
 import * as THREE from "three";
 import {computeFrontierSpiralCoords,FISH_PIER,TRAWLER,placeById,reserveVisit} from "@eden/shared";
 import {courses,navigate,hull,deckPoint,fishingTrip,sailingTimes,trawlerPosition} from "../src/scene/seamanship";
+import {resetLens,tourFrame} from "../src/scene/tourCamera";
 import {ResidentJourney} from "../src/scene/residentJourney";
 import {Walkways} from "../src/scene/pedestrians";
 import {getGroundHeight,isOnOpenWorldLand,onFishingPier,getOceanWaveHeight} from "../src/scene/worldPhysics";
@@ -72,6 +73,46 @@ describe("shipping lanes and catches",()=>{
     expect(closest).toBeGreaterThan(2.5);
     expect(ship.x).toBeCloseTo(TRAWLER.x,4);
     expect(ship.z).toBeCloseTo(TRAWLER.z,4);
+  });
+
+  it.each([16/9,9/16,390/844])("keeps catch and receiver clear of the wheelhouse at aspect %f",aspect=>{
+    const camera=new THREE.PerspectiveCamera(aspect<1?58:46,aspect,.14,2200);
+    const target=new THREE.Vector3();
+    const wheelhouse=new THREE.Box3(
+      new THREE.Vector3(TRAWLER.x-.974,0,TRAWLER.z+.218),
+      new THREE.Vector3(TRAWLER.x+.974,2.39,TRAWLER.z+2.57));
+    const frame=[];
+    for(const side of [-1,1]){
+      const peak=new THREE.Vector3(TRAWLER.x+side*.773,2.89,TRAWLER.z-3.689);
+      for(const z of [-3.728,-2.315]){
+        frame.push([new THREE.Vector3(TRAWLER.x+side*.95,.094,TRAWLER.z+z),peak]);
+      }
+    }
+    for(let t=117.5;t<=127.71;t+=.125){
+      fishingTrip.elapsed=t;
+      tourFrame("quay",t,"clear",aspect<1,camera.position,target,resetLens(),aspect);
+      camera.lookAt(target);
+      camera.updateMatrixWorld();
+      const swing=THREE.MathUtils.smoothstep(t,120.8,124.83);
+      const z=THREE.MathUtils.lerp(TRAWLER.z-2.135,46.849,swing);
+      const x=THREE.MathUtils.lerp(TRAWLER.x+.721,FISH_PIER.x+.63,swing);
+      const y=1+1.021*(THREE.MathUtils.smoothstep(t,117.37,120.8)-THREE.MathUtils.smoothstep(t,124.83,127.18));
+      for(const point of [new THREE.Vector3(x,y,z),new THREE.Vector3(FISH_PIER.x+.182,1.6,46.849)]){
+        const ray=new THREE.Line3(camera.position,point);
+        const direction=ray.delta(new THREE.Vector3()).normalize();
+        const sight=new THREE.Ray(ray.start,direction);
+        for(const [base,peak] of frame){
+          const between=new THREE.Vector3();
+          const d2=sight.distanceSqToSegment(base,peak,between);
+          if(d2<.0081&&between.distanceTo(ray.start)<ray.distance())throw Error("winch blocks transfer at "+t);
+        }
+        const hit=sight.intersectBox(wheelhouse,new THREE.Vector3());
+        if(hit&&hit.distanceTo(ray.start)<ray.distance())throw Error("cabin blocks transfer at "+t);
+        const screen=point.project(camera);
+        if(Math.max(Math.abs(screen.x),Math.abs(screen.y))>.954)
+          throw Error("off-screen transfer at "+t+" ("+screen.x+","+screen.y+")");
+      }
+    }
   });
 
   it("reserves one crew place and walks the resident back down the gangway",()=>{

@@ -56,10 +56,22 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
     position.set(aim.x+sin(a)*r,boat.y+3.594+net*1.19+berth*1.796+.446*sin(elapsed*.38),aim.z+cos(a)*r);
   }else if(id==="quay"){
     const a=1.33*sin(t*.054);
-    const loading=smoothstep(fishingTrip.elapsed,103,116)*(1-smoothstep(fishingTrip.elapsed,127,132));
-    aim.set(lerp(-47.637+a*2.141,-37.826,loading),lerp(1.381,1.147,loading),lerp(37.923,46.341,loading));
-    position.set(lerp(-50.837+sin(t*.164)*1.074,-34.052,loading),2.414+loading*2.16+.107*sin(t*.41),
-      lerp(33.47,51.87,loading));
+    // Watch the hand-off from the gangway side. From the bow the
+    // wheelhouse and mast hide both the winch and the receiver.
+    const {elapsed}=fishingTrip;
+    const loading=smoothstep(elapsed,103,116)*(1-smoothstep(elapsed,127.8,132));
+    const swing=smoothstep(elapsed,120.8,124.83);
+    const lower=smoothstep(elapsed,124.83,127.18);
+    const arc=loading*(1-loading)*12.5;
+    const raise=smoothstep(elapsed,117.37,120.8);
+    const focusX=lerp(-36.934,-38.107,swing);
+    aim.set(lerp(-47.637+a*2.141,focusX,loading),
+      lerp(1.381,1.25+.316*raise-.55*lower,loading),lerp(37.923,45.312+1.426*swing,loading));
+    position.set(lerp(-50.837+sin(t*.164)*1.074,-39.223+1.014*swing,loading),
+      lerp(2.414,4.215-1.784*swing-.518*lower,loading)+arc+.107*sin(t*.41),
+      lerp(33.47,42.413-.42*swing,loading));
+    const widen=Math.max(1,(portrait?1.291:1.52)/aspect);
+    position.sub(aim).multiplyScalar(1+(widen-1)*loading*(1-.57*swing)).add(aim);
   }else{
     const a=livePedestrians.get("visitor/maris"),b=livePedestrians.get("visitor/dune");
     const x=a&&b ? (a.x+b.x)/2:-11.2+5.321*sin(t*.129);
