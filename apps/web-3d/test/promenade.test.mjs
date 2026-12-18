@@ -163,6 +163,7 @@ describe("the waterfront",()=>{
           lowest=Math.min(lowest,p.y);
           start.copy(p);target.copy(a);
         }
+        if(view==="west")expect([...shots]).toEqual(expect.arrayContaining(["friend","reply"]));
         if(auto)expect(shots.size).toBeGreaterThanOrEqual(8);
         else expect([...shots]).toEqual([view]);
         expect(fastest).toBeLessThan(9);

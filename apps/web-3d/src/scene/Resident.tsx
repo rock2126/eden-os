@@ -33,7 +33,7 @@ import type { ResidentAppearance } from "@eden/shared";
 import { useAtmosphere } from "./Atmosphere";
 import { inheritFace, faceOf, eyeLevel, expressionVertex } from "./facialShape";
 import {livePedestrians,type WalkerPose} from "./pedestrians";
-import {eyeFrame} from "./eyeContact";
+import {eyeFrame,type Seatmate} from "./eyeContact";
 import { GardenTool,Tablet,PorcelainCup } from "./WorkTools";
 import {expression} from "./expression";
 import {cornea,irisTint,portraitTile} from "./faceMaterials";
@@ -53,6 +53,7 @@ interface Props {
   selected?: boolean;
   walker?: MutableRefObject<WalkerPose>;
   citizen?: boolean;
+  seatmate?: Seatmate;
   visitor?:Visitor;
   uniform?:Uniform;
   duty?:Duty;
@@ -368,7 +369,7 @@ export function useResidentMaps(){
   return [detail,dermis,weave] as const;
 }
 
-function Character({appearance,visitor,uniform,citizen,task,duty="everyday", watering=false, speed, activity, selected=false,attention,headshot,walker,prepare}:Props) {
+function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="everyday", watering=false, speed, activity, selected=false,attention,headshot,walker,prepare}:Props) {
   const scene=useBody(appearance.model,visitor);
   const [detail,dermis,weave]=useResidentMaps();
   const first=useBody(appearance.skin[0],visitor),second=useBody(appearance.skin[1],visitor);
@@ -396,6 +397,7 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
   const posture=useRef<THREE.Group>(null);
   const previous=useRef(-1);
   useEffect(()=>()=>rig.dispose(),[rig]);
+  useEffect(()=>()=>{seatmate?.()},[seatmate]);
   useFrame(({camera,clock},dt)=>{
     if(walker?.current.dormant)return;
     const time=clock.elapsedTime;
@@ -440,11 +442,14 @@ function Character({appearance,visitor,uniform,citizen,task,duty="everyday", wat
       const partner=body?.partnerId?livePedestrians.get(body.partnerId):undefined;
       const book=rig.gait.pose.tablet;
       const page=book&&reading>.82&&!partner&&device.current?.parent;
-      const fixation=rig.vision.lookAt(book&&page?page.localToWorld(position.copy(book.line)):partner?.eyeFrame?.center);
+      const neighbor=seatmate?.(view);
+      const target=partner?.eyeFrame?.center??((body?.interest??0)>.44?neighbor:undefined);
+      const fixation=rig.vision.lookAt(book&&page?page.localToWorld(position.copy(book.line)):target);
       const {meal,sip}=rig.gait.pose;
       rig.emotions.update(time,Math.min(.36,Math.max(dt,since)),actual,speed.current,body,
         attention?.current,fixation,meal*sip,rig.gait.pose.equipment?.lift);
     }else{
+      seatmate?.();
       if(body)body.eyeFrame=undefined;
       rig.blink.value=reclining;
     }

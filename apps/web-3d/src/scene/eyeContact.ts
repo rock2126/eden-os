@@ -8,6 +8,18 @@ export type EyeFrame={
   right:THREE.Vector3;
   spacing:number;
 };
+// A pair of seats can move together (on a boat, for example). Share
+// world-space eye positions without adding boat-local poses to foot traffic.
+export function conversation(){
+  const seats:Array<EyeFrame|undefined>=[];
+  const seat=(id:number)=>(view?:EyeFrame)=>{
+    seats[id]=view;
+    return seats[1-id]?.center;
+  };
+  return [seat(0),seat(1)] as const;
+}
+export type Seatmate=ReturnType<typeof conversation>[number];
+
 export function eyeFrame(body:THREE.SkinnedMesh,head:THREE.Bone){
   const {frame}=faceOf(body.geometry);
   const bind=body.skeleton.boneInverses[body.skeleton.bones.indexOf(head)].clone().multiply(body.bindMatrix);

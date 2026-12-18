@@ -149,6 +149,42 @@ export const occlusion=/* glsl */`
   reflectedLight.directDiffuse*=1.-.80*lining;
   reflectedLight.indirectDiffuse*=1.-.46*lining;
   vec3 V=normalize(vViewPosition);
+  #if NUM_DIR_LIGHTS > 0
+    // A broad patch of sky opposite the sun, with a warmer horizon at
+    // dusk. Evaluate after direct shadows: the sky is still visible on
+    // the unlit side of a face. The shelter bake masks the eye sockets,
+    // nostrils, hairline and inside of a sleeve.
+    if((skinLayer||clothLayer||hairLayer)&&length(vViewPosition)<14.){
+      vec3 key=inverseTransformDirection(directionalLights[0].direction,viewMatrix);
+      vec3 worldN=inverseTransformDirection(normal,viewMatrix);
+      vec3 R=inverseTransformDirection(reflect(-V,normal),viewMatrix);
+      float daylight=smoothstep(.45,2.31,directionalLights[0].color.r);
+      float dusk=(1.-smoothstep(.2,.56,key.y))*daylight;
+      vec3 skylobe=normalize(vec3(-key.x,.83,-key.z));
+      vec3 horizon=normalize(vec3(.92*key.z,.41,-.92*key.x));
+      float exposure=mix(.38,1.,daylight)*(1.-smoothstep(8.,14.,length(vViewPosition)));
+      float openSky=exposure*bounce*(1.-lining);
+      vec3 skylightColor=mix(vec3(.54,.709,1.),vec3(1.,.862,.729),dusk);
+      float broadSky=pow(max(.0,dot(worldN,skylobe)*.73+.27),2.);
+      float cheek=pow(max(.0,dot(R,horizon)),8.);
+      float lobe=pow(max(.0,dot(R,skylobe)),6.);
+      float fresnel=pow(1.-clamp(dot(normal,V),0.,1.),4.);
+      if(skinLayer){
+        float skinOpen=.67*bounce+.33*contact;
+        float reflected=(.013+.021*moisture+.118*fresnel)*(.52*lobe+.79*cheek);
+        reflectedLight.indirectSpecular+=vec3(.87,.93,1.)*reflected*skinOpen*exposure*(1.-lining);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*openSky*skylightColor*
+          (.055+.196*broadSky+.071*dusk);
+      }else if(clothLayer){
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*skylightColor*openSky*(.023+.142*broadSky);
+        reflectedLight.indirectSpecular+=skylightColor*openSky*((.019+.055*fresnel)*lobe+.008*cheek);
+      }else{
+        float hairRim=pow(max(.0,dot(R,key)),3.);
+        reflectedLight.indirectSpecular+=openSky*(.014*skylightColor*lobe+
+          .116*hairRim*(.17+fresnel)*vec3(1.,.721,.513)*daylight);
+      }
+    }
+  #endif
   if(eyeLayer){
     // A reflection of the upper sky, expressed in world space. With head
     // motion the highlight slides across a convex cornea independent of

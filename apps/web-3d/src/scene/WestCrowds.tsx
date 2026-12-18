@@ -1,3 +1,4 @@
+import {conversation,type Seatmate} from "./eyeContact";
 import {publicSeatHeight} from "@eden/shared";
 import {westAngle} from "./bayCamera";
 import {useEdenStore} from "../store";
@@ -50,7 +51,7 @@ const seats=benches.flatMap<{bench:number;guests:Subject[]}>(({x,z},bench)=>{
 });
 const swatches=["#e48863","#61777b","#cfab6e","#65a392","#8a4439","#cdcecc","#437ba2","#75934b"];
 
-function Passer({actor,index,bench,offset=0}:{actor:Stroll|Subject;index:number;bench?:number;offset?:number}){
+function Passer({actor,index,bench,offset=0,seatmate}:{seatmate?:Seatmate;actor:Stroll|Subject;index:number;bench?:number;offset?:number}){
   const group=useRef<THREE.Group>(null);
   const body=useMemo(()=>{
     const initial=makePose({x:0,z:0},0);
@@ -111,7 +112,7 @@ function Passer({actor,index,bench,offset=0}:{actor:Stroll|Subject;index:number;
   },-1.2);
   return <group ref={group} visible={false}>
     {ready&&<Resident walker={body} appearance={look} speed={speed} duty={actor.job} prepare={prepare}
-      activity={pair?"talk":actor.doing??"idle"} attention={attention}/>}
+      seatmate={seatmate} activity={pair?"talk":actor.doing??"idle"} attention={attention}/>}
   </group>;
 }
 
@@ -155,6 +156,7 @@ function WalkLights(){
 }
 
 export const WestCrowds=memo(function WestCrowds(){
+  const sight=useMemo(()=>seats.map(()=>conversation()),[]);
   const [near,setNear]=useState(false);
   useFrame(({camera})=>{
     const active=camera.position.x<(near?-164:-182)&&camera.position.z<243&&camera.position.z> -159;
@@ -163,8 +165,9 @@ export const WestCrowds=memo(function WestCrowds(){
   return <>
     <WalkLights/>
     {near&&walks.map((actor,i)=><Passer key={i} actor={actor} index={i}/>)}
-    {near&&seats.flatMap(({bench,guests})=>guests.map((actor,i)=>
-      <Passer key={bench+"-"+i} actor={actor} index={walks.length+2*bench+i} bench={bench} offset={guests.length===1?0:2*i-1}/>
+    {near&&seats.flatMap(({bench,guests},j)=>guests.map((actor,i)=>
+      <Passer key={bench+"-"+i} actor={actor} index={walks.length+2*bench+i} bench={bench}
+        seatmate={guests.length===2?sight[j][i]:undefined} offset={guests.length===1?0:2*i-1}/>
     ))}
   </>;
 });

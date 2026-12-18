@@ -46,9 +46,9 @@ export const cornea=/* glsl */`
   pigment=mix(pigment,vec3(.012,.009,.008),smoothstep(.066,.091,r));
   float pupil=.036+clamp((uFill-.068)*.088,.0,.018);
   pigment=mix(vec3(.002,.0018,.002),pigment,smoothstep(pupil-aa,pupil+.003+aa,r));
-  vec3 white=mix(vec3(.472,.451,.417),vec3(.32,.219,.208),smoothstep(.088,.24,r));
+  vec3 white=mix(vec3(.416,.399,.371),vec3(.254,.174,.165),smoothstep(.088,.24,r));
   diffuseColor.rgb=mix(pigment,white,smoothstep(.091-aa,.092+aa,r));
   vec2 socketPos=vFace.xy-vec2(.50*sign(vFace.x),-.008);
   float shade=1.-smoothstep(-.044,.082,socketPos.y+.69*socketPos.x*socketPos.x);
-  diffuseColor.rgb*=mix(.123,.943,shade)*(1.-.41*smoothstep(.089,.204,r));
+  diffuseColor.rgb*=mix(.115,.826,shade)*(1.-.41*smoothstep(.089,.204,r));
 `;

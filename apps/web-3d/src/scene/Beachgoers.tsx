@@ -93,6 +93,7 @@ function Guest({visitor,tracks}:{visitor:Visitor;tracks:Tracks}){
     const rested=smoothstep(state.dwell,0,1.29);
     b.yaw=turn(b.yaw,direction+(toward-direction)*rested,dt*7.19);
     const talk=trail.friends&&!moving;
+    b.partnerId=talk?"visitor/"+(visitor==="maris"?"dune":"maris"):undefined;
     b.activity=talk?"talk":"idle";
     b.looking=trail.friends?sign*(-.263-.28*Math.sin(.82*t)):Math.sin(.78*t)*.243;
     b.interest=ready(t,trail.friends);

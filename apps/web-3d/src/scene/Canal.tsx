@@ -1,3 +1,4 @@
+import {conversation,type Seatmate} from "./eyeContact";
 import {canalAngle} from "./bayCamera";
 import {wheelFit} from "./steering";
 import {memo,useMemo,useRef,useState} from "react";
@@ -17,7 +18,7 @@ import {useAtmosphere} from "./Atmosphere";
 const crew=[["harbor","willow","journal","orchid"],["courier","director","artist","maker"]] as const;
 const shirts=["#e8e4d9","#4d7183","#aa6955","#d47068","#efddb5","#544039","#5d7b87","#b2886c"];
 
-function Guest({line,id,boat}:{line:number;id:number;boat:Launch}){
+function Guest({line,id,boat,seatmate}:{seatmate?:Seatmate;line:number;id:number;boat:Launch}){
   const [x,z]=launchSeats[id];
   const look=useMemo(()=>wardrobe(residentSeed("west/boat/"+line+"/"+id),crew[line][id],
     shirts[line*4+id],"#dfb994"),[line,id]);
@@ -50,7 +51,7 @@ function Guest({line,id,boat}:{line:number;id:number;boat:Launch}){
     }
   },-1.32);
   return <group position={[x,launchDimensions.deck,z]} rotation={[0,chat?-Math.sign(x)*.337:0,0]}>
-    <Resident duty={id===0?"skipper":id===3?"leisure":id===2?"office":"everyday"} walker={body} appearance={look} speed={speed} prepare={prepare} activity={id===0?"drive":"idle"}/>
+    <Resident seatmate={seatmate} duty={id===0?"skipper":id===3?"leisure":id===2?"office":"everyday"} walker={body} appearance={look} speed={speed} prepare={prepare} activity={id===0?"drive":"idle"}/>
   </group>;
 }
 
@@ -59,6 +60,7 @@ function WaterTaxi({line,data}:{line:number;data:ReturnType<typeof waterTaxi>}){
   const body=useRef<THREE.Group>(null);
   const rim=useRef<THREE.Mesh>(null);
   const boat=useMemo(makeLaunch,[]);
+  const chat=useMemo(conversation,[]);
   const [occupied,setOccupied]=useState(false);
   useFrame(({clock,camera})=>{
     if(!body.current||!rim.current)return;
@@ -91,7 +93,7 @@ function WaterTaxi({line,data}:{line:number;data:ReturnType<typeof waterTaxi>}){
       </mesh>
       <mesh geometry={data.nav}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.653+2.93*lights)}/></mesh>
       <mesh geometry={data.light}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.18+1.37*lights)}/></mesh>
-      {occupied&&crew[line].map((_,i)=><Guest key={i} line={line} boat={boat} id={i}/>)}
+      {occupied&&crew[line].map((_,i)=><Guest key={i} line={line} boat={boat} id={i} seatmate={i>1?chat[i-2]:undefined}/>)}
     </group>
     <BoatWake boat={boat} width={launchDimensions.width} bow={launchDimensions.length/2}/>
   </>;

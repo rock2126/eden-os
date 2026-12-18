@@ -14,7 +14,7 @@ const {clamp,lerp,euclideanModulo:wrap}=MathUtils;
 
 export function westAngle(time:number,choice:WestShot="auto"){
   const t=wrap(time,60);
-  return choice==="auto"?t<10.8?"wheel":t<18.5?"plaza":t<25.61?"bench":t<31.62?"friend":
+  return choice==="auto"?t<10.8?"wheel":t<18.5?"plaza":t<25.61?"bench":t<28.743?"friend":t<31.62?"reply":
     t<37.28?"walk":t<48.726?"bridge":t<53.73?"lights":"reveal":choice;
 }
 
@@ -41,6 +41,11 @@ export function westCamera(time:number,portrait:boolean,aspect:number,p:Vector3,
   }else if(angle==="friend"){
     p.set(-456.522+.047*sin(t*.53),2.014,70.923+.159*sin(t*.474));
     aim.set(-457.663,2.094,71.814);
+  }else if(angle==="reply"){
+    // Reverse over the other shoulder while staying on the plaza side
+    // of the line between the two seated people.
+    p.set(-458.177+.053*sin(t*.53),2.058,71.065+.119*sin(t*.474));
+    aim.set(-457.077,2.058,71.788);
   }else if(angle==="walk"){
     const actor=squareWalk(time);
     const lift=portrait?3.4:2.59;
@@ -123,7 +128,7 @@ export function constrainBay(p:Vector3,aim:Vector3,lens:Lens,ashore:boolean){
   const shot=lens.shot;
   if(ashore){
     p.y=Math.max(shot==="bridge"?.493:1.266,p.y);
-    if(shot==="bench"||shot==="friend"){
+    if(shot==="bench"||shot==="friend"||shot==="reply"){
       p.z=Math.min(71.285,p.z);
       p.x=clamp(p.x,-460.624,-454.223);
     }else if(shot==="plaza")p.z=clamp(p.z,54.812,60.552);

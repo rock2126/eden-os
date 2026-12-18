@@ -14,7 +14,7 @@ import {createGait} from "../src/scene/residentMotion";
 import {lipRadius,lipHeight,positionCup} from "../src/scene/drink";
 import cards from "../src/residentCards.json";
 import {attachTeeth} from "../src/scene/enamel";
-import {eyeFrame} from "../src/scene/eyeContact";
+import {eyeFrame,conversation} from "../src/scene/eyeContact";
 import {attachButtons,buttonPins} from "../src/scene/buttons";
 
 const local=path=>readFileSync(new URL("../public/"+path,import.meta.url));
@@ -90,6 +90,17 @@ describe("resident material and contact data",()=>{
       expect(await sharp(local("materials/"+id+".webp")).metadata())
         .toMatchObject({width:n,height:n,channels:3});
     }
+  });
+
+  it("tracks the other moving seat without passing local boat positions into street traffic",()=>{
+    const [left,right]=conversation();
+    const a={center:new V(-301,1.9,16)},b={center:new V(-302,1.894,16.2)};
+    expect(left(a)).toBeUndefined();
+    expect(right(b)).toBe(a.center);
+    b.center.z+=.43;
+    expect(left(a)).toEqual(new V(-302,1.894,16.63));
+    right();
+    expect(left(a)).toBeUndefined();
   });
 
   it("keeps fitted eyes and teeth aligned in a rotated chair and while speaking",()=>{
