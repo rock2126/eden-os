@@ -1,3 +1,5 @@
+import { ResidentPortrait } from "./ResidentPortrait";
+import { citizenCode, occupation } from "../residents";
 import { useCallback, useEffect, useState } from "react";
 import {
   Brain,
@@ -26,11 +28,12 @@ import {
   Zap,
 } from "lucide-react";
 import {
-  PROFESSION_META,
+  getProfessionMeta,
   WORLD_DISTRICTS,
   buildAgentDailyPlan,
   computeAgentLifeSummary,
   type AgentCognitionPayload,
+  type AgentProfile,
   type DailyPlanSlot,
   type ExecutionMode,
   type MemoryItem,
@@ -111,14 +114,16 @@ export function AgentInspector() {
     [setAgentMemories, setSoulData]
   );
 
-  // Fetch deep memories & soul git history ONLY when selectedAgentId changes (no 10s polling spam!)
+  const chosenAt=snapshot?.careers?.find(c=>c.agentId===selectedAgentId)?.chosenAt;
   useEffect(() => {
     if (!selectedAgentId) return;
     const ctrl = new AbortController();
     setLastAvatarReply(null);
+    setDailyPlan([]);
+    setReflections([]);
     loadAgentDeepData(selectedAgentId, ctrl.signal);
     return () => ctrl.abort();
-  }, [selectedAgentId, loadAgentDeepData]);
+  }, [selectedAgentId, chosenAt, loadAgentDeepData]);
 
   useEffect(() => {
     if (otherActiveAgents.length > 0 && !otherActiveAgents.some((a) => a.id === partnerId)) {
@@ -131,7 +136,7 @@ export function AgentInspector() {
   const isFollowing = cameraMode === "follow";
   const lifeSummary = computeAgentLifeSummary(agent);
   const agentCareer = snapshot?.careers?.find((c) => c.agentId === agent.id);
-  const careerMeta = agentCareer ? PROFESSION_META[agentCareer.profession] : PROFESSION_META.engineer;
+  const careerMeta = getProfessionMeta(agentCareer?.profession,agentCareer?.service);
   const agentRelations = (snapshot?.relationships ?? [])
     .filter((r) => r.agentAId === agent.id || r.agentBId === agent.id)
     .sort((a, b) => b.affinity - a.affinity);
@@ -290,13 +295,14 @@ export function AgentInspector() {
     if (!partnerId) return;
     setBusy(true, "执行基因重组孵化工作流...");
     try {
-      const res = await apiRequest<{ child: { id: string; name: string; generation: number } }>("/api/actions/romance", {
+      const res = await apiRequest<{ child: AgentProfile }>("/api/actions/romance", {
         method: "POST",
         body: JSON.stringify({ agentAId: agent.id, agentBId: partnerId, forceBreeding: true }),
       });
       await refreshAll();
       selectAgent(res.child.id, true);
-      setToast(`🧬 基因重组成功！诞下 Gen-${res.child.generation} 新生命 ${res.child.name}！`, "success");
+      setActiveModal("family");
+      setToast(`欢迎 ${res.child.name} · ${citizenCode(res.child)}，已根据双方家族特征生成外观`, "success");
     } catch (e) {
       setToast(`繁衍未满足条件: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
@@ -396,7 +402,7 @@ export function AgentInspector() {
   const effectiveDailyPlan =
     dailyPlan.length > 0
       ? dailyPlan
-      : buildAgentDailyPlan(agent, agentCareer?.profession ?? "engineer", snapshot?.stats.worldTimeHour ?? 18);
+      : buildAgentDailyPlan(agent, agentCareer?.profession ?? "exploring", snapshot?.stats.worldTimeHour ?? 18,agentCareer?.service);
 
   const tierLabel =
     agent.modelTier === "premium" ? "👑 旗舰脑" : agent.modelTier === "standard" ? "⚡ 标准脑" : "🔋 省电脑";
@@ -404,7 +410,7 @@ export function AgentInspector() {
     lifeSummary.motiveTone === "good" ? "#34d399" : lifeSummary.motiveTone === "warn" ? "#facc15" : "#fb7185";
 
   return (
-    <aside className="hud-glass-strong animate-in drawer-panel-right">
+    <aside className={`hud-glass-strong animate-in drawer-panel-right ${isFollowing?"following":""}`}>
       <div className="sheet-drag-handle" onClick={() => selectAgent(null, false)} />
       {/* Top Switcher & Camera Follow Bar */}
       <div
@@ -434,7 +440,7 @@ export function AgentInspector() {
           >
             {agents.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} · G{a.generation} · {a.balanceCredits}¢
+                {a.name} · {citizenCode(a)} · {a.balanceCredits}¢
               </option>
             ))}
           </select>
@@ -495,12 +501,12 @@ export function AgentInspector() {
                 boxShadow: `0 6px 18px ${agent.traits.primaryColor}44`,
               }}
             >
-              {agent.name.slice(0, 1)}
+              <ResidentPortrait className="resident-thumb" person={agent}/>
             </div>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 15, color: "#f8fafc", display: "flex", alignItems: "center", gap: 6 }}>
                 <span>{agent.name}</span>
-                <span style={{ fontSize: 10, color: "#e879f9", fontWeight: 700 }}>Gen-{agent.generation}</span>
+                <span className="citizen-number" title={`伊甸市民号 · 第 ${agent.generation} 代`}>{citizenCode(agent)}</span>
                 <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>{lifeSummary.wealthClass}</span>
               </div>
               <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
@@ -518,6 +524,10 @@ export function AgentInspector() {
           </div>
         </div>
 
+        {(agentCareer?.service || agentCareer?.motivation)&&<button className="career-note" onClick={()=>setActiveModal("careers")}>
+          {agentCareer?.service && <strong>接单中 · {agentCareer.service}</strong>}
+          {agentCareer?.motivation && <span>{agentCareer.motivation}</span>}
+        </button>}
         {/* Sims-Style Needs & Vitals Meters */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
           <VitalBar label="精力" value={Math.round(agent.energy)} max={100} color={agent.energy < 35 ? "#fb7185" : "#38bdf8"} />
@@ -733,10 +743,10 @@ export function AgentInspector() {
                   </button>
                   <button
                     disabled={busy}
-                    onClick={() => setActiveModal("workshop")}
+                    onClick={() => setActiveModal("careers")}
                     style={btnStyle("rgba(74, 222, 128, 0.14)", "#86efac", "rgba(74, 222, 128, 0.34)")}
                   >
-                    <UserCheck size={13} /> 职业/工坊
+                    <UserCheck size={13} /> 职业意愿
                   </button>
                 </div>
 
@@ -805,7 +815,7 @@ export function AgentInspector() {
                 {/* Traits & Skills */}
                 <div className="hud-card" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8" }}>🧬 基因特质与擅长技能</div>
-                  <div style={{ fontSize: 11, color: "#cbd5e1" }}>原型：{agent.traits.archetype}</div>
+                  <div style={{ fontSize: 11, color: "#cbd5e1" }}>职业意愿 · {agentCareer?.motivation || careerMeta.zhName}</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                     {agent.traits.skills.map((skill) => (
                       <span
@@ -968,6 +978,9 @@ export function AgentInspector() {
         {/* SUB-TAB 3: RELATIONS, MARRIAGE, BREEDING & COURT */}
         {subTab === "relations" && (
           <>
+            {agent.parentAId && agent.parentBId && <button className="btn-soft" onClick={()=>setActiveModal("family")}>
+              <Dna size={14}/> 查看 {agent.name} 的家庭合影
+            </button>}
             {agent.status !== "hibernated" && otherActiveAgents.length > 0 && (
               <div
                 className="hud-card"
@@ -982,10 +995,10 @@ export function AgentInspector() {
                 <div style={{ fontSize: 12, fontWeight: 700, color: "#f472b6", display: "flex", alignItems: "center", gap: 5 }}>
                   <Heart size={13} /> 婚恋、繁衍与纠纷互动
                 </div>
-                <select style={{ fontSize: 12 }} value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
+                <select aria-label="选择互动对象" style={{ fontSize: 12 }} value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
                   {otherActiveAgents.map((other) => (
                     <option key={other.id} value={other.id}>
-                      对象：{other.name} ({other.balanceCredits}¢ · {other.traits.archetype})
+                      {other.name} · {citizenCode(other)} · {other.balanceCredits}¢ · {occupation(other,snapshot?.careers)}
                     </option>
                   ))}
                 </select>
@@ -1020,7 +1033,7 @@ export function AgentInspector() {
                   </button>
                 </div>
                 <div style={{ fontSize: 10, color: "#f9a8d4" }}>
-                  孵化需父母各出 150¢ + 市政生育补贴；离婚按 15% 财富差额自动分割赡养费。
+                  双方各出 150¢，新居民另获市政生育补贴。系统会根据双亲特征和新市民号生成外貌。离婚时按财富差额的 15% 结算赡养费。
                 </div>
               </div>
             )}

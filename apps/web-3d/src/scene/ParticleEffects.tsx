@@ -11,7 +11,7 @@ import { useEdenStore } from "../store";
  * - browse            : cyan orbital radar ring
  */
 export function ParticleEffects() {
-  const snapshot = useEdenStore((s) => s.snapshot);
+  const snapshot = useEdenStore((s) => s.showLabels && s.cameraMode==="orbit" ? s.snapshot : null);
   const activeEffects = useMemo(() => (snapshot?.recentEvents ?? []).slice(0, 8), [snapshot]);
 
   return (

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { ResidentAppearance } from "./appearance";
+export * from "./appearance";
 
 export const DISTRICT_IDS = [
   "plaza",
@@ -49,6 +51,7 @@ export type RelationshipStage = (typeof RELATIONSHIP_STAGES)[number];
 export const MACRO_WEATHERS = ["clear", "typhoon", "bull_market", "love_festival"] as const;
 export type MacroWeather = (typeof MACRO_WEATHERS)[number];
 
+/** Existing specializations with additional recipes. This list is not a constraint on occupations. */
 export const PROFESSIONS = [
   "farmer",
   "artisan",
@@ -61,10 +64,12 @@ export const PROFESSIONS = [
   "artist",
   "lawyer",
 ] as const;
-export type ProfessionId = (typeof PROFESSIONS)[number];
+export type Specialization = (typeof PROFESSIONS)[number];
+export type ProfessionId = string;
+export const EXPLORING = "exploring";
 
 export const PROFESSION_META: Record<
-  ProfessionId,
+  Specialization,
   { zhName: string; emoji: string; specialty: string; color: string }
 > = {
   farmer: { zhName: "生态农夫", emoji: "🌾", specialty: "开垦种菜、培育有机草莓与咖啡豆", color: "#4ade80" },
@@ -78,6 +83,27 @@ export const PROFESSION_META: Record<
   artist: { zhName: "视觉艺术家", emoji: "🎨", specialty: "创作赛博油画、灵魂诗画与社交内容", color: "#f472b6" },
   lawyer: { zhName: "赛博大律师", emoji: "⚖️", specialty: "代理诉讼维权、参与法庭听证与立法", color: "#fb7185" },
 };
+
+export function isSpecialization(value:string):value is Specialization {
+  return Object.prototype.hasOwnProperty.call(PROFESSION_META,value);
+}
+
+export function getProfessionMeta(profession: ProfessionId = EXPLORING, service?:string) {
+  const meta = isSpecialization(profession) ? PROFESSION_META[profession] : profession === EXPLORING
+    ? {zhName:"自由探索", emoji:"🧭", specialty:"先去看看城市，再决定想做什么", color:"#94b5bf"}
+    : {zhName:profession, emoji:"✦", specialty:`独立从事${profession}工作`, color:"#5eead4"};
+  return service ? {...meta,specialty:service} : meta;
+}
+
+const careerText = (length:number) => z.string().max(512)
+  .refine(value => !/[\p{Cc}\p{Cf}]/u.test(value),"请使用单行可见文字")
+  .transform(value => value.normalize("NFKC").trim().replace(/\s+/gu," "))
+  .pipe(z.string().max(length));
+
+export const ProfessionSchema = careerText(36)
+  .refine(value=>/[\p{L}\p{N}]/u.test(value),"请写下职业名称")
+  .transform(value=>value === "自由探索" ? EXPLORING : PROFESSIONS.find(id=>PROFESSION_META[id].zhName===value) ?? value);
+export const CareerServiceSchema = careerText(80);
 
 export const CROP_TYPES = [
   "empty",
@@ -227,6 +253,12 @@ export const BUILD_STYLE_META: Record<
 export interface AgentCareerRecord {
   agentId: string;
   profession: ProfessionId;
+  /** Blank means the resident isn't accepting paid service requests. */
+  service?: string;
+  motivation?: string;
+  source?: "legacy" | "self" | "invitation" | "avatar";
+  chosenAt?: number;
+  lastInvitation?: { profession: ProfessionId; accepted: boolean; reason: string; createdAt: number };
   level: number;
   xp: number;
   updatedAt: number;
@@ -342,6 +374,29 @@ export interface DistrictZone {
   accent: string;
 }
 
+// The first two registered homes retain their original positions. Additional
+// sites leave the farm gates, main roads and storefronts open to foot traffic.
+export const BUILDABLE_LOTS: {x:number;z:number;districtId:DistrictId}[] = [
+  {x:-30,z:22,districtId:"apartments"},
+  {x:22,z:24,districtId:"love_park"},
+  {x:-20,z:12.8,districtId:"apartments"},
+  {x:45,z:-10,districtId:"tech_hub"},
+  {x:-55,z:-15,districtId:"market"},
+  {x:8.5,z:-29,districtId:"tech_hub"},
+  {x:-55,z:7,districtId:"apartments"},
+  {x:-55,z:-7,districtId:"market"},
+  {x:-55,z:0,districtId:"apartments"},
+  {x:45,z:-39,districtId:"tech_hub"},
+  {x:-55,z:-22,districtId:"market"},
+  {x:-55,z:-29,districtId:"market"},
+  {x:-55,z:-36,districtId:"market"},
+  {x:-55,z:-43,districtId:"market"},
+  {x:-47,z:-43,districtId:"market"},
+  {x:-39,z:-43,districtId:"market"},
+  {x:-47,z:-36,districtId:"market"},
+  {x:-39,z:-36,districtId:"market"},
+];
+
 export const WORLD_DISTRICTS: Record<DistrictId, DistrictZone> = {
   plaza: {
     id: "plaza",
@@ -406,6 +461,7 @@ export const WORLD_DISTRICTS: Record<DistrictId, DistrictZone> = {
 };
 
 export interface AgentTraits {
+  appearance?: ResidentAppearance;
   archetype: string;
   personality: string[];
   skills: string[];
@@ -424,6 +480,8 @@ export interface AgentTraits {
 
 export interface AgentProfile {
   id: string;
+  /** Persistent registration number on the public world snapshot. */
+  citizenNumber?: number;
   name: string;
   avatarSeed: string;
   generation: number;
@@ -776,7 +834,8 @@ export const TherapySessionSchema = z.object({
 
 export const SetProfessionSchema = z.object({
   agentId: z.string().min(1),
-  profession: z.enum(PROFESSIONS),
+  profession: ProfessionSchema,
+  service: CareerServiceSchema.default(""),
 });
 
 export const FarmActionSchema = z.object({
@@ -819,7 +878,8 @@ export const ExpandMapSectorSchema = z.object({
 
 export const CreateHumanAvatarSchema = z.object({
   name: z.string().trim().min(1).max(24),
-  profession: z.enum(PROFESSIONS).default("engineer"),
+  profession: ProfessionSchema.default(EXPLORING),
+  service: CareerServiceSchema.default(""),
   bio: z.string().trim().max(160).default("来自现实世界的数字分身，来伊甸城体验生活、交朋友与创业！"),
   primaryColor: z.string().max(24).default("#06b6d4"),
   secondaryColor: z.string().max(24).default("#f472b6"),
@@ -977,12 +1037,13 @@ export interface AgentCognitionPayload {
 export function buildAgentDailyPlan(
   agent: Pick<AgentProfile, "id" | "name" | "balanceCredits" | "energy" | "traits">,
   profession: ProfessionId,
-  worldTimeHour: number
+  worldTimeHour: number,
+  service?:string
 ): DailyPlanSlot[] {
   const h = ((worldTimeHour % 24) + 24) % 24;
-  const careerMeta = PROFESSION_META[profession] ?? PROFESSION_META.engineer;
+  const careerMeta = getProfessionMeta(profession, service);
 
-  const morningTask: Record<ProfessionId, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
+  const morningTask: Record<Specialization, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
     farmer: { title: "生态农庄晨间松土、播种与浇水", location: "东岸生态农庄", districtId: "love_park", emoji: "🌱" },
     artisan: { title: "手工工坊备料、拉坯与打磨原型", location: "创业微店集市", districtId: "market", emoji: "🧶" },
     architect: { title: "海岸地块勘测与 3D 建筑草图", location: "伊甸公寓区", districtId: "apartments", emoji: "📐" },
@@ -995,7 +1056,7 @@ export function buildAgentDailyPlan(
     lawyer: { title: "审阅赛博法庭卷宗与议会法案条款", location: "中央算力广场", districtId: "plaza", emoji: "⚖️" },
   };
 
-  const peakWorkTask: Record<ProfessionId, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
+  const peakWorkTask: Record<Specialization, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
     farmer: { title: "采摘成熟果蔬并送往城中早市变现", location: "东岸生态农庄", districtId: "love_park", emoji: "🌾" },
     artisan: { title: "打造传世级手工艺品并上架集市", location: "创业微店集市", districtId: "market", emoji: "🏺" },
     architect: { title: "承接 3D 房屋建造与室内装潢", location: "伊甸开放寓所", districtId: "apartments", emoji: "🏗️" },
@@ -1008,8 +1069,15 @@ export function buildAgentDailyPlan(
     lawyer: { title: "出席赛博法庭陪审听证与代理维权", location: "中央算力广场", districtId: "plaza", emoji: "🔨" },
   };
 
-  const m = morningTask[profession] ?? morningTask.engineer;
-  const w = peakWorkTask[profession] ?? peakWorkTask.engineer;
+  const exploring = profession === EXPLORING;
+  const m = isSpecialization(profession) ? morningTask[profession] : {
+    title: exploring ? "散步，打听邻居们最近在忙什么" : `准备今天的${careerMeta.zhName}工作`,
+    location: "中央算力广场", districtId: "plaza" as const, emoji: "🌤️",
+  };
+  const w = isSpecialization(profession) && !service ? peakWorkTask[profession] : {
+    title: exploring ? "观察集市需求，试试感兴趣的手艺" : service ? `${careerMeta.zhName} · ${service}` : `练习${careerMeta.zhName}的专业技能`,
+    location:"创业微店集市",districtId:"market" as const,emoji:careerMeta.emoji,
+  };
   const needsMoney = agent.balanceCredits < 450;
   const romantic = agent.traits.romanceDrive >= 0.55;
 
@@ -1039,7 +1107,7 @@ export function buildAgentDailyPlan(
       startHour: 13,
       endHour: 16,
       timeLabel: "13:00–16:00",
-      title: needsMoney ? `高优先级冲刺：${careerMeta.zhName}加班创收` : "星湾极客咖啡馆手冲午休与邻里社交",
+      title: needsMoney ? (exploring ? "看看今天的短工和悬赏" : `${careerMeta.zhName} · 处理委托`) : "星湾极客咖啡馆手冲午休与邻里社交",
       location: needsMoney ? "极客打工街" : "星湾极客咖啡馆",
       districtId: needsMoney ? "tech_hub" : "love_park",
       emoji: needsMoney ? "💼" : "☕",
@@ -1084,9 +1152,15 @@ export function buildAgentDailyPlan(
   }));
 }
 
+export const MODEL_MIN_BALANCE = {premium:1500, standard:400} as const;
+
+export function careerServicePrice(level:number) {
+  return 12+3*Math.min(10, Math.max(1,Math.floor(level)));
+}
+
 export function computeModelTier(balanceCredits: number): ModelTier {
-  if (balanceCredits >= 1500) return "premium";
-  if (balanceCredits >= 400) return "standard";
+  if (balanceCredits >= MODEL_MIN_BALANCE.premium) return "premium";
+  if (balanceCredits >= MODEL_MIN_BALANCE.standard) return "standard";
   return "economy";
 }
 

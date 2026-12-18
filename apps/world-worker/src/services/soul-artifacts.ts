@@ -33,6 +33,7 @@ export class SoulArtifactsService {
       ``,
       `- **Generation**: Gen-${params.generation}`,
       `- **Lineage**: ${params.parentAId && params.parentBId ? `${params.parentAId} × ${params.parentBId}` : "Genesis Founder"}`,
+      ...(params.traits.appearance ? [`- **Appearance**: ${JSON.stringify(params.traits.appearance)}`] : []),
       `- **Archetype**: ${params.traits.archetype}`,
       `- **Personality**: ${params.traits.personality.join(", ")}`,
       `- **Skills**: ${params.traits.skills.join(", ")}`,

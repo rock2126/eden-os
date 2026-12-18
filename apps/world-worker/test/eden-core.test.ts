@@ -70,7 +70,7 @@ describe("Browser Run Visual Preview & Genetic Breeding", () => {
 
     const parentA = mkAgent(0);
     const parentB = mkAgent(1);
-    const out = recombineGenome(parentA, parentB);
+    const out = recombineGenome(parentA, parentB, 17);
 
     expect(out.childName.length).toBeGreaterThan(3);
     expect(out.traits.skills.length).toBeGreaterThanOrEqual(2);

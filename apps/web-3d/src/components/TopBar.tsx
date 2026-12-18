@@ -1,3 +1,4 @@
+import { citizenCode } from "../residents";
 import {
   Clock,
   Compass,
@@ -44,7 +45,7 @@ const MODE_LABEL: Record<DayNightMode, string> = {
   night: "霓虹夜",
   auto: "自动昼夜",
 };
-const PRESET_ORDER: CameraPresetId[] = ["overview", "downtown", "beach", "countryside", "mountains", "islands", "bridge"];
+const PRESET_ORDER: CameraPresetId[] = ["overview", "downtown", "beach", "countryside", "harbor", "mountains", "islands", "bridge"];
 
 /**
  * Industrial single-row floating Command TopBar (48px):
@@ -287,7 +288,7 @@ export function TopBar() {
             }}
           >
             <Crosshair size={12} color="#38bdf8" />
-            <span>正在跟随 {followedAgent.name}</span>
+            <span>正在跟随 {followedAgent.name} · {citizenCode(followedAgent)}</span>
             <button
               onClick={() => setCameraMode("orbit")}
               title="解除跟随并自由旋转"
@@ -342,7 +343,7 @@ export function TopBar() {
       {/* Right: Human Avatar Hub, Command Palette, Environment Utilities & Sims Time-Speed Controls */}
       <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
         <button
-          onClick={() => setActiveModal("avatar")}
+          disabled={!snapshot} onClick={() => setActiveModal("avatar")}
           title={myAvatar ? `打开我的数字分身「${myAvatar.name}」控制台` : "创建你的人类数字分身，加入伊甸城和 AI 居民一起生活"}
           className="pill-btn hide-on-mobile"
           style={{
@@ -449,7 +450,7 @@ export function TopBar() {
         </div>
 
         <button
-          disabled={busy}
+          disabled={busy||!snapshot}
           onClick={triggerExpandFrontier}
           title="立即自主开拓并程序化生成全新连通地图板块"
           className="pill-btn accent-emerald hide-on-mobile"
@@ -460,7 +461,7 @@ export function TopBar() {
         </button>
 
         <button
-          disabled={busy}
+          disabled={busy||!snapshot}
           onClick={triggerTick}
           title="立即推演一个模拟回合"
           style={{
@@ -509,7 +510,7 @@ export function TopBar() {
             }}
           >
             <Crosshair size={11} color="#38bdf8" />
-            <span>跟随 {followedAgent.name}</span>
+            <span>跟随 {followedAgent.name} · {citizenCode(followedAgent)}</span>
             <button
               onClick={() => setCameraMode("orbit")}
               style={{
@@ -528,7 +529,7 @@ export function TopBar() {
         )}
 
         <button
-          disabled={busy}
+          disabled={busy||!snapshot}
           onClick={triggerExpandFrontier}
           className="pill-btn accent-emerald"
           style={{ height: 26, padding: "0 10px", flexShrink: 0 }}

@@ -1,8 +1,9 @@
 import {
+  BUILDABLE_LOTS,
   BUILD_STYLE_META,
   CRAFT_RECIPES,
   CROP_META,
-  PROFESSION_META,
+  EXPLORING,
   type AgentCareerRecord,
   type BuildStyle,
   type BuiltStructureRecord,
@@ -16,20 +17,7 @@ import {
 import type { Env } from "../env";
 import { publishNews } from "./civilization-engine";
 import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "./ledger";
-import { createSocialPost, recordSoulCommit } from "./society-expansion";
-
-const GENESIS_PROFESSIONS: Record<string, ProfessionId> = {
-  "agent-nova": "engineer",
-  "agent-lyra": "artist",
-  "agent-orion": "architect",
-  "agent-aria": "journalist",
-  "agent-kael": "artisan",
-  "agent-vera": "chef",
-  "agent-flux": "trader",
-  "agent-sage": "doctor",
-  "agent-cipher": "lawyer",
-  "agent-pixel": "farmer",
-};
+import { createSocialPost } from "./society-expansion";
 
 // 9 raised 3D farm plots arranged in a 3x3 sunny coastal Eco-Farm grid (east of Starlight Park)
 const FARM_PLOT_COORDS: Array<{ index: number; x: number; z: number; initCrop: CropType; initStage: number; initOwner: string | null }> = [
@@ -44,22 +32,6 @@ const FARM_PLOT_COORDS: Array<{ index: number; x: number; z: number; initCrop: C
   { index: 8, x: 34, z: 16, initCrop: "empty", initStage: 0, initOwner: null },
 ];
 
-// Scenic buildable 3D lots along the perimeter of Eden City (no road/building overlaps)
-const BUILDABLE_LOTS: Array<{ x: number; z: number; districtId: DistrictId }> = [
-  { x: -30, z: 22, districtId: "apartments" },
-  { x: -22, z: 25, districtId: "apartments" },
-  { x: 22, z: 24, districtId: "love_park" },
-  { x: 32, z: 24, districtId: "love_park" },
-  { x: -32, z: -22, districtId: "market" },
-  { x: -24, z: -26, districtId: "market" },
-  { x: 28, z: -24, districtId: "tech_hub" },
-  { x: 36, z: -16, districtId: "tech_hub" },
-  { x: -35, z: 4, districtId: "apartments" },
-  { x: 38, z: -2, districtId: "tech_hub" },
-  { x: -12, z: 27, districtId: "apartments" },
-  { x: 12, z: 27, districtId: "love_park" },
-];
-
 export function computeCareerLevel(xp: number): number {
   return Math.min(10, Math.floor(xp / 100) + 1);
 }
@@ -67,28 +39,10 @@ export function computeCareerLevel(xp: number): number {
 export async function ensureLifeSeeded(env: Env): Promise<void> {
   const now = Date.now();
 
-  // Seed default professions for all existing agents missing a career row
-  const agentsRes = await env.DB.prepare("SELECT id FROM agents").all<{ id: string }>();
-  const existingCareers = await env.DB.prepare("SELECT agent_id FROM agent_careers").all<{ agent_id: string }>();
-  const hasCareer = new Set((existingCareers.results ?? []).map((r) => r.agent_id));
-  const professionList = Object.keys(PROFESSION_META) as ProfessionId[];
-
-  const careerStmts: D1PreparedStatement[] = [];
-  for (let i = 0; i < (agentsRes.results ?? []).length; i++) {
-    const id = agentsRes.results![i].id;
-    if (!hasCareer.has(id)) {
-      const prof = GENESIS_PROFESSIONS[id] ?? professionList[i % professionList.length];
-      careerStmts.push(
-        env.DB.prepare(
-          `INSERT OR IGNORE INTO agent_careers (agent_id, profession, level, xp, updated_at)
-           VALUES (?, ?, 2, 120, ?)`
-        ).bind(id, prof, now)
-      );
-    }
-  }
-  if (careerStmts.length > 0) {
-    await env.DB.batch(careerStmts);
-  }
+  // A new resident has no assigned role, experience or public offer.
+  await env.DB.prepare(`INSERT OR IGNORE INTO agent_careers (agent_id, profession, level, xp, updated_at)
+    SELECT a.id, ?, 1, 0, ? FROM agents a LEFT JOIN agent_careers c ON c.agent_id=a.id
+    WHERE c.agent_id IS NULL`).bind(EXPLORING,now).run();
 
   // Seed 9 Eco-Farm plots
   const plotCnt = await env.DB.prepare("SELECT COUNT(*) as cnt FROM farm_plots").first<{ cnt: number }>();
@@ -139,7 +93,7 @@ async function grantCareerXp(env: Env, agentId: string, xpDelta: number): Promis
   const row = await env.DB.prepare("SELECT profession, xp FROM agent_careers WHERE agent_id = ?")
     .bind(agentId)
     .first<{ profession: ProfessionId; xp: number }>();
-  const profession = row?.profession ?? "engineer";
+  const profession = row?.profession ?? EXPLORING;
   const nextXp = Number(row?.xp ?? 0) + xpDelta;
   const nextLevel = computeCareerLevel(nextXp);
   await env.DB.prepare(
@@ -150,36 +104,6 @@ async function grantCareerXp(env: Env, agentId: string, xpDelta: number): Promis
     .bind(agentId, profession, nextLevel, nextXp, Date.now(), nextLevel, nextXp, Date.now())
     .run();
   return { level: nextLevel, xp: nextXp, profession };
-}
-
-export async function setAgentProfession(env: Env, params: { agentId: string; profession: ProfessionId }) {
-  await ensureLifeSeeded(env);
-  const row = await env.DB.prepare("SELECT id, name FROM agents WHERE id = ?")
-    .bind(params.agentId)
-    .first<{ id: string; name: string }>();
-  if (!row) throw new Error("Agent not found");
-
-  const meta = PROFESSION_META[params.profession];
-  const now = Date.now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO agent_careers (agent_id, profession, level, xp, updated_at)
-       VALUES (?, ?, 1, 20, ?)
-       ON CONFLICT(agent_id) DO UPDATE SET profession = ?, updated_at = ?`
-    ).bind(params.agentId, params.profession, now, params.profession, now),
-    env.DB.prepare(
-      `UPDATE agents SET thought = ?, current_action = ? WHERE id = ?`
-    ).bind(`我刚刚正式转职成为一名「${meta.zhName}」，准备在城里大展身手！`, `新职业: ${meta.zhName}`, params.agentId),
-  ]);
-
-  await recordSoulCommit(env, {
-    agentId: params.agentId,
-    message: `feat(career): 转职成为 ${meta.emoji} ${meta.zhName}`,
-    soulMarkdown: `# ${row.name}\n当前职业：${meta.zhName}（${meta.specialty}）`,
-    diffSummary: `+ profession: ${params.profession} (${meta.zhName})`,
-  });
-
-  return { agentId: params.agentId, agentName: row.name, profession: params.profession, zhName: meta.zhName };
 }
 
 export interface FarmActionResult {
@@ -582,7 +506,9 @@ export async function loadLifeData(env: Env): Promise<{
 }> {
   await ensureLifeSeeded(env);
   const [careerRes, plotRes, craftRes, buildRes] = await Promise.all([
-    env.DB.prepare("SELECT * FROM agent_careers").all<Record<string, unknown>>(),
+    env.DB.prepare(`SELECT c.*,i.profession AS invited_profession, i.reason AS invited_reason,
+      i.accepted AS invited_accepted, i.created_at AS invited_at
+      FROM agent_careers c LEFT JOIN career_invitations i ON i.agent_id=c.agent_id`).all<Record<string, unknown>>(),
     env.DB.prepare(
       `SELECT f.*, a.name as owner_name FROM farm_plots f
        LEFT JOIN agents a ON a.id = f.owner_agent_id
@@ -604,6 +530,12 @@ export async function loadLifeData(env: Env): Promise<{
     careers: (careerRes.results ?? []).map((r) => ({
       agentId: String(r.agent_id),
       profession: r.profession as ProfessionId,
+      service: String(r.service ?? ""),
+      motivation: String(r.motivation ?? ""),
+      source: r.source as AgentCareerRecord["source"],
+      chosenAt: r.chosen_at ? Number(r.chosen_at) : undefined,
+      lastInvitation: r.invited_profession ? {profession:String(r.invited_profession),reason:String(r.invited_reason),
+        accepted: Boolean(r.invited_accepted),createdAt:Number(r.invited_at)} : undefined,
       level: Number(r.level ?? 1),
       xp: Number(r.xp ?? 0),
       updatedAt: Number(r.updated_at ?? Date.now()),

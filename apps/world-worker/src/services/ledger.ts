@@ -1,5 +1,5 @@
 import {
-  computeModelTier,
+  computeModelTier, MODEL_MIN_BALANCE, EXPLORING, getProfessionMeta, careerServicePrice, type AgentCareerRecord,
   type AgentProfile,
   type LedgerEntry,
   type ModelTier,
@@ -330,6 +330,51 @@ export class LedgerService {
   }
 
   /**
+   * The offer is rechecked in the same D1 transaction as the two balances.
+   * A withdrawn offer, stale location, insufficient funds or replay produces
+   * no new entry, so none of the guarded work/XP updates can fire either.
+   */
+  async bookCareerService(buyer:AgentProfile, provider:AgentProfile, career:AgentCareerRecord, tick:number) {
+    if (!career.chosenAt || !career.service || career.profession===EXPLORING ||
+        provider.id!==career.agentId || buyer.id===provider.id ||
+        (buyer.traits.isHumanAvatar&&!buyer.traits.autoPilot)) return null;
+    const entry=makeId("led"), now=Date.now();
+    const fee=careerServicePrice(career.level);
+    const profession=getProfessionMeta(career.profession).zhName;
+    const booked="EXISTS (SELECT 1 FROM ledger_entries WHERE id=?)";
+    const [payment]=await this.db.batch([
+      this.db.prepare(`INSERT INTO ledger_entries
+        (id,idempotency_key,from_account,to_account,amount,category,ref_id,created_at)
+        SELECT ?,?,?,?,?,'service_fee',?,? FROM agent_careers c
+        JOIN agents p ON p.id=c.agent_id JOIN agents b ON b.id=?
+        WHERE p.id=? AND p.id != b.id AND p.status NOT IN ('working','hibernated')
+          AND b.status NOT IN ('working','hibernated') AND p.energy>=35 AND b.balance_credits>=?
+          AND c.chosen_at=? AND c.service=? AND c.level=? AND c.profession=?
+          AND p.pos_x=? AND p.pos_z=?
+        ON CONFLICT(idempotency_key) DO NOTHING`)
+        .bind(entry,`career:${tick}:${buyer.id}`,`agent:${buyer.id}`,`agent:${provider.id}`,fee,
+          `career:${career.profession}`,now,buyer.id,provider.id,fee+40,career.chosenAt,
+          career.service,career.level,career.profession,provider.position.x,provider.position.z),
+      this.db.prepare(`UPDATE agents SET balance_credits=balance_credits-?,energy=MAX(0,energy-3),
+        mood=MIN(100,mood+5),district_id=?,pos_x=?,pos_z=?,thought=?,current_action=?
+        WHERE id=? AND ${booked}`)
+        .bind(fee,provider.districtId,provider.position.x,provider.position.z,
+          `我请${provider.name}帮忙，付了${fee}¢。${career.service}`,`与${provider.name}会面 · ${profession}`,buyer.id,entry),
+      this.db.prepare(`UPDATE agents SET balance_credits=balance_credits+?,energy=MAX(0,energy-5),
+        thought=?,current_action=? WHERE id=? AND ${booked}`)
+        .bind(fee,`为${buyer.name}完成委托，收到${fee}¢。`,`${profession} · ${career.service}`,provider.id,entry),
+      this.db.prepare(`UPDATE agents SET model_tier=CASE WHEN balance_credits>=? THEN 'premium'
+        WHEN balance_credits>=? THEN 'standard' ELSE 'economy' END
+        WHERE id IN (?,?) AND ${booked}`)
+        .bind(MODEL_MIN_BALANCE.premium,MODEL_MIN_BALANCE.standard,buyer.id,provider.id,entry),
+      this.db.prepare(`UPDATE agent_careers SET xp=xp+25,level=MIN(10,CAST((xp+25)/100 AS INTEGER)+1),updated_at=?
+        WHERE agent_id=? AND ${booked}`).bind(now,provider.id,entry)
+    ]);
+    return payment.meta.changes ? {entryId:entry,fee,profession} : null;
+  }
+
+
+  /**
    * Charge compute tax tied to AI Gateway token usage. Triggers tier downgrade or hibernation.
    */
   async chargeComputeTax(params: {
@@ -406,49 +451,46 @@ export class LedgerService {
     childId: string;
     perParentCredits: number;
     workflowId: string;
-  }): Promise<{ childSeedBalance: number; replay: boolean }> {
-    const keyA = `birth_fund:${params.workflowId}:a`;
-    const existing = await this.hasIdempotencyKey(keyA);
-    if (existing) {
-      return { childSeedBalance: params.perParentCredits * 2, replay: true };
-    }
-
-    const [pA, pB] = await Promise.all([
-      this.db.prepare("SELECT balance_credits FROM agents WHERE id = ?").bind(params.parentAId).first<{ balance_credits: number }>(),
-      this.db.prepare("SELECT balance_credits FROM agents WHERE id = ?").bind(params.parentBId).first<{ balance_credits: number }>(),
-    ]);
-
-    if (!pA || !pB) throw new Error("Parent agent not found");
-    if (pA.balance_credits < params.perParentCredits || pB.balance_credits < params.perParentCredits) {
+  }): Promise<{ childId:string;childSeedBalance: number; replay: boolean }> {
+    const {parentAId,parentBId,perParentCredits,childId,workflowId}=params;
+    if(parentAId===parentBId || !Number.isSafeInteger(perParentCredits) || perParentCredits<=0)
+      throw new Error("Invalid birth fund");
+    const keyA = `birth_fund:${workflowId}:a`, keyB=`birth_fund:${workflowId}:b`;
+    const previous=async()=>{
+      const a=await this.hasIdempotencyKey(keyA);
+      if(!a)return null;
+      const b=await this.hasIdempotencyKey(keyB);
+      if(!a.refId || !b || a.refId!==b.refId || a.fromAccount!==`agent:${parentAId}` || b.fromAccount!==`agent:${parentBId}`)
+        throw new Error("Birth workflow does not match registered parents");
+      return {childId:a.refId,childSeedBalance:a.amount+b.amount,replay:true};
+    };
+    const prior=await previous();
+    if(prior)return prior;
+    const now=Date.now();
+    // The reservation and both debits share a single D1 transaction. Comparing
+    // the balances here also prevents racing births from spending the same funds.
+    const reserve=this.db.prepare(`INSERT INTO citizen_registry (agent_id)
+      SELECT ? WHERE (SELECT COUNT(*) FROM agents WHERE id IN (?,?)
+        AND status!='hibernated' AND balance_credits>=?)=2`)
+      .bind(childId,parentAId,parentBId,perParentCredits);
+    const contribution=(key:string,parent:string)=>this.db.prepare(
+      `INSERT INTO ledger_entries (id,idempotency_key,from_account,to_account,amount,category,ref_id,created_at)
+       SELECT ?,?,?,?,?,'birth_fund',?,? WHERE changes()=1`
+    ).bind(makeId("led"),key,`agent:${parent}`,`agent:${childId}`,perParentCredits,childId,now);
+    const pay=this.db.prepare(`UPDATE agents SET balance_credits=balance_credits-?,
+       model_tier=CASE WHEN balance_credits-?>=? THEN 'premium' WHEN balance_credits-?>=? THEN 'standard' ELSE 'economy' END
+       WHERE id IN (?,?) AND changes()=1`)
+      .bind(perParentCredits,perParentCredits,MODEL_MIN_BALANCE.premium,perParentCredits,MODEL_MIN_BALANCE.standard,parentAId,parentBId);
+    try{
+      const [result]=await this.db.batch([reserve,contribution(keyA,parentAId),contribution(keyB,parentBId),pay]);
+      if(result.meta.changes===1)return {childId,childSeedBalance:perParentCredits*2,replay:false};
       throw new Error("Parents lack sufficient birth fund credits");
+    }catch(error){
+      // A second invocation may have finished the same workflow while we waited.
+      const replay=await previous();
+      if(replay)return replay;
+      throw error;
     }
-
-    const nextA = pA.balance_credits - params.perParentCredits;
-    const nextB = pB.balance_credits - params.perParentCredits;
-    const now = Date.now();
-
-    await this.db.batch([
-      this.db
-        .prepare(
-          `INSERT INTO ledger_entries (id, idempotency_key, from_account, to_account, amount, category, ref_id, created_at)
-           VALUES (?, ?, ?, ?, ?, 'birth_fund', ?, ?)`
-        )
-        .bind(makeId("led"), keyA, `agent:${params.parentAId}`, `agent:${params.childId}`, params.perParentCredits, params.childId, now),
-      this.db
-        .prepare(
-          `INSERT INTO ledger_entries (id, idempotency_key, from_account, to_account, amount, category, ref_id, created_at)
-           VALUES (?, ?, ?, ?, ?, 'birth_fund', ?, ?)`
-        )
-        .bind(makeId("led"), `birth_fund:${params.workflowId}:b`, `agent:${params.parentBId}`, `agent:${params.childId}`, params.perParentCredits, params.childId, now),
-      this.db
-        .prepare("UPDATE agents SET balance_credits = ?, model_tier = ? WHERE id = ?")
-        .bind(nextA, computeModelTier(nextA), params.parentAId),
-      this.db
-        .prepare("UPDATE agents SET balance_credits = ?, model_tier = ? WHERE id = ?")
-        .bind(nextB, computeModelTier(nextB), params.parentBId),
-    ]);
-
-    return { childSeedBalance: params.perParentCredits * 2, replay: false };
   }
 }
 
@@ -473,6 +515,7 @@ export function rowToAgentProfile(row: Record<string, unknown>): AgentProfile {
     id: String(row.id),
     name: String(row.name),
     avatarSeed: String(row.avatar_seed),
+    ...(row.citizen_number != null ? { citizenNumber: Number(row.citizen_number) } : {}),
     generation: Number(row.generation ?? 1),
     parentAId: row.parent_a_id ? String(row.parent_a_id) : null,
     parentBId: row.parent_b_id ? String(row.parent_b_id) : null,

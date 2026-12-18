@@ -1,17 +1,20 @@
+import { ResidentPortrait } from "./ResidentPortrait";
 import { useState } from "react";
 import { Briefcase, Car, Hammer, Home, MapPin, Sparkles, Sprout } from "lucide-react";
 import {
   BUILD_STYLE_META,
   CRAFT_RECIPES,
   CROP_META,
-  PROFESSION_META,
+  getProfessionMeta,
   type BuildStyle,
   type CraftItemType,
   type CropType,
-  type ProfessionId,
+
   type WorldSnapshot,
 } from "@eden/shared";
 import { apiRequest, useEdenStore } from "../store";
+import { CareerEditor } from "./CareerFields";
+import { citizenCode } from "../residents";
 import { ModalShell } from "./ModalShell";
 
 type LifeTab = "farm" | "craft" | "build" | "careers";
@@ -19,7 +22,7 @@ type LifeTab = "farm" | "craft" | "build" | "careers";
 const CROP_KEYS = Object.keys(CROP_META) as Array<Exclude<CropType, "empty">>;
 const CRAFT_KEYS = Object.keys(CRAFT_RECIPES) as CraftItemType[];
 const BUILD_KEYS = Object.keys(BUILD_STYLE_META) as BuildStyle[];
-const PROFESSION_KEYS = Object.keys(PROFESSION_META) as ProfessionId[];
+
 
 export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const snapshot = useEdenStore((s) => s.snapshot);
@@ -30,10 +33,12 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
   const busy = useEdenStore((s) => s.busy);
   const setBusy = useEdenStore((s) => s.setBusy);
 
-  const [tab, setTab] = useState<LifeTab>("farm");
+  const openCareers = useEdenStore(s=>s.activeModal==="careers");
+  const selectedAgentId=useEdenStore(s=>s.selectedAgentId);
+  const [tab, setTab] = useState<LifeTab>(openCareers?"careers":"farm");
   const agents = snapshot?.agents ?? [];
   const activeAgents = agents.filter((a) => a.status !== "hibernated");
-  const [selectedWorkerId, setSelectedWorkerId] = useState("");
+  const [selectedWorkerId, setSelectedWorkerId] = useState(openCareers?selectedAgentId??"":"");
   const [selectedCrop, setSelectedCrop] = useState<Exclude<CropType, "empty">>("strawberry");
   const [selectedCraft, setSelectedCraft] = useState<CraftItemType>("ceramic_vase");
   const [craftCustomName, setCraftCustomName] = useState("");
@@ -53,6 +58,7 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
         ? myAvatarId
         : activeAgents[0]?.id ?? "agent-nova";
 
+  const worker=activeAgents.find(a=>a.id===workerId);
   const refresh = async () => {
     const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
     setSnapshot(snap);
@@ -156,22 +162,6 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
     }
   };
 
-  const handleSwitchCareer = async (agentId: string, profession: ProfessionId) => {
-    setBusy(true, "办理职业转职...");
-    try {
-      const res = await apiRequest<{ agentName: string; zhName: string }>("/api/life/career", {
-        method: "POST",
-        body: JSON.stringify({ agentId, profession }),
-      });
-      await refresh();
-      setToast(`👔 ${res.agentName} 已正式转职成为「${res.zhName}」！`, "success");
-    } catch (e) {
-      setToast(`转职失败: ${e instanceof Error ? e.message : String(e)}`, "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleDailyEvent = async (kind: string) => {
     setBusy(true, "触发日常烟火事件...");
     try {
@@ -199,18 +189,18 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
       onClose={onClose}
       accent="#4ade80"
       icon={<Sprout size={18} />}
-      title="城乡生活工坊 · 农村种菜 / 手工料理 / 3D 建房 / 10 大职业"
-      subtitle="西边赛博摩天都市 · 东岸田园风车农村 · 任意建筑与农田均支持一键 3D 镜头定位"
+      title="城乡生活工坊"
+      subtitle="种植、手作、建造，或和居民聊聊他们想做的事"
       headerRight={
-        <label style={{ fontSize: 11, color: "#cbd5e1", display: "flex", alignItems: "center", gap: 6 }}>
-          指派居民：
-          <select value={workerId} onChange={(e) => setSelectedWorkerId(e.target.value)} style={{ fontSize: 11 }}>
+        <label style={{ fontSize: 11, color: "#cbd5e1", display: "flex", alignItems: "center", gap: 6, minWidth:0,whiteSpace:"nowrap" }}>
+          当前居民
+          <select aria-label="当前居民" value={workerId} onChange={(e) => setSelectedWorkerId(e.target.value)} style={{ fontSize: 11,minWidth:0,flex:1,maxWidth:"min(58vw,340px)" }}>
             {activeAgents.map((a) => {
               const c = careers.find((x) => x.agentId === a.id);
-              const pm = c ? PROFESSION_META[c.profession] : PROFESSION_META.engineer;
+              const pm = getProfessionMeta(c?.profession,c?.service);
               return (
                 <option key={a.id} value={a.id}>
-                  {pm.emoji} {a.name} ({pm.zhName} Lv.{c?.level ?? 1} · {a.balanceCredits}¢)
+                  {pm.emoji} {a.name} · {citizenCode(a)} ({pm.zhName} Lv.{c?.level ?? 1} · {a.balanceCredits}¢)
                 </option>
               );
             })}
@@ -230,7 +220,7 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
           <Home size={14} /> 3D 建造房间 ({builtStructures.length} 栋)
         </button>
         <button onClick={() => setTab("careers")} style={tabStyle(tab === "careers", "#e879f9")}>
-          <Briefcase size={14} /> 10 大职业 & 烟火事件
+          <Briefcase size={14} /> 职业与日常
         </button>
       </div>
 
@@ -474,6 +464,23 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
       {/* TAB 4: CAREERS & DAILY SLICE-OF-LIFE */}
       {tab === "careers" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="career-intro">
+            <strong>每个居民都能选择自己的职业</strong>
+            <span>分身可以自由填写职业，也能暂时放下工作。AI 居民会自己发现兴趣，也可以接受或婉拒你的邀请。</span>
+          </div>
+          {worker && <CareerEditor key={worker.id} agent={worker} career={careers.find(c=>c.agentId===worker.id)} onRefresh={refresh}/>}
+          <div className="career-roster">
+            {activeAgents.map(a=>{
+              const c=careers.find(x=>x.agentId===a.id);
+              const pm=getProfessionMeta(c?.profession,c?.service);
+              return <button type="button" key={a.id} aria-pressed={a.id===workerId} onClick={()=>setSelectedWorkerId(a.id)}
+                title={c?.motivation || pm.specialty}>
+                <ResidentPortrait className="resident-portrait" person={a}/>
+                <span><strong>{a.name} <span className="citizen-number">{citizenCode(a)}</span></strong>
+                  <span style={{color:pm.color}}>{pm.zhName} · Lv.{c?.level??1} {c?.service?" · 接单中":""}</span></span>
+              </button>;
+            })}
+          </div>
           <div className="hud-card" style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             <div style={{ fontSize: 13, fontWeight: 800, color: "#f472b6", display: "flex", alignItems: "center", gap: 6 }}>
               <Sparkles size={14} /> 一键触发日常烟火气事件（城市 + 农村 + 敞篷跑车）
@@ -497,42 +504,6 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 9 }}>
-            {activeAgents.map((a) => {
-              const c = careers.find((x) => x.agentId === a.id);
-              const prof = c?.profession ?? "engineer";
-              const pm = PROFESSION_META[prof];
-              return (
-                <div
-                  key={a.id}
-                  className="hud-card"
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: "#f8fafc" }}>
-                      {a.name}{" "}
-                      <span style={{ fontSize: 11, color: pm.color }}>
-                        {pm.emoji} {pm.zhName} Lv.{c?.level ?? 1}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 10, color: "#94a3b8", marginTop: 2 }}>{pm.specialty}</div>
-                  </div>
-                  <select
-                    disabled={busy}
-                    value={prof}
-                    onChange={(e) => handleSwitchCareer(a.id, e.target.value as ProfessionId)}
-                    style={{ fontSize: 11, maxWidth: 132 }}
-                  >
-                    {PROFESSION_KEYS.map((pk) => (
-                      <option key={pk} value={pk}>
-                        {PROFESSION_META[pk].emoji} {PROFESSION_META[pk].zhName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })}
-          </div>
         </div>
       )}
     </ModalShell>

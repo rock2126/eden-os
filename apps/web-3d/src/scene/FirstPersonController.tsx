@@ -96,7 +96,8 @@ export function FirstPersonController() {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (useEdenStore.getState().gamePhase !== "playing") return;
+      const state=useEdenStore.getState();
+      if (state.gamePhase!=="playing" || state.commandPaletteOpen || state.activeModal || e.ctrlKey||e.altKey||e.metaKey) return;
 
       keys.current[e.code] = true;
 
@@ -109,7 +110,7 @@ export function FirstPersonController() {
         return;
       }
 
-      if (e.code === "KeyV") {
+      if (!e.repeat && e.code === "KeyV") {
         const cur = useEdenStore.getState().cameraMode;
         const next = cur === "first_person" ? "orbit" : "first_person";
         useEdenStore.getState().setCameraMode(next);
@@ -126,9 +127,12 @@ export function FirstPersonController() {
       keys.current[e.code] = false;
     };
 
+    const clearKeys=()=>{keys.current={};};
+    window.addEventListener("blur",clearKeys);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     return () => {
+      window.removeEventListener("blur",clearKeys);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
@@ -294,7 +298,8 @@ export function FirstPersonController() {
       nextRawZ,
       PLAYER_RADIUS,
       state.snapshot?.builtStructures,
-      state.snapshot?.mapSectors
+      state.snapshot?.mapSectors,
+      camera.position
     );
     camera.position.x = resolved.x;
     camera.position.z = resolved.z;
@@ -341,7 +346,7 @@ export function FirstPersonController() {
     }
 
     // Live sync Human Digital Avatar coordinates to world server while walking in 1st-person!
-    if (state.myAvatarId) {
+    if (state.myAvatarId && state.snapshot?.agents.some(a=>a.id===state.myAvatarId)) {
       avatarServerSyncTimer.current += dt;
       if (avatarServerSyncTimer.current >= 2.2) {
         avatarServerSyncTimer.current = 0;

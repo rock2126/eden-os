@@ -1,4 +1,4 @@
-import type { AgentProfile, AgentTraits } from "@eden/shared";
+import { inheritAppearance,type AgentProfile, type AgentTraits } from "@eden/shared";
 
 const MUTATION_SKILLS = [
   "量子编排",
@@ -12,33 +12,24 @@ const MUTATION_SKILLS = [
 
 const MUTATION_PERSONALITIES = ["天马行空", "极度自律", "浪漫叛逆", "天然呆", "商业奇才", "毒舌暖心"];
 
-function blendHexColors(hexA: string, hexB: string): string {
-  const parse = (h: string) => [
-    parseInt(h.slice(1, 3), 16) || 120,
-    parseInt(h.slice(3, 5), 16) || 180,
-    parseInt(h.slice(5, 7), 16) || 220,
-  ];
-  const a = parse(hexA);
-  const b = parse(hexB);
-  const mix = a.map((v, i) => Math.min(255, Math.max(0, Math.round((v + b[i]) / 2 + 18))));
-  return `#${mix.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
-}
-
-export function recombineGenome(parentA: AgentProfile, parentB: AgentProfile): {
+export function recombineGenome(parentA: AgentProfile, parentB: AgentProfile,citizenNumber:number): {
   childName: string;
   traits: AgentTraits;
   ancestralWisdom: string;
 } {
-  const prefix = parentA.name.slice(0, Math.ceil(parentA.name.length / 2));
-  const suffix = parentB.name.slice(Math.floor(parentB.name.length / 2));
-  const childName = `${prefix}${suffix}-${Math.floor(10 + Math.random() * 89)}`;
-
-  const mutationSkill = MUTATION_SKILLS[Math.floor(Math.random() * MUTATION_SKILLS.length)];
-  const mutationPersonality =
-    MUTATION_PERSONALITIES[Math.floor(Math.random() * MUTATION_PERSONALITIES.length)];
+  const generation = Math.max(parentA.generation,parentB.generation)+1;
+  const appearance=inheritAppearance(parentA,parentB,citizenNumber,generation);
+  const seed=appearance.seed;
+  const [first,second]=[parentA,parentB].map(p=>Array.from(p.name.replace(/-\d+$/u,"")));
+  const prefix=first.slice(0,Math.ceil(first.length/2)).join("");
+  const suffix=second.slice(Math.floor(second.length/2)).join("");
+  const childName=`${prefix}${suffix}-${citizenNumber}`;
+  const mutationSkill=MUTATION_SKILLS[seed%MUTATION_SKILLS.length];
+  const mutationPersonality=MUTATION_PERSONALITIES[(seed>>>12)%MUTATION_PERSONALITIES.length];
 
   const traits: AgentTraits = {
-    archetype: `${parentA.traits.archetype.slice(0, 2)}×${parentB.traits.archetype.slice(-2)}新生代`,
+    appearance,
+    archetype: `第 ${generation} 代市民`,
     personality: [
       parentA.traits.personality[0] ?? "敏锐",
       parentB.traits.personality[0] ?? "温柔",
@@ -46,13 +37,13 @@ export function recombineGenome(parentA: AgentProfile, parentB: AgentProfile): {
     ],
     skills: Array.from(
       new Set([
-        parentA.traits.skills[0] ?? "Code Mode",
-        parentB.traits.skills[0] ?? "社交沟通",
+        ...parentA.traits.skills.slice(0,1),
+        ...parentB.traits.skills.slice(0,1),
         mutationSkill,
       ])
     ),
-    primaryColor: blendHexColors(parentA.traits.primaryColor, parentB.traits.primaryColor),
-    secondaryColor: blendHexColors(parentA.traits.secondaryColor, parentB.traits.secondaryColor),
+    primaryColor: appearance.outfit,
+    secondaryColor: appearance.accent,
     riskTolerance: Number(((parentA.traits.riskTolerance + parentB.traits.riskTolerance) / 2).toFixed(2)),
     sociability: Number(((parentA.traits.sociability + parentB.traits.sociability) / 2).toFixed(2)),
     romanceDrive: Number(((parentA.traits.romanceDrive + parentB.traits.romanceDrive) / 2).toFixed(2)),

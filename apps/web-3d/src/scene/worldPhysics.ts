@@ -1,3 +1,5 @@
+import { inStreet,streets,farmRails } from "./streetLayout";
+import { ISLANDS, beachHeight, eastHeight, islandHeight, northHeight, westDeckHeight, pierHeight, smooth } from "./terrain";
 import type { BuiltStructureRecord, FarmPlotRecord, MacroWeather, MapSectorRecord } from "@eden/shared";
 
 export interface BuildingSpec {
@@ -23,25 +25,25 @@ export interface AabbCollider {
  */
 export const SKYLINE_BUILDINGS: BuildingSpec[] = [
   // Tech Hub Northeast Towers
-  { x: 28, z: -22, w: 6.8, h: 26, d: 6.8, theme: "cyan", neon: "#22d3ee" },
-  { x: 36, z: -15, w: 7.4, h: 34, d: 7.4, theme: "cyan", neon: "#38bdf8", hasHelipad: true },
+  { x: 28, z: -28, w: 6.8, h: 26, d: 6.8, theme: "cyan", neon: "#22d3ee" },
+  { x: 36, z: -11, w: 7.4, h: 34, d: 7.4, theme: "cyan", neon: "#38bdf8", hasHelipad: true },
   { x: 17, z: -28, w: 6.4, h: 24, d: 6.0, theme: "cyan", neon: "#0ea5e9" },
   { x: 38, z: -28, w: 8.4, h: 42, d: 8.0, theme: "cyan", neon: "#38bdf8", hasHelipad: true },
 
   // Dynamic Market Northwest Towers
-  { x: -29, z: -21, w: 7.0, h: 28, d: 7.0, theme: "amber", neon: "#f59e0b" },
+  { x: -29, z: -28, w: 7.0, h: 28, d: 7.0, theme: "amber", neon: "#f59e0b" },
   { x: -35, z: -10, w: 7.4, h: 36, d: 7.2, theme: "amber", neon: "#fbbf24", hasHelipad: true },
-  { x: -28, z: -2, w: 6.0, h: 21, d: 6.0, theme: "pink", neon: "#f59e0b" },
+  { x: -28, z: -3.62, w: 6.0, h: 21, d: 6.0, theme: "pink", neon: "#f59e0b" },
   { x: -16, z: -28, w: 6.6, h: 23, d: 6.2, theme: "amber", neon: "#34d399" },
-  { x: -39, z: -26, w: 8.8, h: 44, d: 8.2, theme: "amber", neon: "#f59e0b" },
+  { x: -39, z: -27.9, w: 8.8, h: 44, d: 8.2, theme: "amber", neon: "#f59e0b" },
 
   // Starlight Beachfront Southwest Art Deco Hotels
   { x: -29, z: 12, w: 6.8, h: 24, d: 6.8, theme: "pink", neon: "#f472b6" },
-  { x: -31, z: 22, w: 7.2, h: 30, d: 6.6, theme: "cyan", neon: "#ec4899" },
-  { x: -20, z: 24, w: 5.8, h: 17, d: 5.6, theme: "pink", neon: "#f472b6" },
+  { x: -39, z: 11.86, w: 7.2, h: 30, d: 6.6, theme: "cyan", neon: "#ec4899" },
+  { x: -20, z: 21.65, w: 5.8, h: 17, d: 5.35, theme: "pink", neon: "#f472b6" },
 
   // South Central Oceanfront Boutique Tower
-  { x: 12, z: 24, w: 6.2, h: 19, d: 5.8, theme: "pink", neon: "#e879f9" },
+  { x: 12.1, z: 22, w: 5.92, h: 19, d: 5.15, theme: "pink", neon: "#e879f9" },
 
   // Far North Downtown Financial Skyline Backdrop
   { x: -12, z: -39, w: 8.4, h: 46, d: 8.2, theme: "cyan", neon: "#38bdf8", hasHelipad: true },
@@ -140,8 +142,23 @@ export function getActiveInterior(x: number, z: number): EnterableInteriorSpec |
 }
 
 /**
- * Static world solid AABB colliders (skyscraper podiums, countryside barn, pickup truck, harbor containers, hollow interior walls).
+ * Static world solid AABB colliders (skyscraper podiums, countryside barn, tractor, harbor containers, hollow interior walls).
  */
+export const roomFurniture=[
+  [-11,11.5,5.73,1.11,1.27],[-13.15,14.2,1.16,1.98,.96],[-8.85,14.2,1.16,1.98,.96],
+  [8.9,11.86,3.2,1.33,1.28],[8.9,13.29,1.7,.82,.64],[12.5,14.3,1.95,1.18,.85],
+  [12,-12.3,5.32,1.89,1.79],[9.3,-14.2,.88,.94,1.36],
+  // Leaf clusters reach eye level next to the front glazing.
+  ...ENTERABLE_INTERIORS.flatMap(room=>[-1,1].map(side=>[
+    room.cx+side*(room.w/2-.57),room.cz+room.d/2-.78,.82,.82,1.52,
+  ])),
+  // Full-height bookcases behind the desks and sofas.
+  ...ENTERABLE_INTERIORS.flatMap(room=>[-1,1].map(side=>[
+    room.cx+side*2.55,room.cz-room.d/2+.35,1.49,.55,2.6,
+  ])),
+];
+export const furnitureColliders=roomFurniture.map(([x,z,w,d])=>({minX:x-w*.5,maxX:x+w*.5,minZ:z-d*.5,maxZ:z+d*.5}));
+
 export const STATIC_COLLIDERS: AabbCollider[] = [
   ...SKYLINE_BUILDINGS.map((b) => ({
     minX: b.x - (b.w + 1.1) / 2,
@@ -152,62 +169,73 @@ export const STATIC_COLLIDERS: AabbCollider[] = [
   ...ENTERABLE_INTERIORS.flatMap(buildHollowWallColliders),
   // East Countryside Red Barn + Windmill Silo
   { minX: 41.5 - 2.35, maxX: 41.5 + 2.35, minZ: 11.5 - 2.65, maxZ: 11.5 + 2.65 },
-  { minX: 44.7 - 1.1, maxX: 44.7 + 1.1, minZ: 10.3 - 1.1, maxZ: 10.3 + 1.1 },
-  // Parked Rural Harvest Pickup Truck
-  { minX: 35.0, maxX: 37.6, minZ: 17.0, maxZ: 20.6 },
-  // Harbor Container Stacks
-  { minX: -49.5, maxX: -43.0, minZ: 23.2, maxZ: 34.8 },
+  { minX: 44.84 - 1.1, maxX: 44.84 + 1.1, minZ: 11.01 - 1.1, maxZ: 11.01 + 1.1 },
+  // Parked tractor and the farm fence
+  { minX: 35.32, maxX: 37.98, minZ: 17.3, maxZ: 21.3 },
+  ...farmRails.map(([x,z,w,d])=>({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2})),
+  // Stack footprints and leg bases on the quay leave the access lane open.
+  { minX: -59.52, maxX: -52.96, minZ: 23.33, maxZ: 33.51 },
+  { minX: -50.37, maxX: -43.81, minZ: 23.33, maxZ: 33.51 },
+  ...[-56.7,-44.9].flatMap(x=>[-1,1].flatMap(a=>[-1,1].map(b=>({
+    minX:x+2.32*a-1.36,maxX:x+2.32*a+1.36,minZ:37.08+b*2.44-.6,maxZ:37.08+b*2.44+.6,
+  })))) ,
 ];
+
+const fixedWalkObstacles=[...STATIC_COLLIDERS,...furnitureColliders];
 
 export const GRAVITY = -24.0; // m/s^2 tuned for crisp responsive human jump feel
 export const JUMP_VELOCITY = 8.8; // m/s (~1.61m jump apex)
 export const WORLD_BOUNDS = { minX: -375, maxX: 375, minZ: -325, maxZ: 275 };
 
-const SOUTHERN_ISLAND_LAND = [
-  { x: 6, z: 185, r: 32, h: 1.65 },
-  { x: -92, z: 165, r: 26, h: 1.5 },
-  { x: 112, z: 155, r: 28, h: 1.55 },
-  { x: -165, z: 235, r: 34, h: 1.8 },
-  { x: 170, z: 245, r: 32, h: 1.75 },
-];
+
+
+// Main bridges and highway decks may run above a newly registered district.
+function roadElevation(x:number,z:number):number|undefined{
+  if(x>=-235&&x<=-55&&Math.abs(z-18)<=4.54)return westDeckHeight(x);
+  if(Math.abs(x-6)<=(z<63?2.2:2.8)&&z>=40.93&&z<=163)return pierHeight(z);
+  if(Math.abs(x)<=5.25&&z>=-332.5&&z<=-47.5)return .2;
+  if(x>=50&&x<=330&&Math.abs(z-12)<=4.8)return .2;
+}
+
+// A road reserves its full right of way, including a little drainage shoulder.
+export function distanceToHighway(x:number,z:number){
+  const north = z< -45 ? Math.abs(x)-5.25:Infinity;
+  const east = x>=49 && x<332 ? Math.abs(z-12)-4.8:Infinity;
+  const south = z>=63 && z<=163 ? Math.abs(x-6)-2.8:Infinity;
+  const west = x< -55 && x>=-235 ? Math.abs(z-18)-4.6:Infinity;
+  return Math.min(north,east,south,west);
+}
+
+export function frontierHeight(x:number,z:number,h:number){
+  const blend=smooth(.58,2.52,distanceToHighway(x,z));
+  return h-(1-blend)*Math.max(0,h-.16);
+}
 
 export function isOnOpenWorldLand(x: number, z: number): { land: boolean; height: number } {
-  // Western Cable-Stayed Suspension Bridge Deck (x: -235..-52, z: 13.4..22.6)
-  if (x >= -235 && x <= -52 && z >= 13.4 && z <= 22.6) {
-    return { land: true, height: 2.95 };
-  }
-  // Western Deep-Sea Industrial Archipelago
+  const road=roadElevation(x,z);
+  if(road!==undefined)return {land:true,height:road};
   if (x >= -382 && x <= -228 && z >= -70 && z <= 94) {
     return { land: true, height: 0.8 };
   }
-  // South Ocean Causeway connecting Starlight Pier to Lighthouse Island
-  if (x >= 3.2 && x <= 8.8 && z >= 42.6 && z <= 185) {
-    return { land: true, height: z <= 63 ? 0.58 : 0.88 };
-  }
   // Southern Tropical Coral Atolls
-  for (const isl of SOUTHERN_ISLAND_LAND) {
-    if (Math.hypot(x - isl.x, z - isl.z) <= isl.r) {
-      return { land: true, height: isl.h };
+  for (const isl of ISLANDS) {
+    if (Math.hypot(x - isl.x, z - isl.z) < isl.r * 1.3) {
+      const height = islandHeight(isl,x,z);
+      if (height >= -.35) return { land: true, height };
     }
   }
   // Vast Northern Continental Foothills & Alpine Expressway
   if (z <= -48 && x >= -360 && x <= 360 && z >= -340) {
-    return { land: true, height: 0.14 };
+    return { land: true, height: Math.max(-.2,northHeight(x,z)) };
   }
   // Vast Eastern Sunlit Meadowlands & Windmill Plains
-  if (x >= 48 && x <= 380 && z >= -128 && z <= 92) {
-    return { land: true, height: 0.14 };
+  if (x >= 48 && x <= 380 && z >= -48 && z <= 95) {
+    const height=Math.max(eastHeight(x,z),x<=68?beachHeight(x,z):-2);
+    return { land: height>=-.35, height };
   }
   return { land: false, height: 0 };
 }
 
-/**
- * Physical ground surface elevation at (x, z):
- * - Ocean Wooden Pier Deck (x in [3.8, 8.2], z in [42.6, 63.0]): 0.58m
- * - Central Plaza Raised Crystal Dais (r < 6.4 around 0,0): 0.30m
- * - Eco-Farm Raised Wooden Beds: 0.36m
- * - Sandy Starlight Beach Slope (z > 34): gently slopes down toward the shoreline
- */
 export function getActiveMapSector(x: number, z: number, mapSectors?: MapSectorRecord[]): MapSectorRecord | null {
   if (!mapSectors || mapSectors.length === 0) return null;
   for (const s of mapSectors) {
@@ -219,48 +247,57 @@ export function getActiveMapSector(x: number, z: number, mapSectors?: MapSectorR
   return null;
 }
 
-/**
- * Computes the straight physical connector bridge linking a newly pioneered MapSector back toward Eden City core.
- */
-export function getSectorBridgeGeometry(sector: MapSectorRecord): {
-  midX: number;
-  midZ: number;
-  length: number;
-  angleY: number;
-  elevation: number;
-  startX: number;
-  startZ: number;
-  endX: number;
-  endZ: number;
-} {
-  // Clamp anchor point on core city perimeter ([-46..48], [-37..44])
-  const anchorX = Math.max(-44, Math.min(46, sector.centerX));
-  const anchorZ = Math.max(-35, Math.min(42, sector.centerZ));
-  const dx = sector.centerX - anchorX;
-  const dz = sector.centerZ - anchorZ;
-  const fullDist = Math.hypot(dx, dz);
-  const ux = fullDist > 0.01 ? dx / fullDist : 1;
-  const uz = fullDist > 0.01 ? dz / fullDist : 0;
-  const endX = sector.centerX - ux * (sector.size * 0.44);
-  const endZ = sector.centerZ - uz * (sector.size * 0.44);
-  const segDx = endX - anchorX;
-  const segDz = endZ - anchorZ;
-  const length = Math.max(6, Math.hypot(segDx, segDz) + 4);
+/** Use the nearest older shore, so new islands extend the road network without
+ * fanning a separate bridge across the beach for every sector. */
+function planCrossing(sector: MapSectorRecord, sectors: MapSectorRecord[]) {
+  const { centerX: x, centerZ: z } = sector;
+  if (isOnOpenWorldLand(x, z).land) return null;
+
+  let sx = Math.max(-60, Math.min(46,x));
+  let sz = Math.max(-47, Math.min(sx < -38 ? 40 : 43,z));
+  let sy = sx < -38 && sz > 16 ? -.032 : 0;
+  let inset = 0;
+  let distance = Math.hypot(x-sx,z-sz);
+  for (const prior of sectors) {
+    if (prior.sectorIndex >= sector.sectorIndex) continue;
+    const d = Math.hypot(x-prior.centerX, z-prior.centerZ);
+    if (d >= distance) continue;
+    sx=prior.centerX;
+    sz=prior.centerZ;
+    sy=prior.elevation;
+    inset=prior.size/2-.3;
+    distance=d;
+  }
+  const dominant = Math.max(Math.abs(x-sx), Math.abs(z-sz));
+  if (dominant <= inset+sector.size/2-1) return null;
+  const dx=(x-sx)/dominant, dz=(z-sz)/dominant;
+  const startX=sx+dx*inset, startZ=sz+dz*inset;
+  const endX=x-dx*(sector.size/2-.3), endZ=z-dz*(sector.size/2-.3);
+  const run = Math.hypot(endX-startX,endZ-startZ);
+  if (run < .1) return null;
+  const rise = sector.elevation-sy;
   return {
-    midX: (anchorX + endX) / 2,
-    midZ: (anchorZ + endZ) / 2,
-    length,
-    angleY: Math.atan2(segDx, segDz),
-    elevation: Math.max(0.18, sector.elevation * 0.85),
-    startX: anchorX,
-    startZ: anchorZ,
-    endX,
-    endZ,
+    startX, startZ, startY:sy, endX, endZ, rise,
+    midX:(startX+endX)/2, midZ:(startZ+endZ)/2, midY:sy+rise/2,
+    length:Math.hypot(run,rise), angleY:Math.atan2(dx,dz), pitch:-Math.atan2(rise,run),
   };
 }
 
-function isPointOnBridge(x: number, z: number, sector: MapSectorRecord): { on: boolean; height: number } {
-  const b = getSectorBridgeGeometry(sector);
+type Crossing = ReturnType<typeof planCrossing>;
+const crossings = new WeakMap<MapSectorRecord[], Map<string, Crossing>>();
+
+export function getSectorBridgeGeometry(sector: MapSectorRecord, sectors: MapSectorRecord[]) {
+  let routes = crossings.get(sectors);
+  if (!routes) {
+    routes = new Map(sectors.map(s => [s.id,planCrossing(s,sectors)]));
+    crossings.set(sectors,routes);
+  }
+  return routes.get(sector.id);
+}
+
+function isPointOnBridge(x: number, z: number, sector: MapSectorRecord, sectors: MapSectorRecord[]): { on: boolean; height: number } {
+  const b = getSectorBridgeGeometry(sector,sectors);
+  if (!b) return {on:false,height:0};
   const vx = b.endX - b.startX;
   const vz = b.endZ - b.startZ;
   const lenSq = vx * vx + vz * vz;
@@ -270,8 +307,8 @@ function isPointOnBridge(x: number, z: number, sector: MapSectorRecord): { on: b
   const projX = b.startX + t * vx;
   const projZ = b.startZ + t * vz;
   const lateral = Math.hypot(x - projX, z - projZ);
-  if (lateral <= 3.1) {
-    return { on: true, height: Math.max(0.12, b.elevation * Math.min(1, Math.max(0, t))) };
+  if (lateral <= 2.7) {
+    return { on: true, height: b.startY + b.rise * Math.min(1, Math.max(0,t)) };
   }
   return { on: false, height: 0 };
 }
@@ -287,12 +324,15 @@ export function getGroundHeight(
     return 0.14;
   }
 
+  const road=roadElevation(x,z);
+  if(road!==undefined)return road;
+
   // Newly pioneered procedural map sectors & connecting highway bridges
-  if (mapSectors && mapSectors.length > 0) {
+  if (mapSectors && mapSectors.length > 0 && (Math.abs(x)>47 || Math.abs(z)>43)) {
     const sector = getActiveMapSector(x, z, mapSectors);
-    if (sector) return sector.elevation;
+    if (sector) return frontierHeight(x,z,sector.elevation);
     for (const s of mapSectors) {
-      const bridge = isPointOnBridge(x, z, s);
+      const bridge = isPointOnBridge(x, z, s, mapSectors);
       if (bridge.on) return bridge.height;
     }
   }
@@ -301,11 +341,6 @@ export function getGroundHeight(
   const openLand = isOnOpenWorldLand(x, z);
   if (openLand.land) {
     return openLand.height;
-  }
-
-  // Starlight Wooden Pier extending over the ocean
-  if (x >= 3.8 && x <= 8.2 && z >= 42.6 && z <= 63.0) {
-    return 0.58;
   }
 
   // Central Compute Plaza stepped circular platform
@@ -323,13 +358,17 @@ export function getGroundHeight(
     }
   }
 
+  if(x>=23&&x<=47&&z>=.5&&z<=22.5)return .034;
+
   // Gentle coastal sandy beach descent toward shoreline
+  if (x < -38 && x >= -62 && z >= 34 && z <= 41) return -.053;
   if (z > 33 && z <= 47) {
-    const t = Math.min(1, (z - 33) / 14);
-    return -0.05 - t * 0.22;
+    return beachHeight(x,z);
   }
 
-  return 0.0;
+  if(Math.hypot(x,z)<10.15)return .052;
+  if(inStreet(x,z))return streets.some(([axis,c,w,from,to])=>axis==="x"&&x>from&&x<to&&Math.abs(z-c)<w*.5)?.041:.023;
+  return -.032;
 }
 
 /**
@@ -341,7 +380,8 @@ export function resolveHorizontalCollision(
   z: number,
   radius: number,
   builtStructures?: BuiltStructureRecord[],
-  mapSectors?: MapSectorRecord[]
+  mapSectors?: MapSectorRecord[],
+  previous?:{x:number;z:number}
 ): { x: number; z: number; collided: boolean } {
   // Dynamically expand outer walkable bounds as AI pioneers unlock new frontier sectors!
   let minX = WORLD_BOUNDS.minX;
@@ -362,20 +402,28 @@ export function resolveHorizontalCollision(
   let rz = Math.max(minZ, Math.min(maxZ, z));
   let collided = false;
 
-  // Keep pedestrians out of deep ocean water EXCEPT on bridges, causeways, islands, continents or frontier sectors
-  const onOpenLand = isOnOpenWorldLand(rx, rz).land;
-  const onCoreCity = rx >= -52 && rx <= 52 && rz >= -48 && rz <= 46.2;
-  const onFrontierLand =
-    Boolean(getActiveMapSector(rx, rz, mapSectors)) ||
-    Boolean(mapSectors?.some((s) => isPointOnBridge(rx, rz, s).on));
+  // Slide along the local shoreline. A step off a distant island must
+  // never teleport the walker back to the city's beach.
+  const dry = (px:number,pz:number) =>
+    (px>=-62&&px<=53&&pz>=-48&&pz<=46.2) ||
+    isOnOpenWorldLand(px,pz).land ||
+    !!getActiveMapSector(px,pz,mapSectors) ||
+    !!mapSectors?.some(s=>isPointOnBridge(px,pz,s,mapSectors).on);
 
-  if (!onOpenLand && !onCoreCity && !onFrontierLand && rz > 46.2 && Math.abs(rx - 6) > 3.2) {
-    rz = 46.2;
-    collided = true;
+  if(!dry(rx,rz)){
+    if(previous){
+      if(dry(previous.x,rz))rx=previous.x;
+      else if(dry(rx,previous.z))rz=previous.z;
+      else {rx=previous.x; rz=previous.z;}
+    }else{
+      rx=Math.max(-62,Math.min(53,rx));
+      rz=Math.max(-48,Math.min(46.2,rz));
+    }
+    collided=true;
   }
 
   // Resolve against static building podiums
-  for (const box of STATIC_COLLIDERS) {
+  for (const box of fixedWalkObstacles) {
     const res = pushCircleOutOfAabb(rx, rz, radius, box);
     if (res.hit) {
       rx = res.x;
@@ -472,13 +520,16 @@ export function getWindForce(elapsedTime: number, weather: MacroWeather): {
  * Multi-directional Ocean Wave Height & Buoyancy Physics (meters).
  * Shared by the Ocean Mesh and floating Yachts so vessels physically pitch & roll on real waves.
  */
+export function waveParameters(weather: MacroWeather) {
+  return weather === "typhoon" ? { amp: 0.56, freq: 1.85 } : { amp: 0.22, freq: 1.15 };
+}
+
 export function getOceanWaveHeight(x: number, z: number, elapsedTime: number, weather: MacroWeather): number {
-  const amp = weather === "typhoon" ? 0.56 : 0.22;
-  const freq = weather === "typhoon" ? 1.85 : 1.15;
+  const { amp, freq } = waveParameters(weather);
   const w1 = Math.sin(x * 0.085 + z * 0.03 + elapsedTime * freq) * amp;
   const w2 = Math.cos(z * 0.105 - x * 0.025 + elapsedTime * (freq * 0.82)) * (amp * 0.75);
   const w3 = Math.sin((x - z) * 0.16 + elapsedTime * (freq * 1.4)) * (amp * 0.28);
-  return w1 + w2 + w3;
+  return Math.min(0.58, w1 + w2 + w3);
 }
 
 /**

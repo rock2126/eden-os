@@ -1,3 +1,5 @@
+import { citizenCode,occupation } from "../residents";
+import { ResidentPortrait } from "./ResidentPortrait";
 import { useMemo, useState } from "react";
 import {
   Briefcase,
@@ -21,18 +23,17 @@ import {
 import {
   BIOME_META,
   DISTRICT_IDS,
-  PROFESSIONS,
-  PROFESSION_META,
+  getProfessionMeta,
   WORLD_DISTRICTS,
   type AgentProfile,
   type DistrictId,
   type MapSectorRecord,
-  type ProfessionId,
   type RelationshipStage,
   type WorldSnapshot,
 } from "@eden/shared";
 import { apiRequest, speakCyberVoice, useEdenStore } from "../store";
 import { ENTERABLE_INTERIORS } from "../scene/worldPhysics";
+import { CareerFields, parseCareerDraft } from "./CareerFields";
 import { ModalShell } from "./ModalShell";
 
 type AvatarHubTab = "social" | "move" | "moments" | "life";
@@ -103,7 +104,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
 
   // Onboarding Creator state
   const [name, setName] = useState("星野旅人");
-  const [profession, setProfession] = useState<ProfessionId>("engineer");
+  const [draft,setDraft]=useState({profession:"",service:""});
   const [bio, setBio] = useState("带着现实世界的好奇心入驻伊甸城，想认识有趣的朋友、种菜建房、一起创业！");
   const [colorIdx, setColorIdx] = useState(0);
   const [startDistrict, setStartDistrict] = useState<DistrictId>("plaza");
@@ -148,13 +149,15 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
   }, [snapshot?.relationships, myAvatar]);
 
   const myCareer = myAvatar ? snapshot?.careers?.find((c) => c.agentId === myAvatar.id) : null;
-  const myProfMeta = PROFESSION_META[myCareer?.profession ?? "engineer"];
+  const myProfMeta = getProfessionMeta(myCareer?.profession,myCareer?.service);
 
   const handleCreateAvatar = async () => {
     if (!name.trim()) {
       setToast("请先给你的数字分身起一个名字", "warn");
       return;
     }
+    const choice=parseCareerDraft(draft);
+    if(!choice){setToast("请用文字填写职业，或留空自由探索","warn");return;}
     const palette = COLOR_PRESETS[colorIdx] ?? COLOR_PRESETS[0];
     setBusy(true, "正在伊甸城铸造你的数字分身...");
     try {
@@ -162,7 +165,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
-          profession,
+          ...choice,
           bio: bio.trim() || "来自现实世界的人类数字分身！",
           primaryColor: palette.primary,
           secondaryColor: palette.secondary,
@@ -403,7 +406,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
                       color: "#fff",
                     }}
                   >
-                    {h.name.slice(0, 1)}
+                    <ResidentPortrait className="resident-thumb" person={h}/>
                   </span>
                   <span>{h.name}</span>
                   <span style={{ color: "#facc15" }}>{h.balanceCredits}¢</span>
@@ -485,36 +488,14 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
             </label>
           </div>
 
-          {/* Right: Profession Picker */}
-          <div className="hud-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 12, fontWeight: 800, color: "#f8fafc" }}>2. 选择你的初始职业（入城后随时可转职）</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 7 }}>
-              {PROFESSIONS.map((pid) => {
-                const m = PROFESSION_META[pid];
-                const active = profession === pid;
-                return (
-                  <button
-                    key={pid}
-                    onClick={() => setProfession(pid)}
-                    style={{
-                      textAlign: "left",
-                      padding: "8px 9px",
-                      borderRadius: 10,
-                      background: active ? `${m.color}22` : "rgba(9, 14, 27, 0.65)",
-                      border: `1px solid ${active ? m.color : "rgba(255,255,255,0.08)"}`,
-                      color: "#f8fafc",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 2,
-                    }}
-                  >
-                    <div style={{ fontSize: 12, fontWeight: 800, color: active ? m.color : "#f8fafc" }}>
-                      {m.emoji} {m.zhName}
-                    </div>
-                    <div style={{ fontSize: 10, color: "#94a3b8", lineHeight: 1.3 }}>{m.specialty}</div>
-                  </button>
-                );
-              })}
+          <div className="hud-card career-join">
+            <strong>2. 想在伊甸城做点什么？</strong>
+            <CareerFields value={draft} onChange={setDraft}/>
+            <p>职业由你来起名，入城后可以随时换。</p>
+            <div className="career-examples">
+              {["海岸录音师","屋顶园艺师","古地图修复师","咖啡烘焙师"].map(title=>
+                <button className="btn-soft" key={title} onClick={()=>setDraft({profession:title,service:""})}>{title}</button>)}
+              <button className="btn-soft" onClick={()=>setDraft({profession:"",service:""})}>自由探索</button>
             </div>
           </div>
         </div>
@@ -547,7 +528,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
       onClose={onClose}
       accent="#facc15"
       icon={<UserCheck size={18} />}
-      title={`我的数字分身 · ${myAvatar.name}`}
+      title={`我的数字分身 · ${myAvatar.name} · ${citizenCode(myAvatar)}`}
       subtitle={`${myProfMeta.emoji} ${myProfMeta.zhName} Lv.${myCareer?.level ?? 1} · 钱包 ${myAvatar.balanceCredits.toLocaleString()}¢ · 位于 ${WORLD_DISTRICTS[myAvatar.districtId].zhName}`}
       width="min(880px, 95vw)"
       headerRight={
@@ -611,7 +592,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
               boxShadow: `0 6px 18px ${myAvatar.traits.primaryColor}55`,
             }}
           >
-            {myAvatar.name.slice(0, 1)}
+            <ResidentPortrait className="resident-thumb" person={myAvatar}/>
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 800, color: "#f8fafc" }}>
@@ -678,7 +659,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
                 return (
                   <option key={a.id} value={a.id}>
                     {a.traits.isHumanAvatar ? "👤 " : ""}
-                    {a.name} ({a.traits.archetype}) · {st} {rel ? `${Math.round(rel.affinity)}好感` : ""}
+                    {a.name} · {citizenCode(a)} · {occupation(a,snapshot?.careers)} · {st} {rel ? `${Math.round(rel.affinity)}好感` : ""}
                   </option>
                 );
               })}
@@ -701,7 +682,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
                   </span>
                 </div>
                 <div style={{ color: "#94a3b8", marginTop: 3 }}>
-                  {selectedTarget.traits.archetype} · 正在：{selectedTarget.currentAction}
+                  {occupation(selectedTarget,snapshot?.careers)} · {selectedTarget.currentAction}
                 </div>
                 <div style={{ color: "#cbd5e1", marginTop: 4, fontStyle: "italic" }}>
                   「{selectedTarget.thought.slice(0, 80)}」
@@ -947,15 +928,15 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
       {hubTab === "life" && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
           <button
-            onClick={() => setActiveModal("workshop")}
+            onClick={() => {useEdenStore.getState().selectAgent(myAvatar.id,false);setActiveModal("careers")}}
             className="hud-card hud-card-interactive"
             style={{ textAlign: "left", display: "flex", flexDirection: "column", gap: 6, borderColor: "rgba(74, 222, 128, 0.35)" }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, fontWeight: 800, color: "#4ade80" }}>
-              <Sprout size={16} /> 城乡工坊（种菜 · 手工 · 建房）
+              <Sprout size={16} /> 我的职业与接单
             </div>
             <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.45 }}>
-              已自动绑定「{myAvatar.name}」身份：亲自开垦农田种草莓、打造传世工艺品、在 3D 城里盖海景别墅收租、自由转职 10 大职业！
+              为「{myAvatar.name}」选择自己的职业，发布服务，或者暂时休息。
             </div>
           </button>
 

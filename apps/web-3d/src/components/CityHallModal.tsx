@@ -1,3 +1,4 @@
+import { citizenCode, occupation } from "../residents";
 import { useState } from "react";
 import {
   CloudRain,
@@ -306,7 +307,7 @@ export function CityHallModal({ open, onClose }: { open: boolean; onClose: () =>
               <select value={policyValue} onChange={(e) => setPolicyValue(e.target.value)}>
                 {activeAgents.map((a) => (
                   <option key={a.id} value={a.id}>
-                    推举 {a.name} ({a.traits.archetype} · {a.balanceCredits}¢)
+                    推举 {a.name} · {citizenCode(a)} · {occupation(a,snapshot?.careers)} · {a.balanceCredits}¢
                   </option>
                 ))}
               </select>

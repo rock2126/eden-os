@@ -1,0 +1,31 @@
+# EdenOS surface and sky assets
+
+These materials are local WebP derivatives of [Poly Haven CC0 assets](https://polyhaven.com/license). The renderer uses the upper hemispheres of the skies, encoded with c / (1 + c) in linear RGB, for visible skies and environment lighting. Surface maps use sRGB albedo, OpenGL normals and linear roughness.
+
+| Files | Original | Contributors |
+| --- | --- | --- |
+| `asphalt` | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
+| `slabs` | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) | Charlotte Baglioni |
+| `sand` | [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) | Rob Tuytel |
+| `stone` | [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers |
+| `wood` | [Oak Wood Planks](https://polyhaven.com/a/oak_wood_planks) | Dimitrios Savva |
+| `lawn` | [Grass Ground](https://polyhaven.com/a/grass_ground) | Charlotte Baglioni |
+| `soil` | [Farm Soil](https://polyhaven.com/a/farm_soil) | Amal Kumar |
+| `concrete` | [Concrete Slab Wall](https://polyhaven.com/a/concrete_slab_wall) | Dimitrios Savva |
+| `dusk` | [Wasteland Clouds (Pure Sky)](https://polyhaven.com/a/wasteland_clouds_puresky) | Jarod Guest, Sergej Majboroda |
+| `day` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest |
+| `rain` | [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky) | Greg Zaal |
+
+`ripples.webp` is generated from a periodic sum of 280 directional waves. Red and green store signed slope components around 0.5. Blue stores a phase-shifted height signal for the foam.
+
+## Residents
+
+The 24 fully clothed adult characters in `public/residents/` are local derivatives of the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) and the base mesh, morph targets, skin weights and skeleton from [MPFB data](https://github.com/makehumancommunity/mpfb2/tree/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data). See [MakeHuman asset packs](https://static.makehumancommunity.org/assets/assetpacks.html) and the [CC0 asset and export terms](https://static.makehumancommunity.org/about/license.html). Portraits are rendered from the same models.
+
+Each file contains a fitted full mesh named `Citizen` and a reduced mesh named `Distant`. Both use one 52-bone skeleton with the same rest pose, metric scale and positive-Z forward direction. The single albedo atlas has skin and clothing in the top two thirds, with hair, footwear and eyes below. Fabric and footwear use a tangent-space normal atlas. The files use WebP and EXT_meshopt_compression and decode locally. Wardrobe color and gait are driven by the identity seed. Model filenames only identify assets.
+
+## Vehicles
+
+Local derivatives of the CC0 vehicles from Tevy include [Family Sedan](https://tevy.dev/models/family-sedan), [Electric GT](https://tevy.dev/models/electric-gt), [SUV](https://tevy.dev/models/suv), [Hatchback](https://tevy.dev/models/hatchback), [Yellow Taxi](https://tevy.dev/models/yellow-taxi), [Pickup Truck](https://tevy.dev/models/pickup-truck) and [Farm Tractor](https://tevy.dev/models/farm-tractor).
+
+The local GLBs preserve metric wheel pivots, bake occlusion and trim color into the geometry and store roughness, metalness and paint/lamp selection in `_FINISH`. The wheels rotate by distance, independently from steering and suspension. Texture data is encoded in WebP.

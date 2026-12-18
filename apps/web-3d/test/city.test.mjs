@@ -1,0 +1,206 @@
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { BUILDABLE_LOTS,residentModels, wardrobe, WORLD_DISTRICTS } from "@eden/shared";
+import { citizenCode,matchesCitizenCode } from "../src/residents";
+import { blinkAt,faceOf,inheritFace } from "../src/scene/facialShape";
+import { activityFor, createGait, strideAt } from "../src/scene/residentMotion";
+import {findView} from "../src/scene/followCamera";
+import { unobstructed,distance,makePose,Walkways, residentDestinations,takeStep } from "../src/scene/pedestrians";
+import { inStreet } from "../src/scene/streetLayout";
+import { lanes } from "../src/scene/routes";
+import { ENTERABLE_INTERIORS, getGroundHeight, resolveHorizontalCollision } from "../src/scene/worldPhysics";
+
+describe("street-level identity and animation",()=>{
+  it("looks up the public number with or without a generation prefix",()=>{
+    const id=citizenCode({generation:2,citizenNumber:29});
+    expect(id).toBe("E02-0029");
+    for(const q of ["29","#0029","E02-0029","e020029","e02 0029"])expect(matchesCitizenCode(id,q)).toBe(true);
+    expect(matchesCitizenCode(id,"E01-0029")).toBe(false);
+    expect(matchesCitizenCode("E03-10001","10001")).toBe(true);
+  });
+  it("drives movement from the activity instead of a permanent character class",()=>{
+    for(const [text,mode] of [["市场买菜","carry"],["播种浇水","tend"],["修理机械表","craft"],["与邻居会面","talk"],["在码头阅读","read"]])
+      expect(activityFor("active",text)).toBe(mode);
+    expect(activityFor("hibernated","阅读")).toBe("rest");
+  });
+  it("plants the supporting foot as the hips move forward and lifts the foot on swing",()=>{
+    for(const speed of [.86,1.33,2.58]){
+      const a=strideAt(.12,speed,.85),b=strideAt(.28,speed,.85);
+      expect(b.z-a.z+.16*a.distance).toBeCloseTo(0,8);
+      expect(strideAt(.765,speed,.85).y).toBeGreaterThan(.075);
+      expect(strideAt(0,speed,.85).z).toBeCloseTo(strideAt(1,speed,.85).z,6);
+    }
+    expect(blinkAt(.07,0)).toBeGreaterThan(.95);
+    expect(blinkAt(.72,0)).toBe(0);
+  });
+});
+
+describe("resident assets",()=>{
+  const models=new Map();
+  // Decode the shipped binary GLBs with the application's meshopt decoder.
+  // Browser-only WebP upload is the only loader step stubbed for Node.
+  beforeAll(async()=>{
+    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      .register(()=>({name:"headless",loadMaterial:async()=>new THREE.MeshStandardMaterial()}));
+    for(const name of residentModels){
+      const path=new URL("../public/residents/"+name+".glb",import.meta.url);
+      const bytes=readFileSync(path);
+      const {scene}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),"");
+      models.set(name,scene);
+    }
+  },30000);
+  it("has two detail levels, compatible hands, face coordinates and full walk cycles for every body",()=>{
+    for(const [name,root] of models){
+      const main=root.getObjectByName("Citizen"),far=root.getObjectByName("Distant");
+      expect(main.skeleton.bones,name).toHaveLength(52);
+      expect(far.geometry.index.count).toBeLessThan(main.geometry.index.count*.5);
+      expect(faceOf(main.geometry).landmarks.size).toBeGreaterThan(1800);
+      const gait=createGait(main,345);
+      for(let i=0;i<48;i++){
+        gait(i/24,1/24,i<24?1.3:2.41,"idle",false);
+        root.updateMatrixWorld(true);
+        for(const side of ["Left","Right"]){
+          const foot=main.skeleton.getBoneByName(side+"Foot").matrixWorld.elements;
+          expect(foot.every(Number.isFinite),name).toBe(true);
+          expect(foot[13],name).toBeGreaterThan(0);
+          expect(foot[13],name).toBeLessThan(.53);
+        }
+      }
+    }
+  });
+  it("blends real geometry with both parents without altering shared GLBs",()=>{
+    const geo=id=>models.get(id).getObjectByName("Citizen").geometry;
+    const a=geo("journal"),b=geo("student");
+    const look={...wardrobe(29,"atlas","#ab4455","#667788"),blend:.62};
+    for(const id of residentModels){
+      const g=geo(id);
+      const ref=g.attributes.position,src=ref.getY(7);
+      const out=inheritFace(g,a,b,look),dst=out.attributes.position;
+      expect(out===g).toBe(false);
+      let changed=0,peak=0;
+      for(let i=0;i<dst.count;i++){
+        const d=Math.hypot(ref.getX(i)-dst.getX(i),ref.getY(i)-dst.getY(i),ref.getZ(i)-dst.getZ(i));
+        if(d)changed++;
+        peak=Math.max(peak,d);
+      }
+      expect(ref.getY(7)).toBe(src);
+      expect(changed,id).toBeGreaterThan(1100);
+      expect(peak,id).toBeLessThan(.04);
+      out.dispose();
+    }
+  });
+});
+
+describe("city movement",()=>{
+  const houses=[{posX:22,posZ:24},{posX:-30,posZ:22}];
+  const network=new Walkways(houses);
+  const locations=[...Object.values(WORLD_DISTRICTS).map(d=>d.center),
+    ...ENTERABLE_INTERIORS.map(r=>({x:r.cx,z:r.cz})),{x:28,z:12},{x:30,z:7},{x:-23,z:36},
+    {x:-11,z:17.8},{x:22,z:24},{x:-30,z:22}];
+  it("separates residents at the same coordinates and finds unobstructed paths",()=>{
+    const agents=[...locations,...locations].map(position=>({position,traits:{}}));
+    const positions=residentDestinations(agents,network);
+    for(const a of positions){
+      expect(network.canStand(a)).toBe(true);
+      expect(inStreet(a.x,a.z,.35)).toBe(false);
+      for(const b of positions){
+        if(a===b)continue;
+        expect(distance(a,b)).toBeGreaterThan(.8);
+        const route=network.route(a,b);
+        expect(route.length).toBeGreaterThan(0);
+        expect(route.every((pt,i)=>network.clear(i===0?a:route[i-1],pt))).toBe(true);
+      }
+    }
+  });
+  it("walks around the market and through the café entrance at different frame rates",()=>{
+    const start=network.nearest({x:-24,z:-9}),end=network.nearest({x:-11,z:13.8});
+    for(const fps of [20,60,90]){
+      const pose=makePose(start,1.94),steps=network.route(pose,end);
+      let clear=true;
+      for(let i=0;i<120*fps&&steps.length;i++){
+        takeStep(pose,steps,1.28,1/fps,network);
+        if(!network.canStand(pose))clear=false;
+      }
+      expect(clear).toBe(true);
+      expect(distance(pose,end)).toBeLessThan(.03);
+    }
+  });
+  it("keeps the traffic lanes on the road and clear of buildings, benches and the raised plaza",()=>{
+    const a=new THREE.Vector3(),direction=new THREE.Vector3();
+    for(const lane of lanes){
+      for(let i=0;i<2000;i++){
+        const t=lane.length*i/2000;
+        lane.at(t,a);
+        lane.at(t+.12,direction).sub(a).normalize();
+        if(!inStreet(a.x,a.z,.08))throw Error("Lane leaves road at "+a.toArray());
+        for(const side of [-.93,.93])for(const length of [-2.4,0,2.4]){
+          const x=a.x+direction.x*length+direction.z*side;
+          const z=a.z+direction.z*length-direction.x*side;
+          const intersects=network.solids.some(f=>x>=f.minX+.32&&x<=f.maxX-.32&&z>=f.minZ+.32&&z<=f.maxZ-.32);
+          if(intersects||Math.hypot(x,z)<6.6)throw Error("Vehicle conflict at "+[x,z]);
+        }
+      }
+    }
+  });
+  it("grounds walkers on farm beds, interior floors, the plaza and the sand",()=>{
+    expect(getGroundHeight(26,7,[{posX:26,posZ:7}])).toBeCloseTo(.36);
+    expect(getGroundHeight(-11,13.8)).toBeCloseTo(.14);
+    expect(getGroundHeight(3.3,2.8)).toBeCloseTo(.3);
+    expect(getGroundHeight(-19,43)).toBeLessThan(0);
+  });
+  it("keeps default house sites clear of the existing skyline and traffic",()=>{
+    const empty=new Walkways();
+    for(const site of BUILDABLE_LOTS){
+      const {x,z}=site;
+      for(const other of BUILDABLE_LOTS){
+        if(other===site)continue;
+        expect(Math.abs(other.x-x)>5.7||Math.abs(other.z-z)>5.1).toBe(true);
+      }
+      expect(empty.solids.some(b=>x+2.67>b.minX&&x-2.67<b.maxX&&z+2.35>b.minZ&&z-2.35<b.maxZ),String([x,z])).toBe(false);
+      for(const a of [-2.67,0,2.67])for(const b of [-2.35,0,2.35])expect(inStreet(x+a,z+b),String([x,z])).toBe(false);
+    }
+  });
+  it("finds unobstructed views in the apartment, market and farm aisles",()=>{
+    const scene=new Walkways(houses,[26,30,34].flatMap(posX=>[7,11.5,16].map(posZ=>({posX,posZ}))));
+    for(const [x,z] of [[12.19,13.8],[-19.23,-8.62],[28,12],[34,8.98],[9.61,11.53]]){
+      for(const mobile of [false,true])for(let i=0;i<24;i++){
+        const p=makePose(scene.nearest({x,z}),Math.PI*i/12);
+        const {radius,angle}=findView(p,scene,mobile);
+        const at={x:p.x+radius*Math.sin(angle),z:p.z+radius*Math.cos(angle)};
+        expect(unobstructed(p,at,scene.walls)).toBe(true);
+        expect(unobstructed(p,at,scene.scenery)).toBe(true);
+      }
+    }
+  });
+  it("approaches the crop rows from a free aisle and faces the plants",()=>{
+    const plots=[26,30,34].flatMap(posX=>[7,11.5,16].map(posZ=>({posX,posZ})));
+    const farm=new Walkways(houses,plots);
+    const gardeners=plots.map(b=>({position:{x:b.posX,z:b.posZ},traits:{},currentAction:"浇水照料"}));
+    const poses=residentDestinations(gardeners,farm);
+    for(const [i,p] of poses.entries()){
+      const b=gardeners[i].position;
+      expect(farm.canStand(b)).toBe(false);
+      expect(farm.canStand(p)).toBe(true);
+      expect(distance(b,p)).toBeGreaterThan(1.9);
+      expect(distance(b,p)).toBeLessThan(2.25);
+      expect(Math.cos(p.yaw)*(b.z-p.z)+Math.sin(p.yaw)*(b.x-p.x)).toBeCloseTo(distance(b,p));
+      expect(farm.route({x:24,z:3.5},p).length).toBeGreaterThan(0);
+    }
+  });
+  it("keeps each bridge landing smooth even above a registered sector",()=>{
+    const islands=[{id:"pier",size:34,centerX:0,centerZ:94,elevation:.12,sectorIndex:1}];
+    for (const [start,end,position] of [[-239,-53,t=>[t,18]],[40,164,t=>[6,t]]]){
+      const at=t=>getGroundHeight(...position(t),[],islands);
+      for(let t=start;t<end;t+=.25)expect(Math.abs(at(t+.25)-at(t))).toBeLessThan(.126);
+    }
+    expect(getGroundHeight(6,94,[],islands)).toBeCloseTo(.88);
+    expect(getGroundHeight(-145,18)).toBeCloseTo(2.95);
+  });
+  it("slides along the causeway without teleporting to the mainland",()=>{
+    const result=resolveHorizontalCollision(8.93,131,.32,[],[],{x:8.71,z:130.94});
+    expect(result).toEqual({x:8.71,z:131,collided:true});
+  });
+});

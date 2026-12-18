@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback,useEffect, useRef, useState } from "react";
 import type { WorldSnapshot } from "@eden/shared";
 import { apiRequest, speakCyberVoice, useEdenStore, type CameraPresetId } from "./store";
 import { EdenWorldCanvas } from "./scene/EdenWorldCanvas";
@@ -28,6 +28,9 @@ const PRESET_SHORTCUTS: Record<string, CameraPresetId> = {
 };
 
 export function App() {
+  const [sceneReady,setSceneReady]=useState(false);
+  const [cleanView,setCleanView]=useState(false);
+  const markReady=useCallback(()=>setSceneReady(true),[]);
   const gamePhase = useEdenStore((s) => s.gamePhase);
   const snapshot = useEdenStore((s) => s.snapshot);
   const wsConnected = useEdenStore((s) => s.wsConnected);
@@ -102,7 +105,7 @@ export function App() {
   // Adaptive polling: slow 30s heartbeat when WS is healthy, faster 8s when disconnected
   useEffect(() => {
     let active = true;
-    const intervalMs = wsConnected ? 30_000 : 8_000;
+    const intervalMs = wsConnected && useEdenStore.getState().snapshot ? 30_000 : 8_000;
     const pollTimer = window.setInterval(async () => {
       try {
         const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
@@ -121,18 +124,20 @@ export function App() {
   useEffect(() => {
     if (simSpeed === 0 || gamePhase !== "playing") return;
     let active = true;
+    let advancing=false;
     const intervalMs = simSpeed === 2 ? 9_000 : 18_000;
     const timer = window.setInterval(async () => {
       const state = useEdenStore.getState();
-      if (state.busy) return;
+      if (state.busy || advancing || !state.snapshot) return;
+      advancing=true;
       try {
         const res = await apiRequest<{ snapshot: WorldSnapshot }>("/api/world/tick", { method: "POST" });
         if (active && res.snapshot) {
           setSnapshot(res.snapshot);
         }
       } catch {
-        // Silently skip auto-tick error
-      }
+        // A future heartbeat will reconcile the world after a lost response.
+      }finally{advancing=false;}
     }, intervalMs);
     return () => {
       active = false;
@@ -145,6 +150,7 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (useEdenStore.getState().gamePhase !== "playing") return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        setCleanView(false);
         e.preventDefault();
         const cur = useEdenStore.getState().commandPaletteOpen;
         useEdenStore.getState().setCommandPaletteOpen(!cur);
@@ -152,6 +158,7 @@ export function App() {
       }
 
       if (e.key === "Escape") {
+        if(cleanView){setCleanView(false);return;}
         useEdenStore.getState().closeTopOverlay();
         return;
       }
@@ -159,7 +166,12 @@ export function App() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const state = useEdenStore.getState();
-      if (state.cameraMode === "first_person" || state.commandPaletteOpen || state.activeModal) return;
+      if(e.ctrlKey||e.altKey||e.metaKey||state.commandPaletteOpen||state.activeModal)return;
+      if(e.code==="KeyH"&&!e.repeat){
+        setCleanView(v=>!v);
+        return;
+      }
+      if(state.cameraMode==="first_person")return;
 
       const preset = PRESET_SHORTCUTS[e.code];
       if (preset) {
@@ -173,7 +185,7 @@ export function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [cleanView]);
 
   // Spatial Voice News Broadcast
   useEffect(() => {
@@ -194,15 +206,16 @@ export function App() {
   const isPlaying = gamePhase === "playing";
 
   return (
-    <div style={{ width: "100vw", height: "100dvh", position: "relative", overflow: "hidden" }}>
-      <EdenWorldCanvas />
+    <div className={cleanView?"eden-clean":undefined} style={{ width: "100vw", height: "100dvh", position: "relative", overflow: "hidden" }}>
+      <EdenWorldCanvas onReady={markReady} />
 
-      <GameLauncherOverlay />
+      <GameLauncherOverlay sceneReady={sceneReady} />
+      {isPlaying&&!snapshot&&<div className="world-retry" role="status">城市预览 · 正在重连居民服务</div>}
 
       {isPlaying && !isObserverFps && <TopBar />}
       {isPlaying && !isObserverFps && <LeftDrawer />}
       {isPlaying && !isObserverFps && <AgentInspector />}
-      {isPlaying && !isObserverFps && <BottomDock />}
+      {isPlaying && snapshot && !isObserverFps && <BottomDock />}
 
       {isPlaying && <FirstPersonHUD />}
       {isPlaying && <CommandPalette />}
@@ -212,7 +225,7 @@ export function App() {
           <FamilyTreeModal open={activeModal === "family"} onClose={() => setActiveModal(null)} />
           <SociologyDashboardModal open={activeModal === "sociology"} onClose={() => setActiveModal(null)} />
           <CityHallModal open={activeModal === "city_hall"} onClose={() => setActiveModal(null)} />
-          <LifeWorkshopModal open={activeModal === "workshop"} onClose={() => setActiveModal(null)} />
+          <LifeWorkshopModal key={activeModal==="careers"?"career":"workshop"} open={activeModal === "workshop" || activeModal==="careers"} onClose={() => setActiveModal(null)} />
           <HumanAvatarModal open={activeModal === "avatar"} onClose={() => setActiveModal(null)} />
         </>
       )}

@@ -1,3 +1,5 @@
+import { ResidentPortrait } from "./ResidentPortrait";
+import { citizenCode } from "../residents";
 import {
   Activity,
   BarChart3,
@@ -119,8 +121,8 @@ export function BottomDock() {
       {/* Full Civilization Workbenches */}
       <button
         onClick={() => toggleModal("workshop")}
-        className={`dock-item ${activeModal === "workshop" ? "active" : ""}`}
-        title="东岸生态农庄、手工料理、3D 建房与 10 大职业"
+        className={`dock-item ${activeModal === "workshop" || activeModal==="careers" ? "active" : ""}`}
+        title="东岸生态农庄、手工料理、3D 建房与 自由职业选择"
       >
         <Sprout size={16} color="#4ade80" />
         <span>城乡工坊</span>
@@ -170,14 +172,14 @@ export function BottomDock() {
             <button
               key={agent.id}
               onClick={() => selectAgent(isSelected ? null : agent.id, !isSelected)}
-              title={`${agent.name} · ${agent.balanceCredits}¢ · 心情 ${Math.round(agent.mood)} · ${agent.currentAction}`}
+              title={`${agent.name} · ${citizenCode(agent)} · ${agent.balanceCredits}¢ · 心情 ${Math.round(agent.mood)} · ${agent.currentAction}`}
               className={`sims-portrait ${isSelected ? "selected" : ""}`}
               style={{
                 background: `linear-gradient(135deg, ${agent.traits.primaryColor}, ${agent.traits.secondaryColor})`,
                 opacity: agent.status === "hibernated" ? 0.45 : 1,
               }}
             >
-              {agent.name.slice(0, 1)}
+              <ResidentPortrait className="resident-thumb" person={agent}/>
               <span className="sims-portrait-mood" style={{ background: moodDot }} />
             </button>
           );

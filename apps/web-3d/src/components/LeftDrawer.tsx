@@ -1,3 +1,5 @@
+import { ResidentPortrait } from "./ResidentPortrait";
+import { citizenCode, matchesCitizenCode } from "../residents";
 import { useMemo, useState } from "react";
 import {
   Briefcase,
@@ -17,7 +19,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { PROFESSION_META, type WorldEventEffect, type WorldSnapshot } from "@eden/shared";
+import { getProfessionMeta, type WorldEventEffect, type WorldSnapshot } from "@eden/shared";
 import { apiRequest, useEdenStore, type LeftTab } from "../store";
 
 type EventFilter = "all" | "economy" | "romance" | "life";
@@ -91,15 +93,18 @@ export function LeftDrawer() {
     const list = agents.filter((a) => {
       if (!q) return true;
       const career = careerMap.get(a.id);
-      const careerZh = career ? PROFESSION_META[career.profession].zhName : "";
+      const careerZh = getProfessionMeta(career?.profession).zhName;
       return (
+        matchesCitizenCode(citizenCode(a), q) ||
         a.name.toLowerCase().includes(q) ||
-        a.traits.archetype.toLowerCase().includes(q) ||
-        careerZh.includes(q) ||
+        career?.service?.toLowerCase().includes(q) ||
+        careerZh.toLowerCase().includes(q) ||
         a.currentAction.toLowerCase().includes(q)
       );
     });
     return [...list].sort((a, b) => {
+      const codeOrder=Number(matchesCitizenCode(citizenCode(b),q))-Number(matchesCitizenCode(citizenCode(a),q));
+      if(codeOrder)return codeOrder;
       if (citizenSort === "mood") return b.mood - a.mood;
       if (citizenSort === "energy") return b.energy - a.energy;
       if (citizenSort === "generation") return b.generation - a.generation || b.balanceCredits - a.balanceCredits;
@@ -848,7 +853,7 @@ export function LeftDrawer() {
                 <input
                   value={citizenQuery}
                   onChange={(e) => setCitizenQuery(e.target.value)}
-                  placeholder="搜索居民名、职业、行为..."
+                  placeholder="搜索市民号、姓名、职业或行为"
                   style={{ width: "100%", paddingLeft: 28, fontSize: 11 }}
                 />
               </div>
@@ -866,7 +871,7 @@ export function LeftDrawer() {
 
             {filteredCitizens.map((a, idx) => {
               const career = careerMap.get(a.id);
-              const pm = career ? PROFESSION_META[career.profession] : PROFESSION_META.engineer;
+              const pm = getProfessionMeta(career?.profession,career?.service);
               const isSelected = a.id === selectedAgentId;
               return (
                 <div
@@ -901,12 +906,12 @@ export function LeftDrawer() {
                         opacity: a.status === "hibernated" ? 0.45 : 1,
                       }}
                     >
-                      {a.name.slice(0, 1)}
+                      <ResidentPortrait className="resident-thumb" person={a}/>
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, color: "#f8fafc", display: "flex", alignItems: "center", gap: 5 }}>
                         <span>{a.name}</span>
-                        <span style={{ fontSize: 10, color: "#e879f9" }}>G{a.generation}</span>
+                        <span className="citizen-number">{citizenCode(a)}</span>
                         <span style={{ fontSize: 10, color: pm.color }}>{pm.emoji}</span>
                       </div>
                       <div

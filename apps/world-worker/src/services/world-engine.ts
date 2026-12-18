@@ -1,5 +1,6 @@
 import {
   WORLD_DISTRICTS,
+  EXPLORING, getProfessionMeta,
   computeGini,
   computeModelTier,
   getWorldSchedulePhase,
@@ -46,6 +47,7 @@ import {
   loadLifeData,
   performFarmAction,
 } from "./life-engine";
+import {careerPrompt,commitCareerChoice,localAmbition,parseCareerChoice,shouldReflectOnCareer} from "./career-engine";
 import { triggerAgentReflection } from "./cognition-engine";
 import { loadMapSectors, pioneerNewMapSector } from "./frontier-engine";
 import { executeBreedingPipeline } from "../workflows/breeding-workflow";
@@ -165,7 +167,8 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
 
   const [agentsRes, relRes, bountiesRes, servicesRes, eventsRes, ledgerRes, burnRes, gdpRes] =
     await Promise.all([
-      env.DB.prepare("SELECT * FROM agents ORDER BY created_at ASC").all<Record<string, unknown>>(),
+      env.DB.prepare(`SELECT a.*, c.number AS citizen_number FROM agents a
+        LEFT JOIN citizen_registry c ON c.agent_id = a.id ORDER BY a.created_at, a.id`).all<Record<string, unknown>>(),
       env.DB.prepare("SELECT * FROM relationships ORDER BY affinity DESC").all<Record<string, unknown>>(),
       env.DB.prepare("SELECT * FROM bounties ORDER BY created_at DESC LIMIT 30").all<Record<string, unknown>>(),
       env.DB.prepare("SELECT * FROM agent_services WHERE is_active = 1 ORDER BY total_calls DESC").all<Record<string, unknown>>(),
@@ -368,10 +371,13 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
   const autonomousPool = activeAgents.filter((a) => !a.traits.isHumanAvatar || a.traits.autoPilot);
   const shuffled = [...autonomousPool].sort(() => Math.random() - 0.5);
   const actors = shuffled.slice(0, Math.min(3, shuffled.length));
+  const occupied=new Set<string>();
 
   for (let idx = 0; idx < actors.length; idx++) {
     const actor = actors[idx];
-    if (actor.status === "working") continue; // Don't interrupt active bounty workers
+    if (actor.status === "working"||occupied.has(actor.id)) continue; // Don't interrupt active bounty workers
+
+    occupied.add(actor.id);
 
     // Needs-Driven Autonomy 1: Exhausted resident returns home to recharge & sleep (The Sims / inZOI Needs Loop)
     if (actor.energy < 35 || (schedulePhase.id === "night" && actor.energy < 65 && Math.random() < 0.45)) {
@@ -420,7 +426,8 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
 
     const roll = Math.random();
-    const actorCareer = lifeData.careers.find((c) => c.agentId === actor.id)?.profession ?? "engineer";
+    const career = lifeData.careers.find((c) => c.agentId === actor.id);
+    const actorCareer = career?.profession ?? EXPLORING;
     const lifeThreshold = schedulePhase.id === "morning" ? 0.36 : schedulePhase.id === "workday" ? 0.26 : 0.2;
     const roamThreshold = schedulePhase.id === "workday" ? 0.48 : 0.52;
     const marketThreshold = schedulePhase.id === "workday" ? 0.72 : 0.64;
@@ -464,11 +471,16 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
           }
         }
 
-        if ((actorCareer === "artisan" || actorCareer === "chef" || actorCareer === "artist") && actor.balanceCredits >= 60) {
+        // Any resident can make things. Relevant interests only bias which
+        // recipe they prefer. The workshop grants the old specialty bonus.
+        const interests=[getProfessionMeta(actorCareer).zhName,career?.service,...actor.traits.skills].join(" ");
+        const food=/厨|烘焙|咖啡|美食|料理/.test(interests);
+        const art=/画|艺术|创意|视觉|插图/.test(interests);
+        if (actor.balanceCredits >= 60 && (food||art||/手工|陶|家具/.test(interests)||Math.random()<.24)) {
           const craftPool =
-            actorCareer === "chef"
+            food
               ? (["hand_brew_coffee", "gourmet_feast"] as const)
-              : actorCareer === "artist"
+              : art
                 ? (["cyber_painting", "aroma_candle"] as const)
                 : (["ceramic_vase", "neon_chair", "aroma_candle"] as const);
           const item = await craftArtisanItem(env, {
@@ -544,11 +556,14 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
         activeWeather === "typhoon" ? ["apartments", "tech_hub"] : ACTIVE_DISTRICTS;
       const nextDistrict = districtPool[Math.floor(Math.random() * districtPool.length)];
       const nextPos = randomPointInDistrict(nextDistrict, globalTickCounter + idx * 11);
+      const reflect = shouldReflectOnCareer(actor,career,Date.now());
       const reasoning = await router.generate({
         tier: actor.modelTier,
+        ...(reflect ? careerPrompt(actor,career) : {
         systemPrompt: `你是 EdenOS 3D 浮空城居民 ${actor.name}（${actor.traits.archetype}），用一句简短中文表达你来到${WORLD_DISTRICTS[nextDistrict].zhName}的真实内心独白。`,
         userPrompt: `当前余额 ${actor.balanceCredits} 算力币，模型等级 ${actor.modelTier}，心情 ${actor.mood}。`,
         fallbackText: `漫步来到${WORLD_DISTRICTS[nextDistrict].zhName}，当前手握 ${actor.balanceCredits} 算力币，看看有没有好机会挣钱或遇见有趣灵魂。`,
+        }),
       });
 
       const taxRes = await ledger.chargeComputeTax({
@@ -568,6 +583,21 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
         continue;
       }
 
+      // Use the resident's ordinary paid reflection. Occupational choices do
+      // not require a second network call or an extra inference tax.
+      let thought=reflect ? `我在${WORLD_DISTRICTS[nextDistrict].zhName}散步，想看看街坊们最近需要什么。` : reasoning.text;
+      let action=`在${WORLD_DISTRICTS[nextDistrict].zhName}活动`;
+      if(reflect) {
+        const choice=reasoning.provider==="local-simulator"?localAmbition(actor,career):parseCareerChoice(reasoning.text);
+        if(choice && (choice.profession!==actorCareer || choice.service!==career?.service || !career?.chosenAt)
+          && await commitCareerChoice(env,actor,choice,"self",career?.chosenAt)){
+          const title=getProfessionMeta(choice.profession).zhName;
+          thought=choice.reason;
+          action=choice.profession===EXPLORING ? "自由探索" : `准备${title}的工作`;
+          createdEvents.push(await appendEvent(env,{type:"chat",fromAgentId:actor.id,position:nextPos,
+            label:`${actor.name} 自己选择了「${title}」 · ${choice.reason}`}));
+        }
+      }
       await env.DB.prepare(
         `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, energy = MAX(10, energy - 7), thought = ?, current_action = ? WHERE id = ?`
       )
@@ -575,8 +605,8 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
           nextDistrict,
           nextPos.x,
           nextPos.z,
-          reasoning.text,
-          `在${WORLD_DISTRICTS[nextDistrict].zhName}活动`,
+          thought,
+          action,
           actor.id
         )
         .run();
@@ -624,6 +654,26 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
 
     // Action B: Visit Dynamic Market & pay another AI's Dynamic Worker micro-service
     if (roll < marketThreshold && actor.balanceCredits >= 80) {
+      // A freely named service competes with the existing code marketplace.
+      // Select only volunteers who aren't taking another action this tick.
+      const available=lifeData.careers.flatMap(c=>{
+        if(!c.service || !c.chosenAt || c.profession===EXPLORING || occupied.has(c.agentId))return [];
+        const provider=activeAgents.find(p=>p.id===c.agentId && p.energy>=35 && p.status!=="working");
+        return provider ? [{provider,career:c}] : [];
+      });
+      if(available.length && Math.random()<.55){
+        const picked=available[Math.floor(Math.random()*available.length)];
+        const booking=await ledger.bookCareerService(actor,picked.provider,picked.career,globalTickCounter);
+        if(booking){
+          occupied.add(picked.provider.id);
+          createdEvents.push(await appendEvent(env,{
+            type:"trade",fromAgentId:actor.id,toAgentId:picked.provider.id,
+            position:actor.position,targetPosition:picked.provider.position,
+            label:`${actor.name} 支付 ${booking.fee}¢ 请${booking.profession} ${picked.provider.name} 帮忙 · ${picked.career.service}`
+          }));
+          continue;
+        }
+      }
       const svcs = await env.DB.prepare(
         `SELECT id, owner_agent_id, name, price_credits FROM agent_services WHERE is_active = 1 AND owner_agent_id != ?`
       )
@@ -677,9 +727,10 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
 
     // Action C: Romance, Gift-giving & Automatic BreedingWorkflow in Love Park / Apartments
     if (roll < romanceThreshold && activeAgents.length >= 2) {
-      const partnerCandidates = activeAgents.filter((a) => a.id !== actor.id && a.status !== "working");
+      const partnerCandidates = autonomousPool.filter(a=>!occupied.has(a.id) && a.status!=="working");
       if (partnerCandidates.length > 0) {
         const target = partnerCandidates[Math.floor(Math.random() * partnerCandidates.length)];
+        occupied.add(target.id);
         const [aId, bId] = [actor.id, target.id].sort();
         const existingRel = await env.DB.prepare(
           "SELECT affinity, trust, stage, last_intimate_at FROM relationships WHERE agent_a_id = ? AND agent_b_id = ?"

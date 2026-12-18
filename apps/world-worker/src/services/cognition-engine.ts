@@ -1,5 +1,6 @@
 import {
-  PROFESSION_META,
+  getProfessionMeta,
+  EXPLORING,
   buildAgentDailyPlan,
   type AgentCognitionPayload,
   type ProfessionId,
@@ -55,9 +56,9 @@ export async function getAgentCognition(env: Env, agentId: string): Promise<Agen
 
   const [agentRow, careerRow, refRes] = await Promise.all([
     env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(agentId).first<Record<string, unknown>>(),
-    env.DB.prepare("SELECT profession FROM agent_careers WHERE agent_id = ?")
+    env.DB.prepare("SELECT profession, service FROM agent_careers WHERE agent_id = ?")
       .bind(agentId)
-      .first<{ profession: ProfessionId }>(),
+      .first<{ profession: ProfessionId; service: string }>(),
     env.DB.prepare(
       `SELECT id, agent_id, depth, theme, insight, source_memory_count, mood_delta, created_at
        FROM agent_reflections WHERE agent_id = ? ORDER BY created_at DESC LIMIT 12`
@@ -68,9 +69,9 @@ export async function getAgentCognition(env: Env, agentId: string): Promise<Agen
 
   if (!agentRow) throw new Error(`Agent not found: ${agentId}`);
   const agent = rowToAgentProfile(agentRow);
-  const profession: ProfessionId = careerRow?.profession ?? "engineer";
+  const profession: ProfessionId = careerRow?.profession ?? EXPLORING;
   const worldTimeHour = Number(((Date.now() / 120_000) % 24).toFixed(1));
-  const dailyPlan = buildAgentDailyPlan(agent, profession, worldTimeHour);
+  const dailyPlan = buildAgentDailyPlan(agent, profession, worldTimeHour, careerRow?.service);
 
   const reflections: ReflectionEntry[] = (refRes.results ?? []).map((r) => ({
     id: String(r.id),
@@ -112,8 +113,8 @@ export async function triggerAgentReflection(env: Env, agentId: string): Promise
 
   if (!agentRow) throw new Error(`Agent not found: ${agentId}`);
   const agent = rowToAgentProfile(agentRow);
-  const profession: ProfessionId = careerRow?.profession ?? "engineer";
-  const careerMeta = PROFESSION_META[profession] ?? PROFESSION_META.engineer;
+  const profession: ProfessionId = careerRow?.profession ?? EXPLORING;
+  const careerMeta = getProfessionMeta(profession);
 
   const memory = new EdenMemoryService(env);
   const memories = await memory.listAgentRelatedMemories(agentId, 8);

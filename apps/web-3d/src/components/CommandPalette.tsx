@@ -1,3 +1,4 @@
+import { citizenCode, matchesCitizenCode } from "../residents";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
@@ -13,7 +14,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { BIOME_META, PROFESSION_META, WORLD_DISTRICTS, type DistrictId, type MapSectorRecord, type WorldSnapshot } from "@eden/shared";
+import { BIOME_META, getProfessionMeta, WORLD_DISTRICTS, type DistrictId, type MapSectorRecord, type WorldSnapshot } from "@eden/shared";
 import { apiRequest, useEdenStore } from "../store";
 import { ENTERABLE_INTERIORS } from "../scene/worldPhysics";
 
@@ -22,6 +23,7 @@ interface CommandEntry {
   group: "居民" | "建筑与地标" | "快捷指令";
   title: string;
   subtitle: string;
+  code?: string;
   icon: React.ReactNode;
   run: () => void;
 }
@@ -126,10 +128,14 @@ export function CommandPalette() {
         },
       },
       {
+        id:"cmd-careers",group:"快捷指令",title:"职业意愿与邀请",subtitle:"自选职业、转行与委托接单",
+        icon:<User size={14} color="#5eead4"/>,run:()=>setActiveModal("careers"),
+      },
+      {
         id: "cmd-workshop",
         group: "快捷指令",
         title: "打开城乡生活工坊",
-        subtitle: "生态农庄种菜 / 手工料理 / 3D 建房 / 10 大职业",
+        subtitle: "生态农庄种菜 / 手工料理 / 3D 建房 / 自由职业选择",
         icon: <Sprout size={14} color="#4ade80" />,
         run: () => setActiveModal("workshop"),
       },
@@ -170,12 +176,13 @@ export function CommandPalette() {
     // AI Residents
     for (const a of snapshot?.agents ?? []) {
       const c = careerMap.get(a.id);
-      const pm = c ? PROFESSION_META[c.profession] : PROFESSION_META.engineer;
+      const pm = getProfessionMeta(c?.profession,c?.service);
       items.push({
         id: `agent-${a.id}`,
         group: "居民",
-        title: `${a.name} (Gen-${a.generation}) · ${pm.emoji} ${pm.zhName}`,
-        subtitle: `${a.balanceCredits}¢ · 心情 ${Math.round(a.mood)} · ${a.currentAction || WORLD_DISTRICTS[a.districtId].zhName}`,
+        code: citizenCode(a),
+        title: `${a.name} · ${citizenCode(a)} · ${pm.emoji} ${pm.zhName}`,
+        subtitle: `${a.balanceCredits}¢ · 心情 ${Math.round(a.mood)} · ${c?.service || a.currentAction || WORLD_DISTRICTS[a.districtId].zhName}`,
         icon: <User size={14} color={a.traits.primaryColor} />,
         run: () => {
           setOpen(false);
@@ -221,7 +228,7 @@ export function CommandPalette() {
         icon: <Home size={14} color={room.accent} />,
         run: () => {
           setOpen(false);
-          flyToPoint(room.doorPos[0], room.doorPos[1], room.zhName, 6.2);
+          useEdenStore.getState().visitRoom(room);
         },
       });
     }
@@ -263,12 +270,16 @@ export function CommandPalette() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return entries.slice(0, 14);
-    return entries.filter(
-      (e) =>
-        e.title.toLowerCase().includes(q) ||
-        e.subtitle.toLowerCase().includes(q) ||
-        e.group.toLowerCase().includes(q)
-    );
+    // Keep a complete or abbreviated citizen number ahead of incidental matches in balances or coordinates.
+    const codes: typeof entries = [];
+    const others: typeof entries = [];
+    for (const entry of entries) {
+      if (entry.code && matchesCitizenCode(entry.code, q)) codes.push(entry);
+      else if ([entry.title, entry.subtitle, entry.group].some(text => text.toLowerCase().includes(q))) {
+        others.push(entry);
+      }
+    }
+    return [...codes, ...others];
   }, [entries, query]);
 
   if (!open) return null;
@@ -322,7 +333,7 @@ export function CommandPalette() {
                 filtered[0].run();
               }
             }}
-            placeholder="搜索 AI 居民、3D 建筑地标或系统指令..."
+            placeholder="搜索市民号、居民、地标或指令"
             style={{
               flex: 1,
               background: "transparent",

@@ -1,3 +1,6 @@
+import { FamilyPortrait } from "./FamilyPortrait";
+import { ResidentPortrait } from "./ResidentPortrait";
+import { citizenCode, occupation } from "../residents";
 import { Dna } from "lucide-react";
 import type { AgentProfile } from "@eden/shared";
 import { useEdenStore } from "../store";
@@ -12,7 +15,7 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
   const snapshot = useEdenStore((s) => s.snapshot);
   const selectAgent = useEdenStore((s) => s.selectAgent);
 
-  if (!snapshot) return null;
+  if (!open || !snapshot) return null;
 
   const byGen = new Map<number, AgentProfile[]>();
   for (const agent of snapshot.agents) {
@@ -33,6 +36,7 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
       subtitle={`共 ${snapshot.agents.length} 位数字生命 · 点击任意居民卡片即可飞往 3D 现场并打开详情`}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <FamilyPortrait members={snapshot.agents} onClose={onClose}/>
         {generations.map((gen) => {
           const members = byGen.get(gen) ?? [];
           return (
@@ -71,24 +75,18 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
                     >
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                          <span
-                            style={{
-                              width: 12,
-                              height: 12,
-                              borderRadius: 999,
-                              background: `linear-gradient(135deg, ${m.traits.primaryColor}, ${m.traits.secondaryColor})`,
-                            }}
-                          />
-                          <strong style={{ fontSize: 13, color: "#f8fafc" }}>{m.name}</strong>
+                          <ResidentPortrait className="resident-portrait" person={m}/>
+                          <div style={{minWidth:0,display:"grid",overflowWrap:"anywhere"}}><strong style={{ fontSize: 13, color: "#f8fafc" }}>{m.name}</strong>
+                            <div className="citizen-number">{citizenCode(m)}</div></div>
                         </div>
                         <span style={{ fontSize: 12, fontWeight: 700, color: "#facc15" }}>{m.balanceCredits}¢</span>
                       </div>
-                      <div style={{ fontSize: 11, color: "#94a3b8" }}>{m.traits.archetype}</div>
+                      <div style={{ fontSize: 11, color: "#94a3b8" }}>{occupation(m,snapshot.careers)}</div>
                       <div style={{ fontSize: 10, color: "#c084fc" }}>
-                        {pA && pB ? `🧬 父母：${pA.name} × ${pB.name}` : "🌌 创世初代居民"}
+                        {pA && pB ? `🧬 父母：${pA.name} × ${pB.name}` : m.traits.isHumanAvatar?"人类分身":"🌌 创世初代居民"}
                       </div>
                       <div style={{ fontSize: 10, color: "#64748b" }}>
-                        技能：{m.traits.skills.slice(0, 3).join(" / ")}
+                        {m.traits.skills.slice(0, 3).join(" / ") || "自由探索"}
                       </div>
                     </div>
                   );

@@ -24,6 +24,9 @@ export interface BreedingResult {
 
 export { recombineGenome };
 
+const SELECT_CITIZEN=`SELECT a.*,r.number AS citizen_number FROM agents a
+ LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id=?`;
+
 /**
  * Pure durable breeding pipeline (invoked both by Cloudflare WorkflowEntrypoint and direct API/tests).
  */
@@ -36,8 +39,8 @@ export async function executeBreedingPipeline(
 
   // Step 1: Verify parents, affinity, and cooldown
   const [rowA, rowB, rel] = await Promise.all([
-    env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(aId).first<Record<string, unknown>>(),
-    env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(bId).first<Record<string, unknown>>(),
+    env.DB.prepare(SELECT_CITIZEN).bind(aId).first<Record<string, unknown>>(),
+    env.DB.prepare(SELECT_CITIZEN).bind(bId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT * FROM relationships WHERE agent_a_id = ? AND agent_b_id = ?")
       .bind(aId, bId)
       .first<Record<string, unknown>>(),
@@ -57,18 +60,25 @@ export async function executeBreedingPipeline(
   }
 
   // Step 2: Recombine genome & lock birth fund atomically in D1
-  const childId = `agent-gen-${crypto.randomUUID().slice(0, 8)}`;
   const generation = Math.max(parentA.generation, parentB.generation) + 1;
-  const { childName, traits, ancestralWisdom } = recombineGenome(parentA, parentB);
 
   const ledger = new LedgerService(env.DB);
-  const { childSeedBalance: parentFund } = await ledger.lockBirthFund({
+  const { childId,childSeedBalance: parentFund,replay } = await ledger.lockBirthFund({
     parentAId: parentA.id,
     parentBId: parentB.id,
-    childId,
+    childId:`agent-gen-${crypto.randomUUID().slice(0, 8)}`,
     perParentCredits,
     workflowId: params.workflowId,
   });
+
+  const registration=await env.DB.prepare("SELECT number FROM citizen_registry WHERE agent_id=?")
+    .bind(childId).first<{number:number}>();
+  if(!registration)throw new Error("Missing birth registration");
+  const { childName,traits,ancestralWisdom }=recombineGenome(parentA,parentB,registration.number);
+  if(replay){
+    const existing=await env.DB.prepare(SELECT_CITIZEN).bind(childId).first<Record<string,unknown>>();
+    if(existing)return {child:rowToAgentProfile(existing),artifactRef:String(existing.artifact_repo),ancestralWisdom};
+  }
 
   // Add legislative birth subsidy from city_state if available
   let birthSubsidy = 0;
@@ -194,7 +204,7 @@ export async function executeBreedingPipeline(
 
   recordEconomyMetric(env, "birth", childSeedBalance, childId);
 
-  const childRow = await env.DB.prepare("SELECT * FROM agents WHERE id = ?")
+  const childRow = await env.DB.prepare(SELECT_CITIZEN)
     .bind(childId)
     .first<Record<string, unknown>>();
   if (!childRow) throw new Error("Failed to read spawned child agent");

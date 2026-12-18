@@ -4,15 +4,16 @@ import { CuboidCollider, CylinderCollider, RigidBody, type RapierRigidBody } fro
 import type { BuiltStructureRecord } from "@eden/shared";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
-import { getCityTextures } from "./cityTextures";
-import { ENTERABLE_INTERIORS, SKYLINE_BUILDINGS } from "./worldPhysics";
+import { useCityTextures } from "./cityTextures";
+import { farmRails } from "./streetLayout";
+import { MeshBuilder } from "./geometry";
+import { roomFurniture, ENTERABLE_INTERIORS, SKYLINE_BUILDINGS } from "./worldPhysics";
 
 interface CrateSpec {
   id: string;
   pos: [number, number, number];
   size: [number, number, number];
   color: string;
-  emissive?: string;
 }
 
 interface BallSpec {
@@ -20,7 +21,6 @@ interface BallSpec {
   pos: [number, number, number];
   radius: number;
   color: string;
-  emissive?: string;
 }
 
 interface BarrelSpec {
@@ -30,34 +30,48 @@ interface BarrelSpec {
 }
 
 const PUSHABLE_CRATES: CrateSpec[] = [
-  { id: "crate-1", pos: [-5.2, 0.45, 9.5], size: [0.85, 0.85, 0.85], color: "#b45309" },
-  { id: "crate-2", pos: [-4.2, 0.45, 9.8], size: [0.85, 0.85, 0.85], color: "#92400e" },
-  { id: "crate-3", pos: [-4.7, 1.32, 9.65], size: [0.78, 0.78, 0.78], color: "#d97706" },
-  { id: "crate-4", pos: [7.6, 0.42, -6.5], size: [0.8, 0.8, 0.8], color: "#1e293b", emissive: "#38bdf8" },
-  { id: "crate-5", pos: [8.5, 0.42, -6.2], size: [0.8, 0.8, 0.8], color: "#1e293b", emissive: "#22d3ee" },
-  { id: "crate-6", pos: [24.2, 0.42, 13.5], size: [0.82, 0.82, 0.82], color: "#ca8a04" },
-  { id: "crate-7", pos: [24.3, 0.42, 14.5], size: [0.82, 0.82, 0.82], color: "#16a34a" },
+  { id: "crate-1", pos: [-19.8, 0.45, -10], size: [0.85, 0.85, 0.85], color: "#ebcea4" },
+  { id: "crate-2", pos: [-18.8, 0.45, -10.2], size: [0.85, 0.85, 0.85], color: "#c49f73" },
+  { id: "crate-3", pos: [-19.3, 1.32, -10.15], size: [0.78, 0.78, 0.78], color: "#f2d5a2" },
+  { id: "crate-4", pos: [26.8, 0.42, -4.8], size: [0.8, 0.8, 0.8], color: "#e1c394" },
+  { id: "crate-5", pos: [27.7, 0.42, -4.5], size: [0.8, 0.8, 0.8], color: "#e1c394" },
+  { id: "crate-6", pos: [24.2, 0.42, 13.5], size: [0.82, 0.82, 0.82], color: "#c9af83" },
+  { id: "crate-7", pos: [24.3, 0.42, 14.5], size: [0.82, 0.82, 0.82], color: "#e9d5ae" },
 ];
 
 const BOUNCY_BALLS: BallSpec[] = [
-  { id: "ball-1", pos: [-6.5, 1.2, 37.5], radius: 0.48, color: "#ec4899", emissive: "#db2777" },
-  { id: "ball-2", pos: [2.5, 1.4, 38.2], radius: 0.46, color: "#38bdf8", emissive: "#0284c7" },
-  { id: "ball-3", pos: [11.0, 1.2, 37.8], radius: 0.5, color: "#facc15", emissive: "#eab308" },
-  { id: "ball-4", pos: [-14.0, 1.2, 38.5], radius: 0.46, color: "#34d399", emissive: "#059669" },
-  { id: "ball-5", pos: [4.8, 1.2, 8.2], radius: 0.42, color: "#a855f7", emissive: "#9333ea" },
+  { id: "ball-1", pos: [-6.5, 1.2, 37.5], radius: 0.48, color: "#ec4899" },
+  { id: "ball-2", pos: [2.5, 1.4, 38.2], radius: 0.46, color: "#38bdf8" },
+  { id: "ball-3", pos: [11.0, 1.2, 37.8], radius: 0.5, color: "#facc15" },
+  { id: "ball-4", pos: [-14.0, 1.2, 38.5], radius: 0.46, color: "#34d399" },
+  { id: "ball-5", pos: [20.8, 1.2, 38.5], radius: 0.42, color: "#a855f7" },
   // Inside Starlight Cafe doorway so player can kick it inside the furnished room!
-  { id: "ball-6", pos: [-11.0, 0.9, 15.6], radius: 0.34, color: "#fb923c", emissive: "#ea580c" },
+  { id: "ball-6", pos: [-11.0, 0.9, 15.6], radius: 0.34, color: "#fb923c" },
 ];
 
 const ROLLING_BARRELS: BarrelSpec[] = [
-  { id: "bar-1", pos: [38.2, 0.55, 13.5], color: "#92400e" },
+  { id: "bar-1", pos: [38.2, 0.55, 13.5], color: "#c49f73" },
   { id: "bar-2", pos: [38.3, 0.55, 14.6], color: "#78350f" },
-  { id: "bar-3", pos: [-41.0, 0.55, 25.0], color: "#0284c7" },
-  { id: "bar-4", pos: [-41.2, 0.55, 26.2], color: "#dc2626" },
+  { id: "bar-3", pos: [-46.8, 0.55, 22.1], color: "#46657d" },
+  { id: "bar-4", pos: [-45.5, 0.55, 22.1], color: "#934637" },
 ];
 
-function PushableCrate({ spec, woodTex, woodNormal }: { spec: CrateSpec; woodTex: THREE.CanvasTexture; woodNormal: THREE.CanvasTexture }) {
+function PushableCrate({ spec, woodTex, woodNormal }: { spec: CrateSpec; woodTex: THREE.Texture; woodNormal: THREE.Texture }) {
   const rbRef = useRef<RapierRigidBody>(null);
+  const crate=useMemo(()=>{
+    const b=new MeshBuilder();
+    const [w,h,d]=spec.size;
+    b.box([0,0,0],[w-.054,h-.061,d-.054],spec.color);
+    for(const s of [-1,1]){
+      for(const t of [-1,1]){
+        b.box([s*(w/2-.031),0,t*(d/2-.031)],[.062,h,.062],"#f5dab7");
+        b.box([0,s*(h/2-.048),t*(d/2-.021)],[w,.093,.042],"#f5dab7");
+        b.box([s*(w/2-.021),t*(h/2-.048),0],[.042,.093,d],"#f5dab7");
+      }
+      b.beam([.06-w*.5,.07-h*.5,d*.48*s],[w*.5-.06,h*.5-.07,d*.48*s],.032,"#f3d5ac",true);
+    }
+    return b.build();
+  },[spec]);
   const kickCrate = () => {
     const rb = rbRef.current;
     if (!rb) return;
@@ -76,7 +90,7 @@ function PushableCrate({ spec, woodTex, woodNormal }: { spec: CrateSpec; woodTex
       linearDamping={0.45}
       angularDamping={0.55}
     >
-      <mesh
+      <mesh geometry={crate}
         castShadow
         receiveShadow
         onClick={(e) => {
@@ -86,16 +100,7 @@ function PushableCrate({ spec, woodTex, woodNormal }: { spec: CrateSpec; woodTex
           }
         }}
       >
-        <boxGeometry args={spec.size} />
-        <meshStandardMaterial
-          map={spec.emissive ? undefined : woodTex}
-          normalMap={spec.emissive ? undefined : woodNormal}
-          color={spec.color}
-          emissive={spec.emissive ?? "#000000"}
-          emissiveIntensity={spec.emissive ? 0.55 : 0}
-          roughness={spec.emissive ? 0.35 : 0.78}
-          metalness={spec.emissive ? 0.55 : 0.08}
-        />
+        <meshStandardMaterial map={woodTex} normalMap={woodNormal} vertexColors roughness={.78}/>
       </mesh>
     </RigidBody>
   );
@@ -103,6 +108,20 @@ function PushableCrate({ spec, woodTex, woodNormal }: { spec: CrateSpec; woodTex
 
 function BouncyBall({ spec }: { spec: BallSpec }) {
   const rbRef = useRef<RapierRigidBody>(null);
+  const ball=useMemo(()=>{
+    const geom=new THREE.SphereGeometry(spec.radius,40,26).toNonIndexed();
+    const uv=geom.attributes.uv;
+    const colors=[];
+    const white=new THREE.Color("#f6ebd4"),color=new THREE.Color(spec.color);
+    for(let i=0;i<uv.count;i+=3){
+      const u=(uv.getX(i)+uv.getX(i+1)+uv.getX(i+2))/3;
+      const v=uv.getY(i);
+      const c=v<.1||v>.9||Math.floor(u*8)%2===0?white:color;
+      for(let j=0;j<3;j++)colors.push(c.r,c.g,c.b);
+    }
+    geom.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+    return geom;
+  },[spec]);
   const kickBall = () => {
     const rb = rbRef.current;
     if (!rb) return;
@@ -120,7 +139,7 @@ function BouncyBall({ spec }: { spec: BallSpec }) {
       linearDamping={0.35}
       angularDamping={0.35}
     >
-      <mesh
+      <mesh geometry={ball} rotation={[.66,.25,.7]}
         castShadow
         receiveShadow
         onClick={(e) => {
@@ -130,15 +149,7 @@ function BouncyBall({ spec }: { spec: BallSpec }) {
           }
         }}
       >
-        <sphereGeometry args={[spec.radius, 18, 18]} />
-        <meshPhysicalMaterial
-          color={spec.color}
-          emissive={spec.emissive ?? "#000000"}
-          emissiveIntensity={0.45}
-          roughness={0.22}
-          metalness={0.12}
-          clearcoat={0.9}
-        />
+        <meshStandardMaterial vertexColors roughness={.35}/>
       </mesh>
     </RigidBody>
   );
@@ -175,8 +186,12 @@ function RollingBarrel({ spec }: { spec: BarrelSpec }) {
           }
         }}
       >
-        <cylinderGeometry args={[0.36, 0.36, 0.96, 14]} />
+        <cylinderGeometry args={[0.36, 0.36, 0.96, 28]} />
         <meshStandardMaterial color={spec.color} roughness={0.62} metalness={0.25} />
+        {[-.46,-.19,.19,.46].map(y=><mesh key={y} position={[0,y,0]}>
+          <cylinderGeometry args={[.372,.372,.033,28]}/>
+          <meshStandardMaterial color="#5b5e5b" metalness={.66} roughness={.39}/>
+        </mesh>)}
       </mesh>
     </RigidBody>
   );
@@ -212,13 +227,13 @@ function FirstPersonPhysicsPusher() {
  * Full-World WASM Rapier Physics Shell:
  * - Wide terrain slab + Starlight Pier + Central Plaza Dais
  * - All 18 Skyscrapers + 3 Hollow Open-Door Interiors (balls & crates bounce right inside rooms!)
- * - Countryside Red Barn, Silo, Pickup Truck, Harbor Containers, and all dynamically built 3D Houses
+ * - Countryside Red Barn, Silo, Tractor, Harbor Containers, and all dynamically built 3D Houses
  * - Pushable crates, rolling barrels & bouncy beach balls across City, Beach, Harbor & Eco-Farm
  */
 const EMPTY_STRUCTURES: BuiltStructureRecord[] = [];
 
 export function PhysicsWorldProps() {
-  const tex = useMemo(() => getCityTextures(), []);
+  const tex = useCityTextures();
   const builtStructures = useEdenStore((s) => s.snapshot?.builtStructures) ?? EMPTY_STRUCTURES;
 
   return (
@@ -231,10 +246,11 @@ export function PhysicsWorldProps() {
         <CuboidCollider args={[2.2, 0.25, 10]} position={[6, 0.35, 53]} />
         {/* Central Plaza Raised Dais */}
         <CylinderCollider args={[0.15, 6.4]} position={[0, 0.15, 0]} />
-        {/* Countryside Barn, Silo, Pickup Truck & Harbor Containers */}
+        {/* Countryside Barn, Silo, Tractor & Harbor Containers */}
         <CuboidCollider args={[2.35, 2.5, 2.65]} position={[41.5, 2.5, 11.5]} />
-        <CuboidCollider args={[1.1, 4.0, 1.1]} position={[44.7, 4.0, 10.3]} />
-        <CuboidCollider args={[1.3, 0.9, 1.8]} position={[36.2, 0.9, 18.8]} />
+        <CuboidCollider args={[1.1, 4.0, 1.1]} position={[44.84, 4.0, 11.01]} />
+        <CuboidCollider args={[1.33, 1.24, 2]} position={[36.65, 1.24, 19.3]} />
+        {farmRails.map(([x,z,w,d],i)=><CuboidCollider key={i} args={[w*.5,.51,d*.5]} position={[x,.51,z]}/>)}
         <CuboidCollider args={[3.2, 1.8, 5.8]} position={[-46.2, 1.8, 29.0]} />
 
         {/* All 18 Skyscrapers */}
@@ -246,6 +262,7 @@ export function PhysicsWorldProps() {
           />
         ))}
 
+        {roomFurniture.map(([x,z,w,d,h],i)=><CuboidCollider key={"seat"+i} args={[w*.5,h*.5,d*.5]} position={[x,h*.5,z]}/>)}
         {/* Hollow Open-Door Interior Walls (allows physics props to enter & bounce inside rooms!) */}
         {ENTERABLE_INTERIORS.map((spec) => {
           const hw = spec.w / 2;

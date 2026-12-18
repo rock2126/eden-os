@@ -1,3 +1,4 @@
+import type { EnterableInteriorSpec } from "./scene/worldPhysics";
 import { create } from "zustand";
 import type { MemoryItem, SoulCommitEntry, WorldSnapshot } from "@eden/shared";
 
@@ -13,7 +14,7 @@ export type CameraPresetId =
   | "mountains"
   | "islands"
   | "bridge";
-export type ActiveModal = null | "family" | "sociology" | "city_hall" | "workshop" | "avatar";
+export type ActiveModal = null | "family" | "sociology" | "city_hall" | "workshop" | "careers" | "avatar";
 export type SimSpeed = 0 | 1 | 2;
 export type ToastTone = "info" | "success" | "warn" | "error";
 export type GamePhase = "booting" | "title" | "entering" | "playing";
@@ -47,14 +48,14 @@ export const CAMERA_PRESETS: Record<
   CameraPresetId,
   { label: string; shortLabel: string; shortcut: string; pos: [number, number, number]; target: [number, number, number] }
 > = {
-  overview: { label: "开放世界全景", shortLabel: "全景", shortcut: "1", pos: [56, 48, 88], target: [0, 6, -4] },
-  downtown: { label: "都市 CBD", shortLabel: "CBD", shortcut: "2", pos: [-16, 22, 16], target: [-6, 10, -18] },
-  beach: { label: "星湾海滩", shortLabel: "海滩", shortcut: "3", pos: [14, 14, 52], target: [0, 3, 28] },
-  countryside: { label: "东境风车谷", shortLabel: "农庄", shortcut: "4", pos: [95, 34, 48], target: [145, 4, 8] },
-  harbor: { label: "跨海港口", shortLabel: "港口", shortcut: "5", pos: [-56, 18, 52], target: [-36, 4, 28] },
-  mountains: { label: "北境翡翠山脉", shortLabel: "山脉", shortcut: "6", pos: [28, 56, -78], target: [-15, 16, -220] },
-  islands: { label: "南洋灯塔群岛", shortLabel: "群岛", shortcut: "7", pos: [68, 38, 128], target: [6, 12, 192] },
-  bridge: { label: "西岸跨海大桥", shortLabel: "大桥", shortcut: "8", pos: [-82, 34, 86], target: [-155, 12, 18] },
+  overview: { label: "开放世界全景", shortLabel: "全景", shortcut: "1", pos: [54, 19.2, 98], target: [-10, 18.8, -6] },
+  downtown: { label: "都市 CBD", shortLabel: "CBD", shortcut: "2", pos: [-8, 9.2, 8], target: [1, 8, -19] },
+  beach: { label: "星湾海滩", shortLabel: "海滩", shortcut: "3", pos: [-22, 5.25, 72], target: [5, 5.6, 44] },
+  countryside: { label: "东境风车谷", shortLabel: "农庄", shortcut: "4", pos: [21, 9.6, 23], target: [35, 2.1, 11.5] },
+  harbor: { label: "跨海港口", shortLabel: "港口", shortcut: "5", pos: [-79, 11, 66], target: [-51, 7.8, 37] },
+  mountains: { label: "北境翡翠山脉", shortLabel: "山脉", shortcut: "6", pos: [23, 33, -101], target: [-8, 29, -203] },
+  islands: { label: "南洋灯塔群岛", shortLabel: "群岛", shortcut: "7", pos: [-58, 18, 132], target: [6, 17.4, 188] },
+  bridge: { label: "西岸跨海大桥", shortLabel: "大桥", shortcut: "8", pos: [-86, 19, 106], target: [-143, 16, 18] },
 };
 
 function inferToastTone(message: string): ToastTone {
@@ -102,6 +103,7 @@ interface EdenUIStore {
   setLeftDrawerOpen: (open: boolean) => void;
   setCameraMode: (mode: CameraMode) => void;
   flyToPreset: (preset: CameraPresetId) => void;
+  visitRoom: (room:EnterableInteriorSpec)=>void;
   flyToPoint: (x: number, z: number, label?: string, height?: number) => void;
   setPointerLocked: (locked: boolean) => void;
   setPlayerPose: (pose: PlayerPose) => void;
@@ -121,7 +123,7 @@ interface EdenUIStore {
   closeTopOverlay: () => void;
 }
 
-export const useEdenStore = create<EdenUIStore>((set) => ({
+export const useEdenStore = create<EdenUIStore>((set,get) => ({
   gamePhase: "booting",
   pendingEntryMode: { kind: "overview" },
   snapshot: null,
@@ -212,7 +214,15 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
       leftDrawerOpen: false,
       selectedAgentId: null,
     }),
-  setSnapshot: (snapshot) => set({ snapshot }),
+  setSnapshot: (snapshot) => {
+    if(!snapshot?.stats||!Array.isArray(snapshot.agents))return;
+    const previous=get().snapshot;
+    if(previous && previous.timestamp>snapshot.timestamp)return;
+    // Older workers sent the full roster in registration order without explicit numbers.
+    const agents = snapshot.agents.some(a=>a.citizenNumber===undefined)
+      ? snapshot.agents.map((a,index)=>({...a,citizenNumber:a.citizenNumber??index+1})) : snapshot.agents;
+    set({snapshot:agents===snapshot.agents?snapshot:{...snapshot,agents}});
+  },
   setWsConnected: (wsConnected) => set({ wsConnected }),
   setMyAvatarId: (myAvatarId) => {
     if (typeof window !== "undefined") {
@@ -256,6 +266,17 @@ export const useEdenStore = create<EdenUIStore>((set) => ({
         cameraFlyNonce: state.cameraFlyNonce + 1,
       };
     }),
+  visitRoom: (room)=>set(state=>({
+    selectedAgentId:null,
+    cameraMode:"orbit",
+    cameraFlyTarget:{
+      pos:[room.cx+.16,1.71,room.cz+room.d*.5+.29],
+      target:[room.cx,1.54,room.cz-1.54],
+      label:room.zhName,
+    },
+    cameraFlyNonce:state.cameraFlyNonce+1,
+    playerPose:{x:room.doorPos[0],y:1.72,z:room.doorPos[1],yaw:0},
+  })),
   flyToPoint: (x, z, label, height = 10) =>
     set((state) => ({
       cameraMode: "orbit",

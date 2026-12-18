@@ -53,8 +53,8 @@ import {
   buyCraftedItem,
   craftArtisanItem,
   performFarmAction,
-  setAgentProfession,
 } from "./services/life-engine";
+import { setAgentProfession } from "./services/career-engine";
 import { CodeModeService } from "./services/codemode";
 import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "./services/ledger";
 import { handleMcpJsonRpc } from "./services/mcp-server";
@@ -852,7 +852,7 @@ app.post("/api/actions/therapy", async (c) => {
   }
 });
 
-// 25. v0.6 Careers: Switch an AI resident's real-life profession
+// Human avatars choose directly. An AI resident may decline an invitation.
 app.post("/api/life/career", async (c) => {
   const parsed = SetProfessionSchema.safeParse(await c.req.json());
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
@@ -862,8 +862,8 @@ app.post("/api/life/career", async (c) => {
     await appendEvent(c.env, {
       type: "chat",
       fromAgentId: parsed.data.agentId,
-      position: { x: 0, y: 0, z: 0 },
-      label: `👔 ${res.agentName} 正式转职成为「${res.zhName}」！`,
+      position: res.position,
+      label: res.accepted ? `${res.agentName} 选择了「${res.zhName}」` : `${res.agentName} 婉拒了「${res.zhName}」的邀请`,
     });
     await broadcastWorld(c.env);
     return c.json({ ok: true, ...res });

@@ -1,3 +1,6 @@
+import { useProgress } from "@react-three/drei";
+import { ResidentPortrait } from "./ResidentPortrait";
+import { citizenCode } from "../residents";
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -12,7 +15,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import {
-  PROFESSION_META,
+  getProfessionMeta,
   formatWorldClock,
   getWorldSchedulePhase,
 } from "@eden/shared";
@@ -26,14 +29,9 @@ const LOADING_TIPS = [
   "台风天气会实时改变风场、海浪浮力、沥青路面反光与全城车辆行驶速度。",
 ];
 
-const BOOT_STAGES = [
-  { threshold: 22, label: "初始化 3D PBR 渲染管线与动态海洋浮力场" },
-  { threshold: 48, label: "加载城市实体碰撞体、重力与车辆动力学引擎" },
-  { threshold: 76, label: "同步 Cloudflare D1 文明账本与实时状态流" },
-  { threshold: 96, label: "唤醒 AI 居民自主意识、职业与昼夜作息循环" },
-];
-
-export function GameLauncherOverlay() {
+export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
+  const {active:loading,loaded,total}=useProgress();
+  const [allowPreview,setAllowPreview]=useState(false);
   const gamePhase = useEdenStore((s) => s.gamePhase);
   const pendingEntryMode = useEdenStore((s) => s.pendingEntryMode);
   const snapshot = useEdenStore((s) => s.snapshot);
@@ -48,7 +46,7 @@ export function GameLauncherOverlay() {
   const setVoiceEnabled = useEdenStore((s) => s.setVoiceEnabled);
   const setToast = useEdenStore((s) => s.setToast);
 
-  const [progress, setProgress] = useState(0);
+  const ready=sceneReady && !loading && (!!snapshot || allowPreview);
   const [tipIndex, setTipIndex] = useState(0);
   const [hasAutoEntered, setHasAutoEntered] = useState(false);
 
@@ -61,24 +59,14 @@ export function GameLauncherOverlay() {
     return () => window.clearInterval(t);
   }, [gamePhase]);
 
-  // Smooth AAA game boot progress (advances smoothly to 82% while fetching snapshot, completes to 100% once synced)
-  useEffect(() => {
-    if (gamePhase !== "booting") return;
-    const timer = window.setInterval(() => {
-      setProgress((prev) => {
-        const hasSnapshot = Boolean(useEdenStore.getState().snapshot);
-        const cap = hasSnapshot ? 100 : 82;
-        if (prev >= cap) return prev;
-        const step = hasSnapshot ? Math.max(4, (100 - prev) * 0.24) : Math.max(1.2, (82 - prev) * 0.08);
-        return Math.min(cap, prev + step);
-      });
-    }, 55);
-    return () => window.clearInterval(timer);
-  }, [gamePhase]);
+  useEffect(()=>{
+    if(gamePhase!=="booting")return;
+    const timer=window.setTimeout(()=>setAllowPreview(true),3500);
+    return ()=>window.clearTimeout(timer);
+  },[gamePhase]);
 
-  // Transition automatically from Boot Screen -> Cinematic Cut-In straight into the 3D world (zero click required!)
   useEffect(() => {
-    if (gamePhase !== "booting" || progress < 100 || !snapshot) return;
+    if (gamePhase !== "booting" || !ready) return;
     const doneTimer = window.setTimeout(() => {
       if (!hasAutoEntered) {
         setHasAutoEntered(true);
@@ -88,7 +76,7 @@ export function GameLauncherOverlay() {
       }
     }, 320);
     return () => window.clearTimeout(doneTimer);
-  }, [gamePhase, progress, snapshot, hasAutoEntered, enterWorld, setGamePhase]);
+  }, [gamePhase, ready, hasAutoEntered, enterWorld, setGamePhase]);
 
   // Press Enter or Space on Game Title Screen to smoothly launch into world
   useEffect(() => {
@@ -117,8 +105,8 @@ export function GameLauncherOverlay() {
       } else if (mode.kind === "follow") {
         const name = useEdenStore.getState().snapshot?.agents.find((a) => a.id === mode.agentId)?.name ?? "居民";
         setToast(`🎯 已切入 ${name} 的实时模拟人生视角（拖拽鼠标可自由环顾）`, "success");
-      } else {
-        setToast("🌆 欢迎进入 EdenOS 机器人模拟人生世界 · 按 ⌘K 快速探索", "success");
+      } else if(useEdenStore.getState().snapshot&&window.innerWidth>820) {
+        setToast("⌘K 搜索居民或地点 · V 漫步 · H 隐藏界面", "info");
       }
     }, 1150);
     return () => window.clearTimeout(timer);
@@ -139,9 +127,14 @@ export function GameLauncherOverlay() {
     enterWorld(mode);
   };
 
-  // === STAGE 1: AAA BOOT & LOADING SCREEN ===
+  // Track the actual loading manager, first frame and connection separately.
   if (gamePhase === "booting") {
-    const pct = Math.round(progress);
+    const stages=[
+      {label:total?`城市材质与人物模型  ${loaded} / ${total}`:"城市材质与人物模型",done:!loading&&sceneReady},
+      {label:"渲染第一帧城市场景",done:sceneReady},
+      {label:snapshot?`同步 ${snapshot.agents.length} 位居民`:allowPreview?"居民服务暂未连接，先进入城市预览":"连接居民与城市数据",done:!!snapshot},
+    ];
+    const pct=Math.round(100*((total?Math.min(1,loaded/total):Number(sceneReady))+Number(sceneReady)+Number(!!snapshot))/3);
     return (
       <div
         className="hud-scroll"
@@ -163,7 +156,7 @@ export function GameLauncherOverlay() {
         {/* Top Engine Brand Strip */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, color: "#64748b" }}>
           <span style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.14em" }}>EDEN ENGINE · REAL-TIME PHYSICS</span>
-          <span style={{ fontFamily: "var(--font-mono)" }}>CLOUDFLARE EDGE WORLD v0.7</span>
+          <span style={{ fontFamily: "var(--font-mono)" }}>EDEN CITY</span>
         </div>
 
         {/* Center Boot Emblem & Progressive Telemetry */}
@@ -210,7 +203,7 @@ export function GameLauncherOverlay() {
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
               <span style={{ color: "#7dd3fc", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
                 <Loader2 size={12} className="spin-icon" />
-                {pct >= 100 ? "世界同步完成，正在自动切入伊甸城..." : "正在加载机器人模拟人生世界..."}
+                {ready ? "正在进入伊甸城…" : "正在加载伊甸城…"}
               </span>
               <span style={{ fontFamily: "var(--font-mono)", fontWeight: 800, color: "#f8fafc" }}>{pct}%</span>
             </div>
@@ -249,8 +242,8 @@ export function GameLauncherOverlay() {
               gap: 8,
             }}
           >
-            {BOOT_STAGES.map((stage) => {
-              const done = pct >= stage.threshold;
+            {stages.map((stage) => {
+              const done = stage.done;
               return (
                 <div
                   key={stage.label}
@@ -538,7 +531,7 @@ export function GameLauncherOverlay() {
             </div>
             {featuredAgents.map((a) => {
               const c = careerMap.get(a.id);
-              const pm = c ? PROFESSION_META[c.profession] : PROFESSION_META.engineer;
+              const pm = getProfessionMeta(c?.profession,c?.service);
               return (
                 <button
                   key={a.id}
@@ -568,12 +561,12 @@ export function GameLauncherOverlay() {
                       flexShrink: 0,
                     }}
                   >
-                    {a.name.slice(0, 1)}
+                    <ResidentPortrait className="resident-thumb" person={a}/>
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
                       <strong style={{ color: "#f8fafc" }}>
-                        {a.name}{" "}
+                        {a.name} <span className="citizen-number">{citizenCode(a)}</span>{" "}
                         <span style={{ fontSize: 10, color: pm.color, fontWeight: 700 }}>
                           {pm.emoji} {pm.zhName}
                         </span>

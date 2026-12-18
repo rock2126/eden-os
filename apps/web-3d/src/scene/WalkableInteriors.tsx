@@ -1,258 +1,241 @@
-import { useMemo } from "react";
-import { Html } from "@react-three/drei";
+import { memo, useEffect, useMemo } from "react";
+import { Html, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
-import { getCityTextures } from "./cityTextures";
+import { useCityTextures } from "./cityTextures";
+import { MeshBuilder, randomStream, type XYZ } from "./geometry";
 import { ENTERABLE_INTERIORS, type EnterableInteriorSpec } from "./worldPhysics";
+import { useAtmosphere } from "./Atmosphere";
 
-/**
- * Furnished Open-Door Walkable Interiors:
- * - Hollow 3-wall + open front doorway architecture matching STATIC_COLLIDERS in worldPhysics.ts
- * - PBR normal-mapped hardwood/concrete interiors, warm interior lighting, sofas, coffee bar & workstations
- * - Players in First-Person mode can walk directly indoors through the open doorway!
- * - Clicking the building in Orbit mode smoothly glides the camera to the doorway.
- */
-function WalkableInteriorBuilding({
-  spec,
-  showLabels,
-}: {
-  spec: EnterableInteriorSpec;
-  showLabels: boolean;
-}) {
-  const tex = useMemo(() => getCityTextures(), []);
-  const flyToPoint = useEdenStore((s) => s.flyToPoint);
+type Room=EnterableInteriorSpec;
+const brass="#9f7952", frame="#323734", porcelain="#e7decb";
+const covers=["#7c4935","#ac8869","#526669","#993c32","#c6ba92","#614d3b","#51585a"];
 
-  const wallT = 0.24;
-  const hw = spec.w / 2;
-  const hd = spec.d / 2;
-  const wingW = (spec.w - spec.doorWidth) / 2;
-  const isLab = spec.id === "interior-lab";
-  const isCafe = spec.id === "interior-cafe";
-
-  return (
-    <group
-      position={[spec.cx, 0, spec.cz]}
-      onClick={(e) => {
-        const st = useEdenStore.getState();
-        if (st.gamePhase === "playing" && st.cameraMode !== "first_person") {
-          e.stopPropagation();
-          flyToPoint(spec.doorPos[0], spec.doorPos[1], spec.zhName, 6.2);
-        }
-      }}
-    >
-      {/* Raised Interior Floor Slab (PBR Wood for Cafe/Residence, Concrete Tile for Lab) */}
-      <mesh position={[0, 0.07, 0]} receiveShadow>
-        <boxGeometry args={[spec.w + 0.4, 0.14, spec.d + 0.4]} />
-        <meshStandardMaterial
-          map={isLab ? tex.concreteWall : tex.woodFloor}
-          normalMap={isLab ? tex.concreteNormal : tex.woodNormal}
-          normalScale={new THREE.Vector2(0.95, 0.95)}
-          roughness={isLab ? 0.55 : 0.72}
-          metalness={isLab ? 0.2 : 0.06}
-        />
-      </mesh>
-
-      {/* Back (North) Solid Wall */}
-      <mesh position={[0, spec.h / 2 + 0.14, -hd]} castShadow receiveShadow>
-        <boxGeometry args={[spec.w, spec.h, wallT]} />
-        <meshStandardMaterial
-          map={tex.concreteWall}
-          normalMap={tex.concreteNormal}
-          normalScale={new THREE.Vector2(0.8, 0.8)}
-          color={isCafe ? "#3d2f28" : isLab ? "#1e293b" : "#334155"}
-          roughness={0.78}
-        />
-      </mesh>
-
-      {/* Left (West) Wall with Panoramic Window */}
-      <mesh position={[-hw, spec.h / 2 + 0.14, 0]} castShadow receiveShadow>
-        <boxGeometry args={[wallT, spec.h, spec.d]} />
-        <meshStandardMaterial
-          map={tex.concreteWall}
-          normalMap={tex.concreteNormal}
-          color={isCafe ? "#3b2c25" : "#1e293b"}
-          roughness={0.78}
-        />
-      </mesh>
-
-      {/* Right (East) Glass Curtain Wall */}
-      <mesh position={[hw, spec.h / 2 + 0.14, 0]}>
-        <boxGeometry args={[0.12, spec.h - 0.3, spec.d - 0.4]} />
-        <meshPhysicalMaterial
-          color="#bae6fd"
-          transparent
-          opacity={0.3}
-          roughness={0.08}
-          metalness={0.15}
-          clearcoat={1}
-        />
-      </mesh>
-
-      {/* Front-Left & Front-Right Doorway Wing Walls (leaving 2.6m open walk-in doorway!) */}
-      <mesh position={[-hw + wingW / 2, spec.h / 2 + 0.14, hd]} castShadow receiveShadow>
-        <boxGeometry args={[wingW, spec.h, wallT]} />
-        <meshStandardMaterial
-          map={tex.concreteWall}
-          normalMap={tex.concreteNormal}
-          color="#1e293b"
-          roughness={0.74}
-        />
-      </mesh>
-      <mesh position={[hw - wingW / 2, spec.h / 2 + 0.14, hd]} castShadow receiveShadow>
-        <boxGeometry args={[wingW, spec.h, wallT]} />
-        <meshStandardMaterial
-          map={tex.concreteWall}
-          normalMap={tex.concreteNormal}
-          color="#1e293b"
-          roughness={0.74}
-        />
-      </mesh>
-
-      {/* Overhead Doorway Header Beam + Glowing Welcome Neon Sign */}
-      <mesh position={[0, spec.h - 0.22, hd]}>
-        <boxGeometry args={[spec.doorWidth + 0.2, 0.7, wallT]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.5} />
-      </mesh>
-      <mesh position={[0, spec.h + 0.38, hd + 0.14]}>
-        <boxGeometry args={[3.4, 0.42, 0.12]} />
-        <meshStandardMaterial color={spec.accent} emissive={spec.accent} emissiveIntensity={1.9} toneMapped={false} />
-      </mesh>
-
-      {/* Roof Slab + Perimeter Neon Trim */}
-      <mesh position={[0, spec.h + 0.2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[spec.w + 0.5, 0.24, spec.d + 0.5]} />
-        <meshStandardMaterial color="#0f172a" metalness={0.45} roughness={0.4} />
-      </mesh>
-      <mesh position={[0, spec.h + 0.34, 0]}>
-        <boxGeometry args={[spec.w + 0.56, 0.08, spec.d + 0.56]} />
-        <meshStandardMaterial color={spec.accent} emissive={spec.accent} emissiveIntensity={1.6} toneMapped={false} />
-      </mesh>
-
-      {/* Warm Interior Ceiling Pendant Lamp + Point Light */}
-      <mesh position={[0, spec.h - 0.15, 0]}>
-        <cylinderGeometry args={[0.35, 0.45, 0.14, 14]} />
-        <meshStandardMaterial
-          color="#fef3c7"
-          emissive={isLab ? "#7dd3fc" : "#fbbf24"}
-          emissiveIntensity={2.4}
-          toneMapped={false}
-        />
-      </mesh>
-      <pointLight
-        position={[0, spec.h - 0.45, 0]}
-        color={isLab ? "#bae6fd" : "#fde68a"}
-        intensity={2.4}
-        distance={11}
-        decay={1.8}
-      />
-
-      {/* === INTERIOR FURNISHINGS === */}
-      {isCafe && (
-        <group position={[0, 0.14, 0]}>
-          {/* Espresso Counter Bar along Back Wall */}
-          <mesh position={[0, 0.55, -2.0]} castShadow receiveShadow>
-            <boxGeometry args={[4.4, 1.1, 0.9]} />
-            <meshStandardMaterial map={tex.woodFloor} normalMap={tex.woodNormal} color="#92400e" roughness={0.6} />
-          </mesh>
-          {/* Espresso Machine */}
-          <mesh position={[-1.1, 1.32, -2.0]} castShadow>
-            <boxGeometry args={[0.85, 0.48, 0.55]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} />
-          </mesh>
-          {/* Glowing Cafe Menu Display */}
-          <mesh position={[0, 2.25, -2.88]}>
-            <boxGeometry args={[3.2, 0.95, 0.08]} />
-            <meshStandardMaterial color="#fef08a" emissive="#f59e0b" emissiveIntensity={1.4} />
-          </mesh>
-          {/* Two Cafe Tables + Stools */}
-          {[-1.9, 1.9].map((tx) => (
-            <group key={tx} position={[tx, 0, 0.7]}>
-              <mesh position={[0, 0.72, 0]} castShadow>
-                <cylinderGeometry args={[0.62, 0.62, 0.08, 16]} />
-                <meshStandardMaterial color="#d97706" roughness={0.5} />
-              </mesh>
-              <mesh position={[0, 0.36, 0]}>
-                <cylinderGeometry args={[0.08, 0.24, 0.72, 10]} />
-                <meshStandardMaterial color="#1e293b" metalness={0.7} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      )}
-
-      {spec.id === "interior-residence" && (
-        <group position={[0, 0.14, 0]}>
-          {/* Modern Lounge Sofa */}
-          <mesh position={[-1.6, 0.38, -1.6]} castShadow receiveShadow>
-            <boxGeometry args={[2.8, 0.52, 1.05]} />
-            <meshStandardMaterial color="#ec4899" roughness={0.82} />
-          </mesh>
-          <mesh position={[-1.6, 0.78, -2.02]} castShadow>
-            <boxGeometry args={[2.8, 0.55, 0.24]} />
-            <meshStandardMaterial color="#db2777" roughness={0.82} />
-          </mesh>
-          {/* Glass Coffee Table */}
-          <mesh position={[-1.6, 0.38, -0.2]} castShadow>
-            <boxGeometry args={[1.6, 0.08, 0.9]} />
-            <meshPhysicalMaterial color="#e0f2fe" transparent opacity={0.55} roughness={0.1} metalness={0.2} />
-          </mesh>
-          {/* Wall Holographic TV */}
-          <mesh position={[1.8, 1.7, -2.92]}>
-            <boxGeometry args={[2.2, 1.25, 0.08]} />
-            <meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={1.25} />
-          </mesh>
-          {/* Cozy Bed / Desk Corner */}
-          <mesh position={[2.0, 0.45, 0.8]} castShadow>
-            <boxGeometry args={[1.8, 0.9, 0.9]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.7} />
-          </mesh>
-        </group>
-      )}
-
-      {isLab && (
-        <group position={[0, 0.14, 0]}>
-          {/* Collaborative Dual-Monitor Desk */}
-          <mesh position={[0, 0.74, -0.6]} castShadow receiveShadow>
-            <boxGeometry args={[4.4, 0.1, 1.5]} />
-            <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.35} />
-          </mesh>
-          {[-1.3, 0, 1.3].map((mx) => (
-            <mesh key={mx} position={[mx, 1.18, -0.8]}>
-              <boxGeometry args={[0.95, 0.58, 0.06]} />
-              <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={1.6} />
-            </mesh>
-          ))}
-          {/* Glowing Edge Server Rack */}
-          <mesh position={[-2.7, 1.25, -2.2]} castShadow>
-            <boxGeometry args={[1.1, 2.5, 0.95]} />
-            <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.25} />
-          </mesh>
-          <mesh position={[-2.7, 1.4, -1.7]}>
-            <boxGeometry args={[0.8, 1.8, 0.04]} />
-            <meshStandardMaterial color="#22d3ee" emissive="#06b6d4" emissiveIntensity={1.8} toneMapped={false} />
-          </mesh>
-        </group>
-      )}
-
-      {/* Optional Floating Doorway Sign when Labels are Toggled On */}
-      {showLabels && (
-        <Html position={[0, spec.h + 1.15, hd]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
-          <div className="agent-tag" style={{ borderColor: spec.accent, fontSize: 10 }}>
-            🚪 {spec.zhName}（可步入室内）
-          </div>
-        </Html>
-      )}
-    </group>
-  );
+// Each texture stays legible in first-person mode. Text is painted locally so
+// there is no external font request and the canvas works offline.
+function lettering(room:Room,inside:boolean){
+  const canvas=document.createElement("canvas");
+  canvas.width=1024;canvas.height=inside?512:160;
+  const c=canvas.getContext("2d")!;
+  const cafe=room.id==="interior-cafe",lab=room.id==="interior-lab";
+  c.fillStyle=lab?"#132934":cafe?"#243329":"#463930";
+  c.fillRect(0,0,canvas.width,canvas.height);
+  c.fillStyle="#f4dfbd";
+  if(!inside){
+    c.textAlign="center";
+    c.font="600 68px Georgia,serif";
+    c.fillText(cafe?"STARLIGHT    COFFEE":lab?"EDEN    WORKS":"BAY    RESIDENCE",512,106);
+    c.fillRect(27,79,45,2);
+    c.fillRect(952,79,45,2);
+  }else if(cafe){
+    c.font="italic 66px Georgia, serif";
+    c.fillText("Starlight",55,90);
+    c.font="600 26px Arial,sans-serif";
+    c.fillText("C O F F E E    •    B A K E R Y",560,84);
+    c.fillRect(54,125,914,2);
+    c.font="35px Georgia,serif";
+    const list=["Espresso","Cappuccino","Flat white","Pour over","Cold brew","Croissant","Sourdough","Butter toast"];
+    list.forEach((v,i)=>{
+      const x=i<4?65:555,y=204+i%4*79;
+      c.fillText(v,x,y);
+      c.fillText(["12","18","18","22","20","15","19","12"][i],x+324,y);
+    });
+  }else if(lab){
+    c.fillStyle="#9bdccb";
+    c.font="700 32px Arial";
+    c.fillText("EDEN    /    CITY OBSERVATORY",44,64);
+    c.fillStyle="#40636b";
+    for(let i=0;i<9;i++)c.fillRect(42,108+41*i,934,1);
+    for(let i=0;i<33;i++)c.fillRect(44+i*29,110,1,342);
+    for(let k=0;k<3;k++){
+      c.strokeStyle=["#b0e7d2","#d29a75","#6795e3"][k];c.lineWidth=5;
+      c.beginPath();
+      for(let i=0;i<=92;i++)c.lineTo(45+i*10,327-83*Math.sin(i*.15+k*2.9)-18*Math.cos(i*1.9+k*6)-i*1.22);
+      c.stroke();
+    }
+  }else{
+    c.fillStyle="#d0c0a1";c.fillRect(0,0,1024,512);
+    c.fillStyle="#b55c3e";c.beginPath();c.arc(720,188,97,0,Math.PI*2);c.fill();
+    for(let i=0;i<5;i++){
+      c.fillStyle=["#a9a18a","#738e88","#5f7a77","#45666c","#28444e"][i];
+      c.beginPath();c.moveTo(0,512);
+      for(let x=0;x<=1024;x+=8)c.lineTo(x,215+i*51+61*Math.sin(x*.005+i*5)+19*Math.sin(x*.017+i*2));
+      c.lineTo(1024,512);c.fill();
+    }
+  }
+  const t=new THREE.CanvasTexture(canvas);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+  return t;
 }
 
-export function WalkableInteriors() {
-  const showLabels = useEdenStore((s) => s.showLabels);
-  return (
-    <group>
-      {ENTERABLE_INTERIORS.map((spec) => (
-        <WalkableInteriorBuilding key={spec.id} spec={spec} showLabels={showLabels} />
-      ))}
-    </group>
-  );
+function furnish(room:Room){
+  const wall=new MeshBuilder(),oak=new MeshBuilder(),steel=new MeshBuilder(),lit=new MeshBuilder(),glass=new MeshBuilder();
+  const rng=randomStream(room.cz*175+room.cx*93);
+  const w=room.w/2,d=room.d/2,h=room.h;
+  const cafe=room.id==="interior-cafe",lab=room.id==="interior-lab";
+  const finish=lab?"#ced4d2":cafe?"#e0cbb3":"#f1e3d3";
+  const light=lab?"#d2edf0":"#ffdb9d";
+  function books(x:number,y:number,z:number,n:number){
+    let u=x;
+    for(let i=0;i<n;i++){
+      const a=.039+rng()*.044,b=.19+rng()*.15;
+      steel.box([u+a*.5,y+b*.5,z],[a,b,.185],covers[Math.floor(rng()*7)]);
+      steel.box([u+a*.5,y+.068,z+.094],[a*.83,.014,.005],"#d7bc81");
+      u+=a+.006;
+    }
+  }
+  function potted(x:number,y:number,z:number,r:number){
+    steel.beam([x,y,z],[x,y+r*1.83,z],r,"#b27754");
+    steel.beam([x,y+1.53*r,z],[x,y+1.83*r,z],r*1.09,"#9c6142");
+    for(let i=0;i<16;i++){
+      const a=i*2.4,rad=(.5+rng()*1.2)*r;
+      const top:XYZ=[x+Math.cos(a)*rad,y+r*(3+rng()*3),z+Math.sin(a)*rad];
+      steel.beam([x,y+r*1.52,z],top,r*.041,"#495638");
+      steel.ellipsoid(top,[r*.45,r*1.1,r*.17],i%2?"#617447":"#445936",[.47,-a+1.57,.18]);
+    }
+  }
+  function legs(x:number,y:number,z:number,a:number,b:number){
+    for(const s of [-1,1])for(const t of [-1,1])steel.beam([x+s*a,.14,z+t*b],[x+s*a,y,z+t*b],.03,frame);
+  }
+  // The front panes occupy the collision wings, leaving the centre open.
+  oak.box([0,.054,0],[room.w,.17,room.d],"#ddd3c2");
+  wall.box([0,h/2+.1,-d],[room.w,h,.23],finish);
+  wall.box([0,h+.16,0],[room.w+.54,.2,room.d+.64],finish);
+  steel.box([0,h+.29,0],[room.w+.72,.13,room.d+.76],frame);
+  steel.box([0,h+.39,0],[room.w-.25,.12,room.d-.2],"#636963");
+  for(const s of [-1,1]){
+    const wing=w-room.doorWidth/2;
+    wall.box([w*s,h/2+.1,0],[.24,h,room.d],finish);
+    oak.box([w*s,.22,0],[.282,.23,room.d],"#71573a");
+    glass.box([s*(w-wing*.5),h/2+.13,d],[wing,h,.038],"#b7ced5");
+    for(let i=0;i<3;i++)steel.box([s*(w-i*wing/2),h/2+.1,d],[.086,h,.144],frame);
+    for(const y of [.21,2.77])steel.box([s*(w-wing*.5),y,d],[wing,.1,.142],frame);
+    oak.box([s*(w+.116),2.23,0],[.055,1.11,room.d-.29],"#dbb385");
+    for(let i=0;i<12;i++)steel.box([s*(w+.151),1.82,(i/11-.5)*(room.d-.12)],[.083,3.55,.063],frame);
+    potted(s*(w-.57),.14,d-.78,.22);
+  }
+  for(let i=-3;i<=3;i++)oak.box([i*1.09,h+.009,0],[.093,.155,room.d+.41],"#a98a62");
+  steel.box([0,h-.35,d],[room.w+.26,h-2.62,.23],frame);
+  lit.box([0,h-.82,d+.143],[room.w-.09,.022,.039],light);
+  for(const x of [-2.17,0,2.17]){
+    const y=h-.71;
+    steel.beam([x,h,.04],[x,y,.04],.012,frame);
+    steel.beam([x,y,.04],[x,y-.104,.04],.208,brass);
+    lit.beam([x,y-.113,.04],[x,y-.125,.04],.198,light);
+  }
+  for(const s of [-1,1]){
+    oak.box([s*2.55,1.54,-d+.21],[1.58,2.86,.17],"#a8845b");
+    for(let i=0;i<6;i++){
+      const y=.42+i*.48;
+      oak.box([s*2.55,y,-d+.37],[1.64,.049,.47],"#dbb483");
+      lit.box([s*2.55,y-.034,-d+.51],[1.57,.01,.052],light);
+      if(i===5||(!cafe&&i%3===2))potted(s*2.55,y+.025,-d+.37,.094);
+      else if(cafe){
+        for(let k=-3;k<=3;k++){
+          const x=s*2.55+.202*k;
+          steel.beam([x,y+.028,-d+.399],[x,y+.233,-d+.399],.077,i%2?porcelain:"#754735");
+          steel.beam([x,y+.224,-d+.399],[x,y+.254,-d+.399],.081,brass);
+        }
+      }else books(s*2.55-.58,y+.026,-d+.39,17);
+    }
+  }
+  steel.box([0,2.141,-d+.151],[3.21,1.67,.053],frame);
+  if(cafe){
+    oak.box([0,.66,-1.98],[5.53,1.05,.93],"#c5aa84");
+    for(let i=-27;i<=27;i++)oak.box([i*.098,.647,-1.491],[.067,.99,.064],"#e1c294");
+    wall.box([0,1.224,-1.98],[5.73,.108,1.11],"#f1e3cc");
+    lit.box([0,1.155,-1.48],[5.5,.02,.031],light);
+    steel.box([-1.53,1.51,-2],[1.14,.44,.57],"#313537");
+    steel.box([-1.53,1.58,-1.71],[1.098,.21,.019],brass);
+    steel.box([-1.53,1.718,-2],[1.177,.057,.608],"#575958");
+    for(let j=-2;j<=2;j++){
+      const x=-1.51+j*.194;
+      steel.beam([x,1.743,-1.94],[x,1.869,-1.94],.072,porcelain);
+      steel.ellipsoid([x,1.592,-1.687],[.033,.033,.021],frame);
+    }
+    steel.box([1.51,1.328,-1.98],[1.58,.088,.66],brass);
+    glass.box([1.51,1.565,-1.98],[1.55,.406,.635],"#e2ecf3");
+    for(let j=0;j<6;j++)steel.ellipsoid([.954+j%3*.54,1.437,-1.79-.29*Math.floor(j/3)],[.219,.091,.115],j%2?"#bb6427":"#e8ad5d");
+    for(const s of [-1,1]){
+      const x=2.15*s;
+      steel.beam([x,.14,.7],[x,.19,.7],.291,frame);
+      steel.beam([x,.185,.7],[x,.88,.7],.054,frame);
+      oak.beam([x,.88,.7],[x,.949,.7],.57,"#dfbd8c");
+      for(const j of [-1,1]){
+        const z=.7+.75*j;
+        legs(x,.59,z,.17,.16);
+        oak.box([x,.61,z],[.477,.082,.444],"#c69562");
+        oak.box([x,.826,z+.18*j],[.477,.424,.055],"#c69562",[.11*j,0,0]);
+        steel.beam([x,.951,.7+j*.191],[x,1.073,.7+j*.191],.068,porcelain);
+      }
+      potted(x,.947,.7,.074);
+    }
+  }else if(lab){
+    oak.box([0,.913,-.62],[5.32,.095,1.22],"#ecd9b5");
+    legs(0,.91,-.62,2.45,.48);
+    for(let i=-1;i<=1;i++){
+      const x=i*1.7;
+      steel.box([x,1.16,-.95],[.072,.4,.12],frame);
+      steel.box([x,1.45,-.95],[1.13,.697,.092],frame);
+      steel.box([x,.997,-.39],[.568,.036,.18],frame);
+      for(let k=0;k<4;k++)steel.box([x,1.022,-.455+k*.042],[.537,.014,.029],"#a2a69f");
+      steel.beam([x,.17,.365],[x,.609,.365],.047,frame);
+      steel.box([x,.614,.365],[.51,.095,.45],"#3e5052");
+      steel.box([x,.943,.573],[.518,.59,.082],"#54696d",[.089,0,0]);
+      for(let k=0;k<5;k++)steel.beam([x,.202,.365],[x+.266*Math.cos(k*1.257),.16,.365+.266*Math.sin(k*1.257)],.031,frame);
+    }
+    potted(-2.68,.14,-2.14,.24);
+  }else{
+    oak.box([-1.6,.317,-1.65],[3.16,.28,1.26],"#c79864");
+    oak.box([-1.6,.59,-.21],[1.7,.096,.82],"#efd8af");
+    legs(-1.6,.57,-.21,.747,.29);
+    potted(-1.98,.644,-.19,.087);
+    for(let i=0;i<3;i++)steel.box([-1.25,.673+i*.058,-.17],[.36,.053,.24],covers[i],[0,i*.17,0]);
+    oak.box([2,.45,.8],[1.84,.624,1.09],"#d5b68c");
+    steel.box([2,.802,.8],[1.95,.084,1.18],porcelain);
+    potted(2.54,.846,.84,.119);
+    steel.beam([.54,.14,-2.64],[.54,2.03,-2.64],.028,brass);
+    lit.beam([.54,1.76,-2.64],[.54,2.12,-2.64],.304,porcelain);
+  }
+  return {wall:wall.build(),oak:oak.build(),steel:steel.build(),lit:lit.build(),glass:glass.build()};
+}
+
+const Interior=memo(function Interior({room}:{room:Room}){
+  const tex=useCityTextures();
+  const {lights}=useAtmosphere();
+  const showLabels=useEdenStore(s=>s.showLabels);
+  const visitRoom=useEdenStore(s=>s.visitRoom);
+  const g=useMemo(()=>furnish(room),[room]);
+  const name=useMemo(()=>lettering(room,false),[room]),picture=useMemo(()=>lettering(room,true),[room]);
+  useEffect(()=>()=>{name.dispose();picture.dispose();},[name,picture]);
+  const d=room.d/2,lab=room.id==="interior-lab";
+  return <group position={[room.cx,0,room.cz]} onClick={e=>{
+    const s=useEdenStore.getState();
+    if(s.gamePhase==="playing"&&s.cameraMode!=="first_person"){
+      e.stopPropagation();
+      visitRoom(room);
+    }
+  }}>
+    <mesh geometry={g.oak} castShadow receiveShadow><meshStandardMaterial vertexColors map={tex.woodFloor} normalMap={tex.woodNormal} roughness={.66}/></mesh>
+    <mesh geometry={g.wall} castShadow receiveShadow><meshStandardMaterial vertexColors map={tex.concreteWall} normalMap={tex.concreteNormal} roughness={.86}/></mesh>
+    <mesh geometry={g.steel} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.48} metalness={.27}/></mesh>
+    <mesh geometry={g.lit}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(2.12+lights*1.68)}/></mesh>
+    <mesh geometry={g.glass}><meshStandardMaterial vertexColors transparent opacity={.17} metalness={.31} roughness={.115} depthWrite={false}/></mesh>
+    <mesh position={[0,room.h-.35,d+.119]}><planeGeometry args={[4.36,.677]}/><meshBasicMaterial map={name} color={new THREE.Color().setScalar(1.4+lights)}/></mesh>
+    <mesh position={[0,2.141,-d+.184]}><planeGeometry args={[3.12,1.57]}/><meshBasicMaterial map={picture}/></mesh>
+    {lab&&[-1,0,1].map(i=><mesh key={i} position={[1.7*i,1.45,-.901]}><planeGeometry args={[1.063,.627]}/><meshBasicMaterial map={picture}/></mesh>)}
+    {room.id==="interior-residence"&&<>
+      {[-1,0,1].map(i=><group key={i} position={[-1.6+i*.94,0,-1.59]}>
+        <RoundedBox radius={.11} args={[.946,.294,1.04]} position={[0,.586,0]}><meshStandardMaterial color="#8c9e8c" roughness={.95}/></RoundedBox>
+        <RoundedBox radius={.098} args={[.942,.799,.267]} position={[0,.913,-.43]} rotation={[-.15,0,0]}><meshStandardMaterial color="#758b79" roughness={.94}/></RoundedBox>
+      </group>)}
+      {[-1,1].map(i=><RoundedBox key={i} radius={.084} args={[.53,.51,.15]} position={[-1.6+i,.954,-1.677]} rotation={[-.3,-.11,i*.32]}><meshStandardMaterial color={i>0?"#c68552":"#eee2d1"}/></RoundedBox>)}
+    </>}
+    <pointLight color={lab?"#e5f4ff":"#ffe1ba"} intensity={35} distance={5.7} decay={2} position={[0,room.h-.83,.51]}/>
+    {showLabels&&<Html center position={[0,room.h+.85,d]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}><div className="agent-tag">{room.zhName} · 可步入</div></Html>}
+  </group>;
+});
+
+export function WalkableInteriors(){
+  return <>{ENTERABLE_INTERIORS.map(room=><Interior key={room.id} room={room}/>)}</>;
 }

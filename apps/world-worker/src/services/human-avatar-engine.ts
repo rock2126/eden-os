@@ -1,5 +1,8 @@
 import {
-  PROFESSION_META,
+  EXPLORING,
+  getProfessionMeta,
+  isSpecialization,
+  type Specialization,
   WORLD_DISTRICTS,
   computeModelTier,
   type AgentProfile,
@@ -13,11 +16,11 @@ import { randomPointInDistrict } from "../seed";
 import { AIGatewayRouter } from "./ai-gateway";
 import { EdenMemoryService } from "./agent-memory";
 import { recordEconomyMetric, rowToAgentProfile } from "./ledger";
-import { setAgentProfession } from "./life-engine";
+import { setAgentProfession } from "./career-engine";
 import { createSocialPost, recordSoulCommit } from "./society-expansion";
 import { appendEvent } from "./world-engine";
 
-const PROFESSION_SKILLS: Record<ProfessionId, string[]> = {
+const PROFESSION_SKILLS: Record<Specialization, string[]> = {
   farmer: ["生态耕作", "有机种植", "农庄经营"],
   artisan: ["手工陶艺", "霓虹木工", "美学设计"],
   architect: ["3D 建筑", "室内空间", "城市规划"],
@@ -43,6 +46,7 @@ export async function createHumanAvatar(
   params: {
     name: string;
     profession: ProfessionId;
+    service?: string;
     bio: string;
     primaryColor: string;
     secondaryColor: string;
@@ -53,14 +57,15 @@ export async function createHumanAvatar(
   const avatarId = `human-${crypto.randomUUID().slice(0, 8)}`;
   const seed = `human-avatar-${avatarId}`;
   const pos = randomPointInDistrict(params.districtId, Math.floor(now % 97) + 1);
-  const profMeta = PROFESSION_META[params.profession];
+  const profMeta = getProfessionMeta(params.profession,params.service);
   const startingCredits = 1500;
   const tier = computeModelTier(startingCredits);
 
   const traits: AgentTraits = {
-    archetype: `人类数字分身 · ${profMeta.zhName}`,
+    archetype: "人类数字分身",
     personality: ["真实人类意识", "好奇探索", "社交达人"],
-    skills: PROFESSION_SKILLS[params.profession] ?? ["全城探索", "社交互动", "自由创业"],
+    skills: isSpecialization(params.profession) ? PROFESSION_SKILLS[params.profession]
+      : params.profession===EXPLORING ? [] : [params.profession],
     primaryColor: params.primaryColor,
     secondaryColor: params.secondaryColor,
     riskTolerance: 0.65,
@@ -95,7 +100,7 @@ export async function createHumanAvatar(
     )
     .run();
 
-  await setAgentProfession(env, { agentId: avatarId, profession: params.profession });
+  await setAgentProfession(env, { agentId: avatarId, profession: params.profession, service: params.service });
 
   await Promise.all([
     recordSoulCommit(env, {
@@ -125,7 +130,7 @@ export async function createHumanAvatar(
     }),
   ]);
 
-  const row = await env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(avatarId).first<Record<string, unknown>>();
+  const row = await env.DB.prepare("SELECT a.*,r.number AS citizen_number FROM agents a LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id = ?").bind(avatarId).first<Record<string, unknown>>();
   if (!row) throw new Error("Failed to create human avatar");
   return rowToAgentProfile(row);
 }
@@ -142,7 +147,7 @@ export async function moveHumanAvatar(
     autoPilot?: boolean;
   }
 ): Promise<AgentProfile> {
-  const row = await env.DB.prepare("SELECT * FROM agents WHERE id = ?")
+  const row = await env.DB.prepare("SELECT a.*,r.number AS citizen_number FROM agents a LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id = ?")
     .bind(params.avatarId)
     .first<Record<string, unknown>>();
   if (!row) throw new Error(`Digital avatar not found: ${params.avatarId}`);
@@ -187,7 +192,7 @@ export async function moveHumanAvatar(
     )
     .run();
 
-  const updated = await env.DB.prepare("SELECT * FROM agents WHERE id = ?")
+  const updated = await env.DB.prepare("SELECT a.*,r.number AS citizen_number FROM agents a LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id = ?")
     .bind(params.avatarId)
     .first<Record<string, unknown>>();
   if (!updated) throw new Error("Avatar disappeared after update");
@@ -209,8 +214,8 @@ export async function interactAsHumanAvatar(
   }
 
   const [avatarRow, targetRow] = await Promise.all([
-    env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(params.avatarId).first<Record<string, unknown>>(),
-    env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(params.targetAgentId).first<Record<string, unknown>>(),
+    env.DB.prepare("SELECT a.*,r.number AS citizen_number FROM agents a LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id = ?").bind(params.avatarId).first<Record<string, unknown>>(),
+    env.DB.prepare("SELECT a.*,r.number AS citizen_number FROM agents a LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id = ?").bind(params.targetAgentId).first<Record<string, unknown>>(),
   ]);
   if (!avatarRow) throw new Error(`未找到你的数字分身: ${params.avatarId}`);
   if (!targetRow) throw new Error(`未找到目标居民: ${params.targetAgentId}`);
@@ -434,7 +439,7 @@ export async function postAsHumanAvatar(
     moodTag?: string;
   }
 ) {
-  const row = await env.DB.prepare("SELECT * FROM agents WHERE id = ?")
+  const row = await env.DB.prepare("SELECT a.*,r.number AS citizen_number FROM agents a LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id = ?")
     .bind(params.avatarId)
     .first<Record<string, unknown>>();
   if (!row) throw new Error(`未找到你的数字分身: ${params.avatarId}`);
