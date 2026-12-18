@@ -31,6 +31,7 @@ export interface ArmPose {
   run:number;
   read:number;
   talk:number;
+  address:number;
   wave:number;
   tend:number;
   craft:number;
@@ -123,12 +124,24 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     const y=hip.position.y;
     const u=proportion;
 
+    // A seated speaker frees one hand on a phrase and turns it palm
+    // up. Its partner stays supported on the leg. Ease to a closed
+    // posture between phrases and before reaching for any prop.
     const rest=sit*(1-drive);
+    const sideBias=smoothstep(s*(pose.address+.615*Math.sin(t*.821)),-.4,.451);
+    const accent=.5+.5*Math.sin(t*3.92+s+.66*Math.sin(4.74*t));
+    const liftHand=rest*(1-read)*(1-meal)*(1-computer)*(1-sleep)*
+      smoothstep(talk,.025,.937)*(.163+.837*sideBias)*(.69+.31*accent);
     if(rest>.001){
       bodyPoint(thigh,start);bodyPoint(shin,knee);
       const angle=(knee.y-start.y)/Math.max(.15,knee.z-start.z);
       const p=target.copy(start).lerp(knee,.745);
-      reach(rest,p.x,p.y+.148*u+(seatFit?.offset??0),p.z,-.031,angle,1);
+      const x=s*(.191+.073*beat)*u+.049*pose.address;
+      const z=(.338+.081*accent)*u;
+      const h=y+(.253+.076*beat)*u;
+      reach(rest,lerp(p.x,x,liftHand),lerp(p.y+.148*u+(seatFit?.offset??0),h,liftHand),
+        lerp(p.z,z,liftHand),-.031+liftHand*(.138+.42*pose.address*s),
+        lerp(angle,.393+.231*accent,liftHand),1);
     }
     reach(sleep,s*.21*u,y-.023*u,.074*u,-.14,-1,.04);
     const field=pose.equipment;
@@ -206,7 +219,10 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     palm.set(-s*(1-wave)*(1-computer),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
     if(rim&&drive>.001)palm.lerp(rim.face,drive);
     const lap=rest*(1-wave)*(1-computer)*(1-read)*(1-sleep)*(s<0?1-meal:1);
-    if(lap>.001)palm.lerp(aim.set(-s*.076,-1,.052),lap);
+    if(lap>.001){
+      const roll=liftHand*(2.049+.612*beat);
+      palm.lerp(aim.set(-s*(.076+Math.sin(roll)),-Math.cos(roll),.052-.283*liftHand),lap);
+    }
     if(task&&craft>.001){
       if(task==="roll"||task==="polish")palm.lerp(aim.set(s*.084,-1,0),craft);
       else if(s<0&&task==="pour"){
@@ -231,6 +247,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     for(let i=0;i<fingers.length;i++){
       const {base,middle,end,amount}=fingers[i];
       let relaxed=lerp(grip*amount,.063+.012*i,lap);
+      relaxed=lerp(relaxed,.142+.057*i+.128*beat,liftHand);
       if(pad&&computer>.001){
         const phase=t*6.54+Math.sin(2.85*t)+s*.83+i*1.67;
         const moving=smoothstep(Math.cos(.92*t+s*.37),-.963,-.47);
@@ -287,7 +304,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),drive);
     }
     if(lap>.001)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.516),lap);
-    if(lap>.9999&&mesh.geometry.attributes.position.count>=fullCount&&
+    if(lap>.9999&&liftHand<.002&&mesh.geometry.attributes.position.count>=fullCount&&
         (seatFit?.geo!==mesh.geometry||Math.abs(seatFit.height-y)>.012)){
       const adjustment=lapOffset(mesh,hip,side);
       seatFit={height:y,geo:mesh.geometry,offset:adjustment+(seatFit?.offset??0)};

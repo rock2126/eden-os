@@ -130,7 +130,7 @@ const oceanShader = {
   `,
 };
 
-export function WaterfrontSurfaces() {
+export function WaterfrontSurfaces({west=false}:{west?:boolean}) {
   const surfaces = useRef<THREE.Group>(null);
   const small = useThree((s) => s.size.width < 820);
   const light = useAtmosphere();
@@ -221,7 +221,7 @@ export function WaterfrontSurfaces() {
     surface.position.z=8*Math.round(camera.position.z/8);
     // Road datum inland, mean water level on the foreshore. Previously
     // the reflection clip plane removed the bottom 73 cm of every wader.
-    surface.position.y=.03-.73*THREE.MathUtils.smoothstep(camera.position.z,28,38);
+    surface.position.y=west?-.7:.03-.73*THREE.MathUtils.smoothstep(camera.position.z,28,38);
     u.time.value=clock.elapsedTime*freq;
     u.seeBelow.value=sea.advance(clock.elapsedTime,gl,camera,light,amp,freq);
   });
@@ -235,7 +235,7 @@ export function WaterfrontSurfaces() {
     <>
       <primitive object={sea.group} />
       <primitive object={surface} />
-      <Boulevards mirror={mirror} surfaces={surfaces} />
+      <group visible={!west}><Boulevards mirror={mirror} surfaces={surfaces} /></group>
     </>
   );
 }

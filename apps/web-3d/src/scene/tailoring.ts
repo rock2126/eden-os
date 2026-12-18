@@ -74,6 +74,26 @@ function release(name:string,entry:Detail){
   },3600);
 }
 
+// Never expose a batch of freshly decoded plates to a material on the
+// same frame. Their first use uploads the full mip pyramid. Limit that
+// work per WebGL context, including when several actors share a jacket.
+const uploads=new WeakMap<THREE.WebGLRenderer,{frame:number;ready:WeakSet<THREE.Texture>}>();
+export function readyForDraw(tex:THREE.Texture,renderer?:THREE.WebGLRenderer){
+  if(!renderer)return true;
+  let batch=uploads.get(renderer);
+  if(!batch){
+    batch={frame:-1,ready:new WeakSet()};
+    uploads.set(renderer,batch);
+  }
+  if(batch.ready.has(tex))return true;
+  const frame=renderer.info.render.frame;
+  if(frame===batch.frame)return false;
+  renderer.initTexture(tex);
+  batch.ready.add(tex);
+  batch.frame=frame;
+  return true;
+}
+
 export function tailoring(model:ResidentModel,material:THREE.MeshStandardMaterial,visitor?:Visitor,skin:ResidentModel[]=[model],kit?:"mei"|"shawn"){
   let name=clothes[model];
   const cut="hair/"+hairStyle(model,visitor);
@@ -102,7 +122,7 @@ export function tailoring(model:ResidentModel,material:THREE.MeshStandardMateria
     uniforms.uSeams.value=material.normalMap;
     factors.set(0,0);
   }
-  function update(d2:number,dt:number,cutName=clothes[model]){
+  function update(d2:number,dt:number,cutName=clothes[model],renderer?:THREE.WebGLRenderer){
     if(name!==cutName){
       if(current)release(name,current);
       name=cutName;
@@ -116,23 +136,23 @@ export function tailoring(model:ResidentModel,material:THREE.MeshStandardMateria
       for(let i=0;i<faces.length;i++){
         if(faces[i]<0)continue;
         const entry=portraits[i]??=acquire("portrait/"+faces[i]);
-        if(entry.color){
+        if(entry.color&&readyForDraw(entry.color,renderer)){
           faceMaps[i].value=entry.color;
           detail.setComponent(i,THREE.MathUtils.damp(detail.getComponent(i),1,10,dt));
         }
       }
     }
     if(!hair&&d2<22)hair=acquire(cut);
-    if(hair?.color){
+    if(hair?.color&&readyForDraw(hair.color,renderer)){
       uniforms.uFibre.value=hair.color;
       uniforms.uFocus.value=THREE.MathUtils.damp(uniforms.uFocus.value,1,9,dt);
     }
     if(!kit&&!visitor&&!current&&d2<22)current=acquire(name);
-    if(current?.color){
+    if(current?.color&&readyForDraw(current.color,renderer)){
       uniforms.uFabricColor.value=current.color;
       factors.x=THREE.MathUtils.damp(factors.x,1,9,dt);
     }
-    if(current?.normal){
+    if(current?.normal&&readyForDraw(current.normal,renderer)){
       uniforms.uSeams.value=current.normal;
       factors.y=THREE.MathUtils.damp(factors.y,1,9,dt);
     }

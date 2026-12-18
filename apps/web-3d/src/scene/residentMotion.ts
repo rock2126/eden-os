@@ -47,7 +47,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   const chest=new THREE.Quaternion();
   let phase=(seed%997)/997,gaze=0,velocity=0,lastYaw=NaN,turnSpeed=0;
   const pose:ArmPose={
-    t:0,walk:0,run:0,read:0,talk:0,wave:0,tend:0,craft:0,carry:0,
+    t:0,walk:0,run:0,read:0,talk:0,address:0,wave:0,tend:0,craft:0,carry:0,
     sit:0,drive:0,steering:0,lab:false,computer:0,meal:0,sip:0,sleep:0,crate:0,haul:0,helm:0,signal:0
   };
   function gait(time:number,dt:number,speed:number,activity:Activity,selected:boolean,
@@ -105,6 +105,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const sway=portrait?.1:1;
     const focus=chatting?clamp(partnerAngle??0,-.87,.87)*(1-.94*sip*meal):0;
     gaze=lerp(gaze,focus*idle+(root?.looking??0)+.102*turnSpeed,smooth*.74);
+    pose.address=clamp(gaze,-1,1);
     const breath=.008*Math.sin(t*(1.36+ease*.56))*(1-sleep)+
       sleep*.0064*Math.sin(t*(1.106+ease*.34));
     const walkPower=walk*(1-.57*turning);

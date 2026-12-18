@@ -1,6 +1,6 @@
 import { WEST_BAY as zone } from "@eden/shared";
 import { MeshBuilder,type XYZ } from "./geometry";
-import { avenues,streetsWest,walkTop,roadHalf,marinaGrade,westLights,roadsWest,blocks } from "./westBay";
+import { bridgeApron,avenues,streetsWest,walkTop,roadHalf,marinaGrade,westLights,roadsWest,blocks } from "./westBay";
 
 export function bayJunctions(){
   return avenues.flatMap((x,i)=>streetsWest.map((z,j)=>({x,z,
@@ -72,6 +72,17 @@ export function roadFinish(){
       const width=Math.hypot(b-y,.5);
       stone.box([x+.25,(y+b)*.5-.317,z],[width+.006,.628,11.6],"#858781",rot);
       for(const side of [-1,1]){
+        // Leave 1.5 m before the kerb so pedestrians can turn off
+        // either end of the bridge without walking through a handrail.
+        const depth=bridgeApron.depth;
+        if(x<zone.canalLeft-5.5+bridgeApron.width||x>=zone.canalRight+5.5-bridgeApron.width){
+          const q=z+5.8*side;
+          const e=q+side*depth;
+          const a:XYZ=[x,y,q],c:XYZ=[x+.5,b,q],l:XYZ=[x,walkTop,e],r:XYZ=[x+.5,walkTop,e];
+          if(side===1)stone.quad(l,r,c,a,"#858781");
+          else stone.quad(a,c,r,l,"#858781");
+        }
+        if(x<zone.canalLeft-3.5||x>=zone.canalRight+3.5)continue;
         const edge=z+side*5.742;
         stone.box([x+.25,(y+b)*.5-.149,edge],[width+.012,.65,.288],"#ada598",rot);
         for(const d of [.521,.948])frame.box([x+.25,(y+b)*.5+d,edge],[width+.008,.056,.06],metal,rot);

@@ -81,7 +81,7 @@ function Highway({length,width}:{length:number;width:number}){
 }
 
 export function OpenWorldExpanse() {
-  const railView=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="metro");
+  const districtTour=useEdenStore(s=>s.cameraMode==="tour"&&(s.scenicView==="metro"||s.scenicView==="west"||s.scenicView==="canal"));
   const showLabels = useEdenStore((s) => s.showLabels);
   const flyToPoint = useEdenStore((s) => s.flyToPoint);
 
@@ -130,18 +130,17 @@ export function OpenWorldExpanse() {
       </group>
 
       {/* 5. 4-Way Grand Open-World Expressways & Cable-Stayed Bridge */}
-      <group position={[0,.2,-190]}><Highway length={285} width={10.5}/></group>
-      <group position={[190,.2,12]} rotation={[0,Math.PI/2,0]}><Highway length={280} width={9.6}/></group>
+      <group visible={!districtTour} position={[0,.2,-190]}><Highway length={285} width={10.5}/></group>
+      <group visible={!districtTour} position={[190,.2,12]} rotation={[0,Math.PI/2,0]}><Highway length={280} width={9.6}/></group>
 
-      <IslandCauseway />
+      <group visible={!districtTour}><IslandCauseway /></group>
 
       {/* Grand Western Cable-Stayed Suspension Bridge */}
       <GrandSuspensionBridge />
 
-      {/* The rail corridor is screened from the outer islands by four
-          continuous blocks. Cull their geometry in the planar reflection
+      {/* The West Bay tour cameras stay within the western district. Cull their geometry in the planar reflection
           too: its oblique clip plane no longer culls at the camera far. */}
-      <group visible={!railView}>
+      <group visible={!districtTour}>
         {/* 6. Southern Tropical Coral Atolls & Grand Rotating Lighthouse */}
         {ISLANDS.map((isl) => (
           <group

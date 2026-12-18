@@ -1,3 +1,4 @@
+import type {WestShot,RidingShot} from "./scene/bayCamera";
 import type {TennisCamera} from "./scene/tennis/broadcast";
 import type { EnterableInteriorSpec } from "./scene/worldPhysics";
 import { create } from "zustand";
@@ -7,7 +8,8 @@ export type LeftTab = "events" | "bounties" | "market" | "moments" | "vc" | "cit
 export type DayNightMode = "auto" | "day" | "sunset" | "night";
 export type CameraMode = "orbit" | "first_person" | "follow" | "tour";
 export const SCENIC_VIEWS={
-  tennis:"西湾网球",metro:"西湾列车",whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步"
+  tennis:"西湾网球",metro:"西湾列车",west:"西湾长堤",canal:"运河游船",
+  whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步"
 } as const;
 export type ScenicView=keyof typeof SCENIC_VIEWS;
 export const scenicKeys=Object.keys(SCENIC_VIEWS) as ScenicView[];
@@ -84,6 +86,10 @@ interface EdenUIStore {
   portraitView: boolean;
   togglePortrait: () => void;
   scenicView: ScenicView;
+  westCamera:WestShot;
+  canalCamera:RidingShot;
+  setWestCamera:(shot:WestShot)=>void;
+  setCanalCamera:(shot:RidingShot)=>void;
   tennisCamera:TennisCamera;
   setTennisCamera:(camera:TennisCamera)=>void;
   cameraPreset: CameraPresetId;
@@ -147,6 +153,8 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   cameraMode: "orbit",
   portraitView: false,
   scenicView:"whales",
+  westCamera:"auto",canalCamera:"auto",
+  setWestCamera:westCamera=>set({westCamera}),setCanalCamera:canalCamera=>set({canalCamera}),
   tennisCamera:"director",
   setTennisCamera:tennisCamera=>set({tennisCamera}),
   cameraPreset: "overview",

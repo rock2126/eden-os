@@ -1,3 +1,4 @@
+import {readyForDraw} from "../src/scene/tailoring";
 import {wheelFit} from "../src/scene/steering";
 import {driverSeat} from "../src/scene/driving";
 import {launchDimensions} from "../src/scene/waterTaxi";
@@ -347,6 +348,38 @@ describe("dressing and resting at home",()=>{
     }
   },20000);
 
+  it("raises the hand facing a seated partner and returns to the lap after speaking",()=>{
+    const a=new V(),b=new V();
+    for(const [i,model] of residentModels.entries()){
+      const root=models.get(model),mesh=root.getObjectByName("Citizen");
+      root.removeFromParent();
+      root.position.setScalar(0);root.rotation.set(0,0,0);
+      const look=wardrobe((i+726)*52791,model,"#004455","#445566");
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      const gait=createGait(mesh,look.seed);
+      for(const sign of [-1,1]){
+        const near=mesh.skeleton.getBoneByName(sign>0?"LeftHandMiddle1":"RightHandMiddle1");
+        const far=mesh.skeleton.getBoneByName(sign>0?"RightHandMiddle1":"LeftHandMiddle1");
+        let height=0,other=0,separation=1;
+        const body={x:0,y:0,z:0,sitting:1,seatHeight:.466,speaking:0};
+        for(let j=-12;j<94;j++){
+          body.speaking=+(j>=0&&j<64);
+          gait(j*.08,.08,0,"talk",false,.817*sign,body);
+          root.updateMatrixWorld(true);
+          near.getWorldPosition(a);far.getWorldPosition(b);
+          if(j<0)continue;
+          height=Math.max(height,a.y);
+          other=Math.max(other,b.y);
+          separation=Math.min(separation,a.distanceTo(b));
+        }
+        expect(height-other,model).toBeGreaterThan(.084);
+        expect(height-a.y,model).toBeGreaterThan(.143);
+        expect(Math.abs(a.y-b.y),model).toBeLessThan(.042);
+        expect(separation,model).toBeGreaterThan(.195);
+      }
+    }
+  },10000);
+
   it("aligns the viewfinder with the right eye and follows a moving headset across the whole shift",()=>{
     const p=new V(),q=new V(),unit=new V(0,0,1);
     for(const [i,model] of residentModels.entries()){
@@ -493,4 +526,22 @@ describe("dressing and resting at home",()=>{
       }
     }
   });
+});
+
+it("spreads new plates across frames without delaying shared textures or a second WebGL context",()=>{
+  const skin=new THREE.Texture(),weave=new THREE.Texture();
+  const renderer=()=>({
+    info:{render:{frame:38}},
+    seen:[],initTexture(t){this.seen.push(t)}
+  });
+  const a=renderer(),b=renderer();
+  expect(readyForDraw(skin,a)).toBe(true);
+  expect(readyForDraw(weave,a)).toBe(false);
+  expect(readyForDraw(skin,a)).toBe(true);
+  expect(readyForDraw(weave,b)).toBe(true);
+  a.info.render.frame++;
+  expect(readyForDraw(skin,a)).toBe(true);
+  expect(readyForDraw(weave,a)).toBe(true);
+  expect(a.seen).toEqual([skin,weave]);
+  expect(b.seen).toEqual([weave]);
 });

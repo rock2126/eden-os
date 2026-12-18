@@ -86,11 +86,19 @@ function buttonShape() {
 
 const shell=buttonShape();
 const finish=new THREE.MeshStandardMaterial({roughness:.33,vertexColors:true,side:THREE.DoubleSide});
-const M=new THREE.Matrix4(),inv=new THREE.Matrix4(),a=new V(),b=new V(),c=new V(),h=new V();
+const M=new THREE.Matrix4(),toWorld=new THREE.Matrix4(),inv=new THREE.Matrix4(),a=new V(),b=new V(),c=new V(),h=new V();
 const x=new V(),y=new V(),z=new V();
 export function attachButtons(body:THREE.SkinnedMesh,model:ResidentModel) {
   const source=body.geometry,pins=buttonPins(source,model);
   if(!pins.length)return;
+  // The lower row follows the pelvis and even gets a small weight
+  // from the upper leg on one of the shirts. Update just these joints.
+  const joints=new Set<THREE.Bone>();
+  const {skinIndex,skinWeight}=source.attributes;
+  for(const {ids} of pins)for(const vertex of ids)for(let k=0;k<4;k++){
+    if(skinWeight.getComponent(vertex,k)>0)
+      joints.add(body.skeleton.bones[skinIndex.getComponent(vertex,k)]);
+  }
   const radius=.00553;
   const mesh=new THREE.InstancedMesh(shell,finish,pins.length);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -101,14 +109,19 @@ export function attachButtons(body:THREE.SkinnedMesh,model:ResidentModel) {
   body.add(mesh);
   function at(i:number,out:THREE.Vector3){
     out.fromBufferAttribute(source.attributes.position,i);
-    return body.applyBoneTransform(i,out).applyMatrix4(body.matrixWorld);
+    return body.applyBoneTransform(i,out).applyMatrix4(toWorld);
   }
   function update(d2:number) {
     const visible=d2<22&&body.geometry===source;
     mesh.visible=visible;
     if(!visible)return;
     body.updateWorldMatrix(true,false);
-    for(const name of ["Spine2","Neck"])body.skeleton.getBoneByName(name)?.updateWorldMatrix(true,false);
+    for(const joint of joints)joint.updateWorldMatrix(true,false);
+    // R3F has moved the boat, train or walker, but the renderer has
+    // not refreshed the skinned mesh's inverse binding yet. Cancel the
+    // exact matrix used by applyBoneTransform, then use this frame's
+    // body transform for the instanced children.
+    toWorld.copy(body.bindMatrixInverse).invert();
     inv.copy(body.matrixWorld).invert();
     const scale=radius*(1-THREE.MathUtils.smoothstep(d2,14,22));
     for(let i=0;i<pins.length;i++){

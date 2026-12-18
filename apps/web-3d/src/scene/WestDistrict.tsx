@@ -1,3 +1,4 @@
+import {WestCrowds} from "./WestCrowds";
 import {Canal} from "./Canal";
 import {WestParks} from "./WestParks";
 import {WestWheel} from "./WestWheel";
@@ -106,6 +107,7 @@ export const WestBay=memo(function WestBay(){
     <WestRoads/>
     <WestWheel/>
     <WestParks/>
+    <WestCrowds/>
     <Canal/>
     <WestMetro/>
     <WestFleet/>

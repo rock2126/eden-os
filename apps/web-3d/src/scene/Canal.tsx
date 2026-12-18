@@ -1,3 +1,4 @@
+import {canalAngle} from "./bayCamera";
 import {wheelFit} from "./steering";
 import {memo,useMemo,useRef,useState} from "react";
 import {useFrame} from "@react-three/fiber";
@@ -26,22 +27,30 @@ function Guest({line,id,boat}:{line:number;id:number;boat:Launch}){
     footwell:id===0?launchDimensions.footwell:undefined,
   })}),[id,x,z]);
   const chat=id>1;
+  const prepare=useRef(false);
   useFrame(({clock})=>{
     const t=clock.elapsedTime;
     const pose=body.current;
+    // On the scheduled cuts only, load the next close-up while the
+    // passengers are still small in the outgoing shot.
+    const s=useEdenStore.getState();
+    const next=!line&&s.cameraMode==="tour"&&s.scenicView==="canal"&&s.canalCamera==="auto"?
+      canalAngle(t+1.72-.126*id):"";
+    prepare.current=next==="pilot"||next==="stern"||next==="bow";
     pose.steering=id===0?boat.helm:0;
     const glance=THREE.MathUtils.smoothstep(Math.sin(t*.457+line),-.39,.67);
     pose.looking=(id===0?-.47*boat.helm:chat?-.995*Math.sign(x)*glance:.59*Math.sin(t*.41))+.057*Math.cos(t*1.81+id);
     if(chat){
       const answer=Math.sin(t*1.21+line)*Math.sign(x);
       pose.speaking=glance*THREE.MathUtils.smoothstep(answer,.087,.591);
+      pose.interest=glance;
       pose.nod=glance*(1-pose.speaking)*Math.max(0,Math.sin(t*3.11+.517))**2;
       pose.lean=.142*glance+.033*pose.nod-.043;
       pose.activity=glance>.15?"talk":"idle";
     }
   },-1.32);
   return <group position={[x,launchDimensions.deck,z]} rotation={[0,chat?-Math.sign(x)*.337:0,0]}>
-    <Resident duty={id===0?"skipper":id===3?"leisure":id===2?"office":"everyday"} walker={body} appearance={look} speed={speed} activity="idle"/>
+    <Resident duty={id===0?"skipper":id===3?"leisure":id===2?"office":"everyday"} walker={body} appearance={look} speed={speed} prepare={prepare} activity={id===0?"drive":"idle"}/>
   </group>;
 }
 

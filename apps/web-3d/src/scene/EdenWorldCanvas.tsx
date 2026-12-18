@@ -45,22 +45,25 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
   const scenicView=useEdenStore(s=>s.scenicView);
   const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const lastTour=useRef("");
+  const west=useEdenStore(s=>s.westCamera);
+  const riding=useEdenStore(s=>s.canalCamera);
   const tennisCamera=useEdenStore(s=>s.tennisCamera);
   const lens=useRef(resetLens());
   const railView=cameraMode==="tour"&&scenicView==="metro";
+  const bayView=cameraMode==="tour"&&(scenicView==="canal"||scenicView==="west");
   useEffect(()=>{
-    if(!railView)return;
+    if(!railView&&!bayView)return;
     const previous=camera.far;
-    camera.far=212;
+    camera.far=railView?212:293;
     camera.updateProjectionMatrix();
     return ()=>{camera.far=previous;camera.updateProjectionMatrix()};
-  },[railView,camera]);
+  },[railView,bayView,camera]);
   const canvas=useThree(s=>s.gl.domElement);
   useEffect(()=>{
     if(cameraMode!=="tour")return;
-    lens.current={...resetLens(),selected:tennisCamera};
+    lens.current={...resetLens(),selected:tennisCamera,west,riding};
     return dragLens(canvas,lens.current);
-  },[canvas,cameraMode,scenicView,tennisCamera]);
+  },[canvas,cameraMode,scenicView,tennisCamera,west,riding]);
   const cameraPreset = useEdenStore((s) => s.cameraPreset);
   const cameraFlyTarget = useEdenStore((s) => s.cameraFlyTarget);
   const cameraFlyNonce = useEdenStore((s) => s.cameraFlyNonce);
@@ -225,8 +228,8 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     if(cameraMode==="tour"){
       isFlying.current=false;
       tourFrame(scenicView,clock.elapsedTime,snapshot?.cityState.activeWeather??"clear",isPortrait,desiredCam,desiredTarget,lens.current,size.width/size.height);
-      const cut=scenicView==="tennis"?scenicView+lens.current.shot:scenicView;
-      const alpha=lastTour.current!==cut||scenicView==="metro"?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
+      const cut=scenicView==="tennis"||bayView?scenicView+lens.current.shot:scenicView;
+      const alpha=lastTour.current!==cut||scenicView==="metro"||bayView?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
       camera.position.lerp(desiredCam,alpha);
       lookAtVec.lerp(desiredTarget,alpha);
       camera.lookAt(lookAtVec);
@@ -389,7 +392,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
     () => typeof window !== "undefined" && (window.innerWidth <= 820 || window.matchMedia?.("(pointer: coarse)")?.matches),
     []
   );
-  const metroTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="metro");
+  const westernTour=useEdenStore(s=>s.cameraMode==="tour"&&(s.scenicView==="metro"||s.scenicView==="west"||s.scenicView==="canal"));
   const courtTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="tennis");
   const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const [renderScale, setRenderScale] = useState(isMobileViewport ? 1.35 : 1.5);
@@ -424,10 +427,10 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       <Atmosphere small={isMobileViewport}>
       {/* No sight line to the sea or its reflecting streets from inside
           the fenced tennis court. Retain the underwater layer controller. */}
-      <group visible={!courtTour}><WaterfrontSurfaces /></group>
+      <group visible={!courtTour}><WaterfrontSurfaces west={westernTour}/></group>
       <Screens small={isMobileViewport}>
       <OpenWorldExpanse />
-      <Skyline />
+      <group visible={!westernTour}><Skyline /></group>
       <RoomLighting/>
       <WeatherEffects />
       <CentralStreets>
@@ -472,7 +475,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
 
       <EffectComposer multisampling={0}>
         {isMobileViewport ? <></> : <N8AO halfRes quality="low" aoRadius={1.35} intensity={1.65} distanceFalloff={1.2} />}
-        {courtTour||metroTour||portrait?<CinematicLens mobile={isMobileViewport}/>:<></>}
+        {courtTour||westernTour||portrait?<CinematicLens mobile={isMobileViewport}/>:<></>}
         <Bloom blendFunction={BlendFunction.ADD} mipmapBlur intensity={0.085} luminanceThreshold={1.28} luminanceSmoothing={0.54} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <SMAA preset={isMobileViewport ? SMAAPreset.LOW : SMAAPreset.MEDIUM} />

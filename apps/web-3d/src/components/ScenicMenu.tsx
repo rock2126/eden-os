@@ -1,3 +1,4 @@
+import {ridingShots,westShots} from "../scene/bayCamera";
 import {currentLine} from "../scene/metroCamera";
 import {courtSoundOn,listenToCourt,silenceCourt,subscribeAudio} from "../scene/tennis/courtAudio";
 import {shots,type TennisCamera} from "../scene/tennis/broadcast";
@@ -49,6 +50,18 @@ function CourtViews(){
   </nav>;
 }
 
+function BayViews({canal}:{canal:boolean}){
+  const current=useEdenStore(s=>canal?s.canalCamera:s.westCamera);
+  return <nav className="court-views" aria-label={canal?"游船镜头":"长堤镜头"}>
+    {canal?(Object.keys(ridingShots) as (keyof typeof ridingShots)[]).map(id=>
+      <button key={id} type="button" onClick={()=>useEdenStore.getState().setCanalCamera(id)}
+        aria-pressed={id===current}>{ridingShots[id]}</button>):
+      (Object.keys(westShots) as (keyof typeof westShots)[]).map(id=>
+        <button key={id} type="button" onClick={()=>useEdenStore.getState().setWestCamera(id)}
+          aria-pressed={id===current}>{westShots[id]}</button>)}
+  </nav>;
+}
+
 function TrainStatus(){
   const [notice,setNotice]=useState("");
   useEffect(()=>{
@@ -93,6 +106,7 @@ export function ScenicMenu({open,change}:Toggle){
     };
   },[open,change]);
   if(!open){
+    if(active&&(view==="west"||view==="canal"))return <BayViews canal={view==="canal"}/>;
     if(active&&view==="metro")return <TrainStatus/>;
     if(active&&view==="tennis")return <CourtViews/>;
     return active&&view==="fishing"?<BoatStatus/>:null;

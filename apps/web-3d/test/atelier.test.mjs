@@ -15,7 +15,7 @@ import {lipRadius,lipHeight,positionCup} from "../src/scene/drink";
 import cards from "../src/residentCards.json";
 import {attachTeeth} from "../src/scene/enamel";
 import {eyeFrame} from "../src/scene/eyeContact";
-import {attachButtons} from "../src/scene/buttons";
+import {attachButtons,buttonPins} from "../src/scene/buttons";
 
 const local=path=>readFileSync(new URL("../public/"+path,import.meta.url));
 const binary=path=>{
@@ -140,16 +140,30 @@ describe("resident material and contact data",()=>{
       const root=models.get(id),mesh=root.getObjectByName("Citizen"),gait=createGait(mesh,50);
       const buttons=attachButtons(mesh,id);
       expect(buttons.mesh.count,id).toBe(6);
+      const anchor=new V(),center=new V(),point=new V();
+      const pins=buttonPins(mesh.geometry,id);
+      const origin=root.position.clone(),rotation=root.rotation.clone();
       for(let i=0;i<19;i++){
+        // Move and yaw the parent *before* the renderer updates the
+        // inverse bind. Include a jump to the first water taxi on frame 0.
+        root.position.set(-457+i*.054,.8+i*.001,125+i*.036);
+        root.rotation.set(.031,.337+i*.028,-.033);
         gait(i/10,.1,0,"meal",false,.66,{sitting:1,seatHeight:.465});
-        root.updateMatrixWorld(true);
         buttons.update(.6);
+        root.updateMatrixWorld(true);
         for(let j=0;j<buttons.mesh.count;j++){
           buttons.mesh.getMatrixAt(j,matrix);
           expect(matrix.elements.every(Number.isFinite),id).toBe(true);
           expect(matrix.determinant(),id).toBeGreaterThan(0);
+          center.setFromMatrixPosition(matrix).applyMatrix4(mesh.matrixWorld);
+          const {ids,weights}=pins[j];
+          anchor.setScalar(0);
+          ids.forEach((n,k)=>anchor.addScaledVector(mesh.getVertexPosition(n,point),weights.getComponent(k)));
+          expect(center.distanceTo(anchor.applyMatrix4(mesh.matrixWorld)),id).toBeLessThan(.0011);
         }
       }
+      root.position.copy(origin);root.rotation.copy(rotation);
+      root.updateMatrixWorld(true);
       buttons.update(30);
       expect(buttons.mesh.visible).toBe(false);
       buttons.mesh.removeFromParent();

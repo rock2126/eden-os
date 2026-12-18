@@ -1,3 +1,7 @@
+import {shoreWalk,walkLightPosts,walkSignal} from "../src/scene/westWalks";
+import {bayHeight,westObstacles,isWestStreet} from "../src/scene/westBay";
+import {fleet,progressFleet} from "../src/scene/westTraffic";
+import {westCamera,canalCamera,constrainBay} from "../src/scene/bayCamera";
 import {describe,it,expect} from "vitest";
 import {Euler,Vector3} from "three";
 import {WEST_BAY} from "@eden/shared";
@@ -83,6 +87,89 @@ describe("the waterfront",()=>{
       expect(p.z).toBeCloseTo(car.z+offset.z,6);
       expect(p.y).toBeCloseTo(motorHeight(car.x,car.z)+offset.y,6);
       expect(motorHeight(car.x,car.z)).toBe(station===4?.062:.043);
+    }
+  });
+
+  it("uses the pedestrian signal and stays on dry pavement during repeated laps",()=>{
+    const pool=fleet(),cars=pool.flat();
+    const paths=["signal","bridges","quay","fountain","gardens","seafront"];
+    const before={};
+    let nearest=Infinity,clearance=Infinity,overshoot=0,step=0,red=0,rate=0,passes=0,enter=0;
+    const dt=1/30;
+    const bounds=westObstacles.concat(walkLightPosts.map(([x,z])=>({
+      minX:x-.052,maxX:x+.052,minZ:z-.052,maxZ:z+.052,
+    })));
+    for(let f=0;f<180/dt;f++){
+      const t=f*dt;
+      progressFleet(pool,dt,t,t>90);
+      for(const name of paths){
+        const pose=shoreWalk(name,t),previous=before[name];
+        const {x,y,z}=pose;
+        if(bayHeight(x,z)==null)throw Error("Entered water at "+name+" / "+t);
+        if(previous){
+          const gap=Math.hypot(x-previous.x,z-previous.z);
+          overshoot=Math.max(overshoot,Math.abs(gap/dt-pose.speed));
+          const dy=pose.yaw-previous.yaw;
+          rate=Math.max(rate,Math.abs(Math.atan2(Math.sin(dy),Math.cos(dy)))/dt);
+          step=Math.max(step,Math.abs(y-previous.y));
+          if(isWestStreet(x,z)){
+            if(name!=="signal"||walkSignal(t)==="stop")red++;
+            if(!isWestStreet(previous.x,previous.z))enter++;
+            if((previous.z-82)*(z-82)<0)passes++;
+          }
+        }
+        for(const b of bounds){
+          if(x<b.minX-1||x>b.maxX+1||z<b.minZ-1||z>b.maxZ+1)continue;
+          clearance=Math.min(clearance,Math.hypot(Math.max(0,x-b.maxX,b.minX-x),Math.max(0,z-b.maxZ,b.minZ-z)));
+        }
+        for(const {pose,spec} of cars){
+          if(Math.abs(x-pose.x)>6||Math.abs(z-pose.z)>6)continue;
+          const dx=x-pose.x,dz=z-pose.z,c=Math.cos(pose.yaw),s=Math.sin(pose.yaw);
+          nearest=Math.min(nearest,Math.hypot(Math.max(0,Math.abs(dx*c-dz*s)-1.081),
+            Math.max(0,Math.abs(dx*s+dz*c)-spec.length*.5)));
+        }
+        before[name]=pose;
+      }
+    }
+    expect(passes).toBe(6);
+    expect(enter).toBe(6);
+    expect(red).toBe(0);
+    expect(nearest).toBeGreaterThan(.596);
+    expect(clearance).toBeGreaterThan(.392);
+    expect(rate).toBeLessThan(3.246);
+    expect(overshoot).toBeLessThan(.073);
+    expect(step).toBeLessThan(.015);
+  });
+
+  it("keeps the lens above water and moving continuously between edits on wide and tall screens",()=>{
+    const p=new Vector3(),a=new Vector3(),start=new Vector3(),target=new Vector3();
+    for(const aspect of [.383,1.778]){
+      for(const view of ["west","canal","follow","bow","stern"]){
+        const auto=view==="west"||view==="canal";
+        const lens=auto?{}:{riding:view};
+        let fastest=0,rotation=0,nearest=Infinity,lowest=Infinity;
+        const shots=new Set();
+        for(let frame=0;frame<canalPeriod*30;frame++){
+          const t=frame/30,prev=lens.shot;
+          if(view==="west")westCamera(t,aspect<1,aspect,p,a,lens);
+          else canalCamera(t,aspect<1,aspect,"typhoon",p,a,lens);
+          constrainBay(p,a,lens,view==="west");
+          shots.add(lens.shot);
+          if(prev===lens.shot){
+            fastest=Math.max(fastest,30*p.distanceTo(start));
+            rotation=Math.max(rotation,30*start.sub(target).angleTo(target.copy(p).sub(a)));
+          }
+          nearest=Math.min(nearest,p.distanceTo(a));
+          lowest=Math.min(lowest,p.y);
+          start.copy(p);target.copy(a);
+        }
+        if(auto)expect(shots.size).toBeGreaterThanOrEqual(8);
+        else expect([...shots]).toEqual([view]);
+        expect(fastest).toBeLessThan(9);
+        expect(rotation).toBeLessThan(1.03);
+        expect(nearest).toBeGreaterThan(1.01);
+        expect(lowest).toBeGreaterThan(.311);
+      }
     }
   });
 });

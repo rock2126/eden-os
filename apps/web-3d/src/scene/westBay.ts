@@ -49,7 +49,15 @@ for(let row=0;row<streetsWest.length-1;row++){
     const kind=use(col,row);
     blocks.push({x,z,w,d,col,row,use:kind});
     if(kind==="garden"||kind==="square"){
-      if(kind==="square")solid(x,z,6.78,6.78,.46);
+      if(kind==="square"){
+        // Narrow bands follow the circular outside lip to within a shoe.
+        const radius=3.382,half=radius/12;
+        for(let i=0;i<12;i++){
+          const dz=i*half;
+          const width=2*Math.sqrt(radius*radius-dz*dz);
+          for(const sign of [-1,1])solid(x,z+sign*(dz+.5*half),width,half,.466);
+        }
+      }
       continue;
     }
     const tall=kind==="financial"||kind==="tennis",market=kind==="market";
@@ -82,6 +90,16 @@ export function marinaGrade(x:number){
   return 2.15*smooth(b.canalLeft-5.5,b.canalLeft+9.71,x)*smooth(b.canalRight+5.5,b.canalRight-9.71,x);
 }
 
+export const bridgeApron={depth:1,width:2.5};
+export function bridgeLanding(x:number,z:number){
+  const {canalLeft,canalRight,bridges}=WEST_BAY;
+  const limit=5.5-bridgeApron.width;
+  if(x<canalLeft-5.5||x>canalRight+5.5||x>canalLeft-limit&&x<canalRight+limit)return 0;
+  const d=Math.min(Math.abs(z-bridges[0]),Math.abs(z-bridges[1]))-5.8;
+  if(d<0||d>bridgeApron.depth)return 0;
+  return marinaGrade(x)*(1-d/bridgeApron.depth);
+}
+
 export const crossingsWest=avenues.flatMap(x=>streetsWest.map(z=>({x,z})));
 
 export interface StreetWest {
@@ -104,7 +122,7 @@ export function isWestStreet(x:number,z:number){
 export function bayHeight(x:number,z:number):number|undefined{
   if(onCourt(x,z))return court.y;
   if(!inWestBay(x,z)||inMarina(x,z)&&!onMarinaBridge(x,z))return undefined;
-  const ramp=WEST_BAY.bridges.some(b=>Math.abs(z-b)<=5.8)?marinaGrade(x):0;
+  const ramp=WEST_BAY.bridges.some(b=>Math.abs(z-b)<=5.8)?marinaGrade(x):bridgeLanding(x,z);
   return ramp+(isWestStreet(x,z)?roadTop:walkTop);
 }
 

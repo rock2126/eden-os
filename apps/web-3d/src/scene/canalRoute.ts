@@ -31,13 +31,20 @@ for(let i=0;i<=steps;i++){
   limits[i]=Math.min(speed,Math.sqrt(1.37/Math.max(bend,.001)));
 }
 // Enforce the same deceleration before the bend as after leaving it.
-const ramp=(v:number)=>Math.sqrt(v*v+2*.63*length/steps);
+const ramp=(v:number)=>Math.sqrt(v*v+2*.592*length/steps);
 for(let i=1;i<=steps;i++)limits[i]=Math.min(limits[i],ramp(limits[i-1]));
 for(let i=steps-1;i>=0;i--)limits[i]=Math.min(limits[i],ramp(limits[i+1]));
 for(let i=0;i<=steps;i++){
   if(i>0)timing[i]=timing[i-1]+2*length/steps/(limits[i]+limits[i-1]);
 }
-export const canalPeriod=timing[steps];
+// Two departures per two-minute circuit. Normalise once so that a
+// crossing also lands in the bridge shot on subsequent minutes.
+export const canalPeriod=120;
+const rate=timing[steps]/canalPeriod;
+for(let i=0;i<=steps;i++){
+  timing[i]/=rate;
+  limits[i]*=rate;
+}
 export const makeLaunch=()=>({...hull(-417.53,62),helm:0});
 export type Launch=ReturnType<typeof makeLaunch>;
 
