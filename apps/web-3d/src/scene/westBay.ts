@@ -5,7 +5,7 @@ import { smooth } from "./terrain";
 export const avenues=[-535,-501,-466,-438,-387,-353,-318,-283,-249];
 export const streetsWest=[-59,-22,18,50,82];
 export const roadHalf=4.18;
-export const walkTop=WEST_BAY.level+.129;
+export const walkTop=WEST_BAY.level;
 export const roadTop=walkTop+.014;
 export const metroZ=streetsWest[1];
 export const railStations=[-509,-443,-334,-269];
