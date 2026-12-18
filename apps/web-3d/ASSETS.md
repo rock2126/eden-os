@@ -61,7 +61,7 @@ The public identifier `E02-0029` denotes generation 2 and citywide registration 
 
 For new births the shared generator mixes both parents' appearance records with the new generation and registration number. The renderer aligns the parents' face meshes by UV and eye spacing, deforms the resident's own mesh, mixes the inherited skin atlases and applies clothing dyes. Siblings can choose the same base model. Their shape and materials can still differ. The city and family views use the same rig. These are adult-form digital citizens with no physical ageing simulation.
 
-The walk cycle uses metres travelled, a two-link leg solver and a swinging foot that rolls off the toe. Hands follow the current activity. When a resident's portrait is needed, a small render target captures their actual rig and replaces the placeholder thumbnail. Outside the near field, each character switches to its reduced mesh.
+The walk cycle uses metres travelled, a two-link leg solver and a swinging foot that rolls off the toe. Hands follow the current activity. If the saved portrait differs from a resident's appearance, a small render target captures the current rig and replaces the placeholder thumbnail. Outside the near field, each character switches to its reduced mesh.
 
 ### Checking the scene locally
 
@@ -83,6 +83,22 @@ The data used in this project was obtained from mocap.cs.cmu.edu. The database w
 
 The locomotion samples are derived from [CMU Graphics Lab](https://mocap.cs.cmu.edu/) trials 07_01, 07_05, 07_12, 16_47 and 16_45. The bake discards translation, fits periodic joint curves and retains phase information for contact IK. The shipped file contains derived curves. The original database files are not distributed. See `scripts/bake-locomotion.py`.
 
-The face atlas in `public/materials/faces.webp` combines CC0 MakeHuman system skin maps with skin detail from an original AI-generated sheet of 16 fictional adult faces (`scripts/materials/complexions.png`). The offline bake aligns each tile to UV landmarks. The eye opening, gaze and blinks come from the live rig. To regenerate the atlas and the optional close-up clothing maps, run `node scripts/face-atlas.mjs /path/to/MakeHuman/assets` and `node scripts/wardrobe.mjs /path/to/MakeHuman/assets`. The source list is in `scripts/face-sources.json`.
+### Resident materials and portraits
+
+The seven original AI-generated reference sheets in `scripts/materials/skin-studio-*.png` show 28 fictional adults. The offline baker registers brows, nose, lip contours and skin detail to the CC0 MakeHuman maps in `scripts/face-sources.json`. It removes the eye openings from the texture. The live eye meshes, lid fringe and jaw respond to gaze, blinking, speech and the position of a cup. The fitted dental arch and skin and cloth relief are procedural. No reference sheet is fetched by the application.
+
+To rebuild from `apps/web-3d`, set `MH_ASSETS` to the local MakeHuman assets folder containing `hair`, `skins` and `clothes`. Run these after fitting the GLBs. Rebuilding the face atlas regenerates the individual tiles before packing the lower-resolution copy.
+
+```sh
+node scripts/face-atlas.mjs "$MH_ASSETS"
+node scripts/wardrobe.mjs "$MH_ASSETS"
+node scripts/groom.mjs "$MH_ASSETS"
+node scripts/bake-shelter.mjs
+node scripts/comb.mjs
+node scripts/dermis.mjs
+node scripts/weave.mjs
+```
+
+`bake-shelter.mjs` casts short and long rays against the fitted body and outfit, accounting for the cutouts in hair cards. It packs ambient exposure, optical transmission, creases and sky occlusion into the normalized `_SHELTER` attribute of both meshes. `comb.mjs` follows the measured strand directions over the fitted head and stores nine signed 16-bit XYZ knots per guide. Both commands accept optional model names. The camera requests close-range material maps only as it approaches. Base portrait files and their appearance hashes in `src/residentCards.json` come from the same WebGL rigs. A different appearance is rendered on demand.
 
 Four adult beach visitors have a separate wardrobe and are excluded from the inheritance pool. See the [asset credits](public/visitors/credits.txt) for the original garments by Mindfront and punkduck, the applicable CC BY 4.0 or CC BY 3.0 licenses and details of the changes. Each GLB also carries its clothing attribution.

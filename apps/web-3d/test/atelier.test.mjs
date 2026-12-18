@@ -12,6 +12,9 @@ import {faceOf,inheritFace} from "../src/scene/facialShape";
 import {portraitTile} from "../src/scene/faceMaterials";
 import {createGait} from "../src/scene/residentMotion";
 import {lipRadius,lipHeight,positionCup} from "../src/scene/drink";
+import cards from "../src/residentCards.json";
+import {attachTeeth} from "../src/scene/enamel";
+import {eyeFrame} from "../src/scene/eyeContact";
 import {attachButtons} from "../src/scene/buttons";
 
 const local=path=>readFileSync(new URL("../public/"+path,import.meta.url));
@@ -86,6 +89,48 @@ describe("resident material and contact data",()=>{
     for(const [id,n] of [["textile",528],["dermis",512]]){
       expect(await sharp(local("materials/"+id+".webp")).metadata())
         .toMatchObject({width:n,height:n,channels:3});
+    }
+  });
+
+  it("keeps fitted eyes and teeth aligned in a rotated chair and while speaking",()=>{
+    for(const [id,root] of models){
+      const mesh=root.getObjectByName("Citizen"),head=mesh.skeleton.getBoneByName("Head");
+      const vision=eyeFrame(mesh,head);
+      const arch=attachTeeth(mesh,head);
+      const speech={value:0},gait=createGait(mesh,512,speech);
+      root.position.set(-2,9,-21);
+      root.rotation.set(.046,1.686,-.013);
+      let max=0,min=1;
+      for(let i=0;i<108;i++){
+        gait(i/36,1/36,0,"talk",false,.76,{sitting:1,seatHeight:.473,speaking:1});
+        max=Math.max(max,speech.value);min=Math.min(min,speech.value);
+        if(i%12!==0)continue;
+        const {center,forward,right,spacing}=vision.update();
+        const target=center.clone().addScaledVector(forward,1.18).addScaledVector(right,.137);
+        const gaze=vision.lookAt(target);
+        expect(gaze.x,id).toBeCloseTo(Math.atan2(.137,1.18),5);
+        expect(gaze.y,id).toBeCloseTo(0,5);
+        expect(gaze.z,id).toBeCloseTo(Math.atan2(.5*spacing,1.18),5);
+        expect(vision.lookAt(center.clone().sub(forward))).toBeUndefined();
+        const d=arch.getWorldPosition(new V()).distanceTo(center);
+        expect(d,id).toBeGreaterThan(.042);
+        expect(d,id).toBeLessThan(.102);
+      }
+      expect(max,id).toBeGreaterThan(.84);
+      expect(min,id).toBe(0);
+      arch.removeFromParent();
+      root.position.set(0,0,0);root.rotation.set(0,0,0);
+    }
+  });
+
+  it("keeps a distinct square card for each original appearance",async()=>{
+    expect(Object.keys(cards).sort()).toEqual([...residentModels].sort());
+    expect(new Set(Object.values(cards)).size).toEqual(residentModels.length);
+    for(const id of residentModels){
+      const image=sharp(local("residents/"+id+".webp"));
+      expect(await image.metadata()).toMatchObject({width:320,height:320});
+      const {channels}=await image.stats();
+      expect(channels[0].stdev,id).toBeGreaterThan(21);
     }
   });
 
