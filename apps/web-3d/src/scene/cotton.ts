@@ -45,9 +45,21 @@ export const secondFabric=/* glsl */`
     leg=top*.86;
   }else if(uCut<7.5){
     top=mix(vec3(.256,.064,.047),dye,.36);
-  }else{
+  }else if(uCut<8.5){
     top=mix(vec3(.034,.031,.024),dye,.05);
     trim=vec3(.327,.208,.113);
+  }else if(uCut<9.5){
+    // Nautical jersey with two thin brass stripes at each sleeve.
+    top=vec3(.811,.786,.697);
+    trim=vec3(.017,.042,.074);
+    leg=vec3(.018,.038,.068);
+    float tape=1.-smoothstep(.001,.0026,min(abs(fromCuff-.018),abs(fromCuff-.025)));
+    top=mix(top,vec3(.473,.279,.063),tape*(1.-neck));
+  }else{
+    vec3 madder=mix(dye,uOutfit,.71);
+    top=mix(vec3(.72,.637,.501),madder,.814);
+    trim=mix(vec3(.622,.54,.381),top,.47);
+    leg=mix(vec3(.691,.601,.455),vec3(.047,.088,.121),uSeed);
   }
   float binding=sin((clothPoint.x+clothPoint.z*.671)*1094.);
   vec3 cotton=mix(leg,top,chest);

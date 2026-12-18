@@ -1,3 +1,6 @@
+import {wheelFit} from "../src/scene/steering";
+import {driverSeat} from "../src/scene/driving";
+import {launchDimensions} from "../src/scene/waterTaxi";
 import {apps,screenFor} from "../src/scene/desktop";
 import {contactPoint,eyecup,fieldKit} from "../src/scene/reporting";
 import {bench,clayRadius,pinDepth,rollingHeight,taskAt,tables} from "../src/scene/station";
@@ -109,6 +112,56 @@ describe("dressing and resting at home",()=>{
           error=Math.max(error,Math.abs(gap));
         }
         expect(error,model).toBeLessThan(.004);
+      }
+      root.removeFromParent();
+    }
+  },15000);
+
+  it("holds both sides of the wheel and reaches the actual footrests at full lock",()=>{
+    const p=new V(),xAxis=new V(1,0,0);
+    const hub=new V(0,wheelFit.height,wheelFit.depth);
+    const parent=new THREE.Group();
+    parent.position.set(-412.5,.345,44.3);
+    parent.rotation.set(.062,1.956,-.059,"YXZ");
+    const {height,footwell}=driverSeat;
+    for(const [i,model] of residentModels.entries()){
+      const root=models.get(model),mesh=root.getObjectByName("Citizen");
+      const look=wardrobe((i+401)*145903,model,"#165e78","#85d198");
+      parent.add(root);
+      root.scale.set(look.width,look.height,.96+((look.seed>>>15)%14)*.006);
+      parent.updateMatrixWorld(true);
+      const gait=createGait(mesh,look.seed,{value:0});
+      const {skinIndex,uv}=mesh.geometry.attributes;
+      const bones=mesh.skeleton.bones;
+      const monitor=[];
+      for(let v=0;v<skinIndex.count;v++){
+        const name=bones[skinIndex.getX(v)].name;
+        const hand=name.includes("Hand")&&uv.getX(v)<.5&&uv.getY(v)<2/3;
+        const leg=name.includes("Leg")||name.includes("Foot")||name.includes("Toe");
+        if(hand||leg)monitor.push({v,hand,side:name.startsWith("Left")?0:1});
+      }
+      for(const floor of [footwell,launchDimensions.footwell]){
+        for(const angle of [-.918,-.35,0,.4,.918]){
+          const body={x:0,y:0,z:0,yaw:0,steering:angle,looking:-.47*angle,sitting:1,driving:1,
+            seatHeight:height,footwell:floor};
+          for(let j=0;j<3;j++)gait(10+j*.3,.31,0,"drive",false,undefined,body);
+          parent.updateMatrixWorld(true);
+          const local=parent.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+          const grip=[Infinity,Infinity],soles=[Infinity,Infinity];
+          let knee=Infinity;
+          for(const {v,hand,side} of monitor){
+            mesh.getVertexPosition(v,p).applyMatrix4(local);
+            if(!hand)soles[side]=Math.min(soles[side],p.y);
+            p.sub(hub).applyAxisAngle(xAxis,-wheelFit.tilt);
+            const distance=Math.hypot(Math.hypot(p.x,p.y)-wheelFit.radius,p.z)-wheelFit.tube;
+            if(hand)grip[side]=Math.min(grip[side],distance);
+            else knee=Math.min(knee,distance);
+          }
+          const label=model+" @ "+angle+" / "+floor.height;
+          for(const d of grip)expect(Math.abs(d),label).toBeLessThan(.006);
+          for(const d of soles)expect(Math.abs(d-floor.height),label).toBeLessThan(.001);
+          expect(knee,label).toBeGreaterThan(.003);
+        }
       }
       root.removeFromParent();
     }

@@ -3,9 +3,9 @@ import {MeshBuilder,TAU,type XYZ} from "./geometry";
 import {faceOf} from "./facialShape";
 import type {Duty} from "./duty";
 
-type Kind="panama"|"baker"|"cap"|"pencil"|"wire"|"square"|"amber"|"draft"|"cans"|"safety";
+type Kind="pilot"|"panama"|"baker"|"cap"|"pencil"|"wire"|"square"|"amber"|"draft"|"cans"|"safety";
 const equipment:Partial<Record<Duty,Kind>>={
-  garden:"panama",kitchen:"baker",counter:"cap",bar:"cap",studio:"pencil",desk:"wire",office:"amber",
+  skipper:"pilot",garden:"panama",kitchen:"baker",counter:"cap",bar:"cap",studio:"pencil",desk:"wire",office:"amber",
   clinic:"wire",case:"square",site:"draft",sound:"cans",workshop:"safety",
 };
 const {cos,sin,pow,abs,sign,max,min}=Math;
@@ -79,9 +79,10 @@ function spectacles(m:MeshBuilder,lens:MeshBuilder,kind:Kind,fit:Size){
 const straw="#d9ad65";
 function hat(b:MeshBuilder,kind:Kind,size:Size){
   const chef=kind==="baker",farmer=kind==="panama";
-  const crown=chef?"#f8f4ed":farmer?straw:"#373631";
-  const shade=chef?"#e0dbd1":farmer?"#956134":"#222321";
-  const band=chef?"#f1eadc":farmer?"#675238":"#27282a";
+  const pilot=kind==="pilot";
+  const crown=pilot?"#203548":chef?"#f8f4ed":farmer?straw:"#373631";
+  const shade=pilot?"#101d31":chef?"#e0dbd1":farmer?"#956134":"#222321";
+  const band=pilot?"#122332":chef?"#f1eadc":farmer?"#675238":"#27282a";
   const w=min(.111,max(.092,size.side+.007)),z0=(size.front+size.back)*.5;
   const d=max(.112,(size.front-size.back)*.5+.008);
   const y=.034,h=max(.095,size.crown-y+.017)+(chef?.051:0);
@@ -112,6 +113,18 @@ function hat(b:MeshBuilder,kind:Kind,size:Size){
     if(!chef&&i%10===0)for(let j=3;j<shape.length;j++){
       const [u,v]=shape[j-1],[r,s]=shape[j];
       b.beam(edge(a,u+.004,v),edge(a,r+.004,s),.0013,shade);
+    }
+    if(pilot&&i<seg/2){
+      b.beam(edge(a,1.013,.123),edge(t,1.013,.123),.0015,brass);
+    }
+  }
+  if(pilot){
+    const mark=edge(Math.PI*.5,1.006,.357);
+    const center:XYZ=[mark[0],mark[1],mark[2]+.001];
+    b.ellipsoid(center,[.009,.011,.003],brass);
+    for(const s of [-1,1])for(const row of [-1,1]){
+      b.beam([.006*s,center[1]+.002*row,center[2]],
+        [.024*s,center[1]+.004+.002*row,center[2]-.0025],.0013,brass);
     }
   }
 }
@@ -166,10 +179,10 @@ export function fittedHeadgear(body:THREE.SkinnedMesh,head:THREE.Bone){
     const m=new MeshBuilder(),lens=new MeshBuilder();
     if(kind==="pencil")pencil(m,fit);
     else if(kind==="cans")headphone(m,fit);
-    else if(kind==="baker"||kind==="cap"||kind==="panama")hat(m,kind,fit);
+    else if(kind==="baker"||kind==="cap"||kind==="pilot"||kind==="panama")hat(m,kind,fit);
     else spectacles(m,lens,kind,fit);
     const shell=new THREE.Mesh(m.build(),opaque);
-    opaque.roughness=kind==="baker"||kind==="cap"||kind==="panama"?.836:.326;
+    opaque.roughness=kind==="baker"||kind==="cap"||kind==="pilot"||kind==="panama"?.836:.326;
     opaque.metalness=kind==="wire"||kind==="amber"?.46:.083;
     shell.castShadow=shell.receiveShadow=true;
     shell.raycast=()=>{};

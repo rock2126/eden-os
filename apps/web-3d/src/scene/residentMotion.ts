@@ -134,8 +134,8 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const watching=kit?shotTime(t)*read:0;
     const work=.086*read-.048*watching+typingLean*computer+bending*craft;
     const tired=activity==="rest"?.11:0;
-    const bend=haul*(.21+.126*Math.cos(t*3.7))-.059*crate+.56*tend+.445*transition+.081*sit+work+tired;
-    const lean=(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188;
+    const bend=haul*(.21+.126*Math.cos(t*3.7))-.059*crate+.56*tend+.445*transition+.142*drive+.081*sit+work+tired;
+    const lean=(root?.lean??0)+(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188;
     const chestYaw=sample[C.ChestYaw]*walkPower+.03*turnSpeed+
       watching*.079*Math.sin(.81*t)+(.019*sway*idle*free+.044*talk)*Math.sin(1.45*t)+.24*gaze-.042*steering+.12*haul*Math.sin(t*3.7);
     const roll=sample[C.ChestRoll]*walkPower-.021*turnSpeed*walk;

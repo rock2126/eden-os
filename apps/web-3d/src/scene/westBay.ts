@@ -49,7 +49,7 @@ for(let row=0;row<streetsWest.length-1;row++){
     const kind=use(col,row);
     blocks.push({x,z,w,d,col,row,use:kind});
     if(kind==="garden"||kind==="square"){
-      if(kind==="square")solid(x,z,7.19,7.19,1.041);
+      if(kind==="square")solid(x,z,6.78,6.78,.46);
       continue;
     }
     const tall=kind==="financial"||kind==="tennis",market=kind==="market";
@@ -126,7 +126,45 @@ for(const {x,z,w,d,col,row} of blocks){
   }
 }
 
-export const wheel={x:-456,z:90.38,r:14.17,y:18.872};
+export const wheel={x:-456,z:90.38,r:14.17,y:18.872,period:242,count:22};
+export const boardingHeight=wheel.y-wheel.r-2.687;
+solid(wheel.x,wheel.z,14.28,4.069,boardingHeight-walkTop);
+for(const s of [-1,1])for(const u of [-1,1]){
+  solid(wheel.x+s*8.4,wheel.z+u*1.886,2.23,1.386,2.81);
+}
+
+export const parks=blocks.filter(b=>b.use==="square"||b.use==="garden");
+export const basins=parks.filter(b=>b.use==="square");
+export const beds:{x:number;z:number;w:number;d:number;h:number}[]=[];
+export const benches:{x:number;z:number;facing:number}[]=[];
+function bed(x:number,z:number,w:number,d:number,h:number){
+  beds.push({x,z,w,d,h});
+  solid(x,z,w,d,h);
+}
+function seat(x:number,z:number,facing:number){
+  benches.push({x,z,facing});
+  solid(x,z,2.426,.732,.841);
+}
+for(const {x,z,w,d,use} of parks){
+  const square=use==="square";
+  for(const a of [-1,1])for(const b of [-1,1]){
+    const dx=(w/2-4.43)*a,dz=(d/2-4.39)*b;
+    const sx=square?2.774:Math.min(6.142,w/2-4.717),sz=square?2.129:Math.min(6,d/2-5.265);
+    bed(x+dx,z+dz,sx,sz,square?.347:.184);
+    seat(x+dx,z+dz-b*(sz*.5+.514),-b);
+  }
+  if(!square){
+    bed(x,z,4.95,3.992,.346);
+    for(const a of [-1,1])seat(x,z+2.504*a,a);
+  }
+}
+for(const [west,east] of [[-538,-478],[-437,-434],[-389,-246]]){
+  for(let x=west;x<east;x+=12.134){
+    bed(x,89.411,2.537,1.72,.457);
+    seat(x,90.82,1);
+  }
+}
+
 
 
 // Keep the foundations on the road median outside junctions and

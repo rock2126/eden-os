@@ -13,10 +13,12 @@ export interface Movement {
   task?:import("./station").Task;
   seatHeight?:number;
   driving?:number;
+  footwell?:{height:number;ankleZ:number};
   steering?:number;
   lying?:number;
   speaking?:number;
   nod?:number;
+  lean?:number;
   mood?:number;
   energy?:number;
   looking?:number;
@@ -158,7 +160,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       const lift=step.lift*walk+turn*walk*.026*(1-step.support);
       const gap=lerp(stanceWidth,.069,travel);
       const x=sign*(gap+step.lateral*travel+.017*sit);
-      const z=step.z*travel+.012*sign*(1-walk)*(1-sit)+sit*length*(.496+.21*drive);
+      const z=step.z*travel+.012*sign*(1-walk)*(1-sit)+sit*lerp(length*.496,(root?.footwell?.ankleZ??.551)/scale.z,drive);
       let footX=x,footZ=z;
       if(root){
         const s=Math.sin(root.yaw),c=Math.cos(root.yaw);
@@ -229,7 +231,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       if(root?.lying)pitch+=root.lying*.788;
       previousPhase=phase;
       const roll=lerp(dz*step.support,Math.min(.036,dz),chair);
-      ankle.set(footX+Math.sin(yaw)*roll,height+lift+previousFoot,
+      ankle.set(footX+Math.sin(yaw)*roll,height+lift+previousFoot+drive*(root?.footwell?.height??0)/scale.y,
         footZ+Math.cos(yaw)*roll);
       pivot.copy(thigh.position).applyQuaternion(hip.quaternion);
       const xDist=ankle.x-pivot.x-hip.position.x,zDist=ankle.z-pivot.z-hip.position.z;

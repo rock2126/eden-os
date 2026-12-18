@@ -1,3 +1,6 @@
+import {Canal} from "./Canal";
+import {WestParks} from "./WestParks";
+import {WestWheel} from "./WestWheel";
 import {WestMetro} from "./WestMetro";
 import {TennisClub} from "./tennis/TennisClub";
 import {memo,useMemo,useEffect,useRef} from "react";
@@ -7,7 +10,7 @@ import {roadFinish,trafficPhase} from "./westRoads";
 import * as THREE from "three";
 import {WEST_BAY} from "@eden/shared";
 import {MeshBuilder,type XYZ} from "./geometry";
-import {blocks,walkTop,roadsWest,marinaGrade,westTrees} from "./westBay";
+import {walkTop,roadsWest,marinaGrade,westTrees} from "./westBay";
 import {curtainMaterial} from "./Skyline";
 import {useAtmosphere} from "./Atmosphere";
 import {Trees,type Tree} from "./Vegetation";
@@ -32,8 +35,6 @@ function district(){
       else asphalt.quad(at(b,-4.18),at(b,4.18),at(i,4.18),at(i,-4.18),"#ffffff",2.09,b/4,0,i/4);
     }
   }
-  for(const {x,z,use} of blocks)if(use==="square")
-    slabs.box([x,walkTop+.48,z],[7.19,.96,7.19],"#847b6c");
   return {land:slabs.build(),roads:asphalt.build()};
 }
 
@@ -103,6 +104,9 @@ export const WestBay=memo(function WestBay(){
     </mesh>)}
     <TennisClub/>
     <WestRoads/>
+    <WestWheel/>
+    <WestParks/>
+    <Canal/>
     <WestMetro/>
     <WestFleet/>
     <Trees type="oak" trees={trees}/>

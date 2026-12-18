@@ -6,7 +6,7 @@ import {useEdenStore} from "../store";
 import {vehicles,type VehicleSpec} from "./routes";
 import {Vehicle} from "./Vehicles";
 import {LIVE_VEHICLES} from "./worldPhysics";
-import {drive,motor,roadster,updateTour} from "./driving";
+import {drive,motor,motorHeight,roadster,updateTour} from "./driving";
 import {Roadster} from "./Roadster";
 
 function Motorist({id,spec}:{id:string;spec?:VehicleSpec}){
@@ -30,7 +30,7 @@ function Motorist({id,spec}:{id:string;spec?:VehicleSpec}){
     if(spec)drive(car,dt,clock.elapsedTime,wet,player);
     else updateTour(roadster,dt,clock.elapsedTime,wet,player);
     const {x,z,yaw}=car.pose;
-    root.position.set(x,Math.hypot(x,z)<10.2?.062:.043,z);
+    root.position.set(x,motorHeight(x,z),z);
     root.rotation.y=yaw??0;
     rigid.current?.setNextKinematicTranslation({x,y:.66,z});
     rigid.current?.setNextKinematicRotation(root.quaternion);

@@ -1,3 +1,4 @@
+import {steeringGrip} from "./steering";
 import {contactPoint,type EquipmentPose} from "./reporting";
 import {clayGrip,handleGrip,lapOffset} from "./grasp";
 import {bench,clayRadius,clayY,pinDepth,polishZ,pourAngle,pourX,pourY,rollingHeight,type Task} from "./station";
@@ -75,6 +76,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
   const knee=new THREE.Vector3(),start=new THREE.Vector3();
   let pin:ReturnType<typeof handleGrip>|undefined;
   let clay:ReturnType<typeof clayGrip>|undefined;
+  let rim:ReturnType<typeof steeringGrip>|undefined;
   const rise=.061*proportion;
   let pad:ReturnType<typeof padLookup>|undefined;
 
@@ -185,9 +187,12 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     reach(haul,s*.077*u,y+u*(.219-.112*Math.sin(pull)),(.405+.14*Math.cos(pull))*u,-.271,-.57,.71);
     reach(helm,s*.197*u,y+.269*u,(.432+.056*s*Math.sin(t*.82))*u,-.093,.627,.712);
     if(s<0)reach(signal,-.344*u,y+(.659+.074*Math.sin(4.8*t))*u,.281*u,-.32,.93,.27);
-    const turn=s*steering;
-    reach(drive,s*.17*Math.cos(turn)-.053*Math.sin(steering),
-      y+.298+.17*Math.sin(turn),.449-.064*Math.sin(turn),-.06,.36,1);
+    if(drive>.001){
+      rim??=steeringGrip(s);
+      rim.update(steering,k);
+      const {point,pointer:direction}=rim;
+      reach(drive,point.x,point.y,point.z,s*direction.x,direction.y,direction.z);
+    }
 
     upperQ.setFromUnitVectors(upper,a);
     foreQ.setFromUnitVectors(fore,b);
@@ -199,6 +204,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     hand.quaternion.setFromUnitVectors(index,pointer);
     across.copy(axis).applyQuaternion(hand.quaternion);
     palm.set(-s*(1-wave)*(1-computer),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
+    if(rim&&drive>.001)palm.lerp(rim.face,drive);
     const lap=rest*(1-wave)*(1-computer)*(1-read)*(1-sleep)*(s<0?1-meal:1);
     if(lap>.001)palm.lerp(aim.set(-s*.076,-1,.052),lap);
     if(task&&craft>.001){
@@ -242,6 +248,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
           camera?.314-.024*i:lerp(.221+i*.028,.029+i*.019,monitor);
         relaxed=lerp(relaxed,squeeze,read);
       }
+      if(drive>.001)relaxed=lerp(relaxed,i===3?.264:i===2?.584:i===0?.625:.677,drive);
       const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
       base.quaternion.setFromAxisAngle(axis,.79*curl-.082*wave);
       middle.quaternion.setFromAxisAngle(axis,1.14*curl);
@@ -271,6 +278,13 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         aim.normalize().applyQuaternion(localGrip).applyQuaternion(wristQ.copy(thumb.quaternion).invert());
         thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),read);
       }
+    }
+    if(rim&&drive>.001){
+      localGrip.copy(hand.quaternion).invert().multiply(foreQ);
+      aim.copy(rim.first).applyQuaternion(localGrip);
+      thumb.quaternion.slerp(orientThumb.setFromUnitVectors(firstAxis,aim),drive);
+      aim.copy(rim.second).applyQuaternion(localGrip).applyQuaternion(wristQ.copy(thumb.quaternion).invert());
+      thumb2.quaternion.slerp(orientThumb.setFromUnitVectors(secondAxis,aim),drive);
     }
     if(lap>.001)thumb.quaternion.slerp(orientThumb.setFromAxisAngle(axis,-.516),lap);
     if(lap>.9999&&mesh.geometry.attributes.position.count>=fullCount&&

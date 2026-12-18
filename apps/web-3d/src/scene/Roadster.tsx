@@ -1,9 +1,10 @@
+import {wheelFit} from "./steering";
 import {useMemo,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
 import * as THREE from "three";
 import {useAtmosphere} from "./Atmosphere";
 import {MeshBuilder,type XYZ} from "./geometry";
-import {roadster,knobAngle} from "./driving";
+import {driverSeat,roadster,knobAngle} from "./driving";
 import {VehicleShadow} from "./Vehicles";
 
 const rim="#cbd3d1",ink="#10191c",leather="#ab5830",trim="#d39461",seam="#43281d";
@@ -62,9 +63,9 @@ function bodywork(door=false){
 
 function details(){
   const cabin=new MeshBuilder(),metal=new MeshBuilder(),lining=new MeshBuilder(),glass=new MeshBuilder();
-  cabin.box([0,.185,0],[1.5,.114,1.94],ink);
+  cabin.box([0,driverSeat.footwell.height-.057,0],[1.5,.114,1.94],ink);
   cabin.box([0,.485,-1.354],[1.32,.578,1.26],ink);
-  cabin.box([0,.435,1.365],[1.31,.492,1.35],ink);
+  cabin.box([0,.435,1.414],[1.31,.492,1.252],ink);
   cabin.box([0,.715,.585],[1.58,.178,.246],"#222a29",[-.147,0,0]);
   cabin.box([0,.638,.493],[1.511,.059,.115],"#865137",[.16,0,0]);
   cabin.box([0,.352,-.025],[.192,.24,1.08],seam);
@@ -72,6 +73,7 @@ function details(){
   cabin.box([0,.477,.185],[.135,.021,.203],ink);
   metal.beam([0,.477,.22],[0,.594,.165],.015,rim);
   cabin.ellipsoid([0,.594,.165],[.034,.038,.031],ink);
+  metal.beam([driverSeat.x,wheelFit.height,driverSeat.z+wheelFit.depth],[driverSeat.x,.748,.562],.042,ink);
   cabin.box([0,.711,.447],[.252,.11,.024],ink);
   cabin.box([0,.711,.432],[.234,.096,.012],"#566a6e");
   cabin.box([0,1.227,.241],[.241,.069,.043],ink);
@@ -162,15 +164,14 @@ export function Roadster(){
   const brakes=useMemo(()=>new THREE.MeshStandardMaterial({color:"#a00905",emissive:"#ff1503"}),[]);
   const turn=useRef<THREE.Group>(null);
   const {lights}=useAtmosphere();
-  useFrame(({clock},delta)=>{
+  useFrame(({clock})=>{
     const {steer,acceleration,distance,speed}=roadster.car.motion;
     if(!door.current||!wheelNodes.current||!hull.current||!wheelRef.current)return;
     door.current.rotation.y=roadster.door*1.072;
     wheelRef.current.rotation.z=knobAngle();
     for(const wheel of wheelNodes.current.children)
       wheel.rotation.set(distance/radius,wheel.position.z>0?steer:0,0,"YXZ");
-    hull.current.rotation.z=THREE.MathUtils.damp(hull.current.rotation.z,steer*speed*.013,9,delta);
-    hull.current.rotation.x=THREE.MathUtils.damp(hull.current.rotation.x,THREE.MathUtils.clamp(-acceleration*.004,-.018,.026),7,delta);
+    hull.current.rotation.set(roadster.attitude.pitch,0,roadster.attitude.roll,"YXZ");
     brakes.emissiveIntensity=lights*.75+
       (roadster.driver&&(speed<.1||acceleration<-1.42)?2.67:.12);
     if(turn.current){
@@ -195,9 +196,9 @@ export function Roadster(){
         <meshPhysicalMaterial color="#adcbc9" transparent opacity={.19} clearcoat={1} envMapIntensity={1.3}
           side={THREE.DoubleSide} roughness={.058} depthWrite={false}/>
       </mesh>
-      <group position={[-.392,.851,.305]} rotation={[-.38,0,0]}>
+      <group position={[driverSeat.x,wheelFit.height,driverSeat.z+wheelFit.depth]} rotation={[wheelFit.tilt,0,0]}>
         <group ref={wheelRef}>
-          <mesh><torusGeometry args={[.178,.015,10,42]}/><meshStandardMaterial color="#1d2324"/></mesh>
+          <mesh><torusGeometry args={[wheelFit.radius,wheelFit.tube,10,42]}/><meshStandardMaterial color="#1d2324"/></mesh>
           <mesh scale={[1,.84,.47]}><sphereGeometry args={[.068,18,12]}/><meshStandardMaterial color="#343739"/></mesh>
           {[0,Math.PI,-Math.PI/2].map(t=><group rotation={[0,0,t]} key={t}>
             <mesh position={[.114,0,0]}><boxGeometry args={[.126,.027,.016]}/><meshStandardMaterial color={rim} metalness={.7} roughness={.27}/></mesh>

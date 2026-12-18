@@ -30,11 +30,14 @@ function parkingSpace(){
 
 const startOfTour=parkingSpace();
 const curbZ=31.56;
-export const driverSeat={x:-.392,z:-.146,height:.402};
+export const driverSeat={x:-.392,z:-.146,height:.402,footwell:{height:.242,ankleZ:.639}};
 export const knobAngle=()=>-roadster.car.motion.steer*1.67;
-export function seatPosition(pose:LiveVehicleState){
-  const yaw=pose.yaw??0,cs=Math.cos(yaw),sn=Math.sin(yaw);
-  return {x:pose.x+cs*driverSeat.x+sn*driverSeat.z,z:pose.z-sn*driverSeat.x+cs*driverSeat.z,yaw};
+export const motorHeight=(x:number,z:number)=>Math.hypot(x,z)<10.2?.062:.043;
+export function seatPosition(pose:LiveVehicleState,attitude={pitch:0,roll:0}){
+  const yaw=pose.yaw??0;
+  const point=new THREE.Vector3(driverSeat.x,0,driverSeat.z).applyEuler(
+    new THREE.Euler(attitude.pitch,yaw,attitude.roll,"YXZ"));
+  return {x:pose.x+point.x,y:motorHeight(pose.x,pose.z)+point.y,z:pose.z+point.z,yaw};
 }
 type TourPhase="parked"|"opening"|"leaving"|"tour"|"arrived"|"closing";
 
@@ -63,6 +66,7 @@ export function createTour(){
   return {
     car,
     driver:"",
+    attitude:{pitch:0,roll:0},
     stage:"parked" as TourPhase,
     door:0,
     reserve(id:string){
@@ -73,6 +77,7 @@ export function createTour(){
     },
     release(){
       this.driver="";
+      this.attitude.pitch=this.attitude.roll=0;
       this.stage="parked";
       this.door=0;
       Object.assign(car.motion,{speed:0,steer:0,acceleration:0,distance:startOfTour});
@@ -284,6 +289,10 @@ export function updateTour(tour:ReturnType<typeof createTour>,dt:number,time:num
     car.pose.speed=car.motion.speed=0;
     car.pose.vx=car.pose.vz=0;
   }
+  const {steer,acceleration,speed}=car.motion;
+  const ride=tour.attitude;
+  ride.roll=damp(ride.roll,steer*speed*.013,9,dt);
+  ride.pitch=damp(ride.pitch,clamp(-acceleration*.004,-.018,.026),7,dt);
   LIVE_VEHICLES.set(car.id,car.pose);
 }
 

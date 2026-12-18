@@ -3,7 +3,7 @@ import type {Activity} from "./residentMotion";
 import type {WalkerPose} from "./pedestrians";
 
 export type Duty="everyday"|"knit"|"garden"|"workshop"|"kitchen"|"counter"|"studio"|"clinic"|
-  "press"|"office"|"site"|"desk"|"case"|"medical"|"market"|"sound"|"bar";
+  "press"|"office"|"site"|"desk"|"case"|"medical"|"market"|"sound"|"bar"|"skipper"|"leisure";
 
 // A service can change the equipment on this particular shift, independent
 // of the profession name. Unrecognised self-written professions still work.
@@ -54,6 +54,6 @@ export function currentDress(duty:Duty,activity:Activity,body?:WalkerPose):Duty{
 // Indices are also used by the fabric shader, distinct from identity and
 // occupations. Office roles retain the personal clothes beneath accessories.
 export const cutNumber:Record<Duty,number>={
-  everyday:0,knit:1,garden:2,workshop:3,kitchen:4,counter:4,studio:5,medical:6,market:7,bar:8,
+  everyday:0,knit:1,garden:2,workshop:3,kitchen:4,counter:4,studio:5,medical:6,market:7,bar:8,skipper:9,leisure:10,
   desk:0,clinic:0,press:0,office:0,case:0,site:0,sound:0,
 };

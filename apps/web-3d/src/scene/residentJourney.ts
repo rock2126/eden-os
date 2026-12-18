@@ -306,13 +306,15 @@ export class ResidentJourney {
   private ride(dt:number){
     const b=this.body;
     const pose=roadster.car.pose;
-    const seat=seatPosition(pose);
+    const seat=seatPosition(pose,roadster.attitude);
     const yaw=seat.yaw;
     b.seatHeight=driverSeat.height;
+    b.footwell=driverSeat.footwell;
     b.activityLabel="在路边等车";
     if(this.phase==="drive"){
       settle(b,seat,yaw);
-      b.y=.043;b.steering=knobAngle();
+      b.y=seat.y;b.steering=knobAngle();
+      b.deck={yaw,...roadster.attitude};
       b.sitting=b.driving=1;
       b.looking=-.26*b.steering;
       b.activityLabel=roadster.stage==="leaving"?"观察后视镜，等待并线":
@@ -323,6 +325,7 @@ export class ResidentJourney {
     if(!roadster.reserve(this.id))return;
     const board=this.phase==="embark";
     b.vehicleId=roadster.car.id;
+    b.deck=undefined;
     b.activityLabel=board?"打开车门，坐进驾驶座":"靠边停好车，准备下车";
     const elapsed=this.progress+=dt;
     const t=board?elapsed:4.85-elapsed;
@@ -345,6 +348,7 @@ export class ResidentJourney {
       }else{
         b.vehicleId=undefined;
         b.steering=b.driving=b.sitting=0;
+        b.footwell=undefined;
         roadster.release();
         this.enter("rest");
       }

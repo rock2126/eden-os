@@ -1,3 +1,4 @@
+import {broadleaf} from "./canopy";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useLoader } from "@react-three/fiber";
 import * as THREE from "three";
@@ -27,39 +28,6 @@ function makePine() {
     }
   }
   return batch.build();
-}
-
-function broadleaf(bush: boolean) {
-  const branches = new MeshBuilder(), foliage = new MeshBuilder();
-  const rand = randomStream(6721);
-  const count = bush ? 12 : 17;
-  if (!bush) branches.beam([0,-.16,0],[.05,2.49,0],.134,"#72573e");
-  for (let i=0;i<count;i++) {
-    const angle = TAU*i*.382;
-    const radius = (.95-.87*(i/count)**1.42) * (bush ? .36 : 1.39);
-    const x = Math.cos(angle)*radius, z = Math.sin(angle)*radius;
-    const y = bush ? .038+rand()*.14 + .059*i/count : 1.96+i*.09+rand()*.44;
-    branches.beam([0,bush?-.042:1.29+i*.066,0],[x,y,z],bush?.008:.046,"#675137",true);
-    for (let j=0;j<(bush?6:13);j++) {
-      const a = rand()*TAU;
-      const reach = (bush?.31:.81)*Math.sqrt(rand());
-      const lift = (bush?.363:.86)*(.39+rand()*.94) - .24*reach;
-      const w = (bush?.17:.31)*(.78+rand()*.66);
-      const tint = new THREE.Color().setScalar(.47 + .34*rand() + .47*i/count);
-      const plane=a+rand()*1.17-.585;
-      const dx=Math.cos(plane)*w,dz=-Math.sin(plane)*w;
-      const tile = bush && j===0 ? 2+i%2 : +((i+j)%7===0);
-      const u=(tile%2)*.5, v=tile<2?.5:0;
-      // Bow the spray. Both strips move by the same amount at their joint.
-      const p=(t:number,side:number):XYZ => [
-        x+Math.sin(a)*reach*t+dx*side,y+lift*t+.26*reach*Math.sin(t*Math.PI),
-        z+Math.cos(a)*reach*t+dz*side
-      ];
-      foliage.quad(p(0,-1),p(0,1),p(.5,1),p(.5,-1),tint,u+.496,v+.25,u+.004,v+.001);
-      foliage.quad(p(.5,-1),p(.5,1),p(1,1),p(1,-1),tint,u+.496,v+.496,u+.004,v+.25);
-    }
-  }
-  return {trunk:branches.build(),crown:foliage.build()};
 }
 
 // Instancing gives the same placement to two independent batches. In
@@ -115,7 +83,7 @@ function LeafyTrees({type,trees}:{type:Leafy;trees:Tree[]}) {
   const leaves = useInstances(trees);
   const frond = useLoader(THREE.TextureLoader,palm?"/materials/frond.webp":"/materials/sprigs.webp");
   frond.colorSpace=THREE.SRGBColorSpace;
-  frond.anisotropy=palm?4:2;
+  frond.anisotropy=palm?4:3;
   const wind = useMemo(()=>({value:new THREE.Vector4()}),[]);
   const depth = useMemo(()=>{
     const mat=new THREE.MeshDepthMaterial({
