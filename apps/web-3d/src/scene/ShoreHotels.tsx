@@ -7,7 +7,7 @@ import * as THREE from "three";
 import {hotelBed as bed,hotels,hotelSeat as chair} from "@eden/shared";
 import {useEdenStore} from "../store";
 import {MeshBuilder,randomStream} from "./geometry";
-import {ENTERABLE_INTERIORS} from "./worldPhysics";
+import {ENTERABLE_INTERIORS,hotelTable} from "./worldPhysics";
 
 type Hotel=typeof hotels[number];
 const walnut="#784633",honey="#ad754e",dark="#2a2422",bronze="#bd8850",linen="#f1e7d8";
@@ -100,10 +100,10 @@ function suite(room:Hotel){
       metal.beam([lx,1.793+.328*a,lz-.155],[lx,1.793+.375*a,lz-.155],.065,bronze);
     }
     // Low pedestal tables leave the approach from the entrance clear.
-    const tx=s*2.066,tz=.777;
+    const tx=s*hotelTable.x,tz=hotelTable.z;
     metal.beam([tx,.015,tz],[tx,.054,tz],.186,dark);
     metal.beam([tx,.043,tz],[tx,.502,tz],.034,bronze);
-    metal.beam([tx,.482,tz],[tx,.517,tz],.245,bronze);
+    metal.beam([tx,.482,tz],[tx,.517,tz],hotelTable.radius,bronze);
     timber.beam([tx,.511,tz],[tx,.532,tz],.238,walnut);
     const saucer=tx-s*.085;
     soft.beam([saucer,.531,tz+.059],[saucer,.549,tz+.059],.085,linen);

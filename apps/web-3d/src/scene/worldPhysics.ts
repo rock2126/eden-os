@@ -153,6 +153,9 @@ export function getActiveInterior(x: number, z: number): EnterableInteriorSpec |
   return null;
 }
 
+// Leave the same aisle between table and bed in both hotel rooms.
+export const hotelTable={x:2.318,z:.777,radius:.245,height:.543};
+
 /**
  * Static world solid AABB colliders (skyscraper podiums, countryside barn, tractor, harbor containers, hollow interior walls).
  */
@@ -168,7 +171,7 @@ export const roomFurniture=[
     ...[-1,1].flatMap(side=>[
       [h.x+side*(hotelSeat.x+.1),h.z+hotelSeat.z,.887,.981,1.04],
       [h.x+side*1.64,h.z-1.874,.688,.607,.644],
-      [h.x+side*2.066,h.z+.777,.49,.49,.543],
+      [h.x+side*hotelTable.x,h.z+hotelTable.z,2*hotelTable.radius,2*hotelTable.radius,hotelTable.height],
       [h.x+side*2.53,h.z-.274,.43,1.22,1.711]
     ])
   ]),
