@@ -1,13 +1,16 @@
 import * as THREE from "three";
 import { BERTH } from "@eden/shared";
 import { livePedestrians } from "./pedestrians";
-import { lanes } from "./routes";
+import { lanes, vehicles } from "./routes";
 import { brakeFor, laneCrossings, signalAt } from "./trafficRules";
 import { LIVE_VEHICLES, type LiveVehicleState } from "./worldPhysics";
 import type { DriveState } from "./Vehicles";
 
 const {clamp,smoothstep,damp}=THREE.MathUtils;
 const point=new THREE.Vector3(),ahead=new THREE.Vector3(),rear=new THREE.Vector3();
+const zebraStop=1.81;
+// Size the shared waiting area for the longest vehicle in the fleet.
+const queueSpace=Math.ceil((zebraStop+Math.max(...vehicles.map(v=>v.length))*.5)*10)/10;
 const gates=lanes.map(lane=>laneCrossings(lane,new THREE.Vector3(),new THREE.Vector3()));
 const cycle=(d:number,size:number)=>((d%size)+size)%size;
 export const TRIP_ID="bay-roadster";
@@ -111,7 +114,22 @@ const junctions=[
       if(r<best){best=r;entries.set(i,d);}
     }
   }
-  return {entries,radius,owner:undefined as LiveVehicleState|undefined};
+  // A merge stop can fall on a signalised zebra. Move its waiting line
+  // back so an entire stopped car stays clear, while retaining the same
+  // exit distance once its rear leaves the junction.
+  const entryLimit=new Map<number,number>();
+  for(const [lane,at] of entries){
+    const length=lanes[lane].length;
+    let limit=radius;
+    for(const gate of gates[lane]){
+      const gap=cycle(at-gate.distance+length/2,length)-length/2;
+      if(gate.crossing.offset!==undefined&&Math.abs(gap-radius)<1){
+        limit=Math.max(limit,gap+queueSpace);
+      }
+    }
+    entryLimit.set(lane,limit);
+  }
+  return {entries,radius,entryLimit,owner:undefined as LiveVehicleState|undefined};
 });
 function approach(v:LiveVehicleState,junction:typeof junctions[number]){
   if(v.lane==null || v.distance==null || v.parked)return Infinity;
@@ -121,24 +139,36 @@ function approach(v:LiveVehicleState,junction:typeof junctions[number]){
   return cycle(station-v.distance+.5*len,len)-.5*len;
 }
 
+function stopLine(v:LiveVehicleState,j:typeof junctions[number]){
+  return v.lane==null?j.radius:j.entryLimit.get(v.lane)??j.radius;
+}
+
 function intersectionLimit(pose:LiveVehicleState){
   let stop=Infinity;
   for(const j of junctions){
     const remaining=approach(pose,j);
+    const line=stopLine(pose,j);
     if(remaining< -j.radius ||remaining>j.radius+19)continue;
-    if(j.owner&&(!LIVE_VEHICLES.has(j.owner.id)||LIVE_VEHICLES.get(j.owner.id)!==j.owner||
-      Math.abs(approach(j.owner,j))>j.radius+3.1))j.owner=undefined;
+    if(j.owner){
+      const d=approach(j.owner,j);
+      // On the exit side the junction radius already includes room for
+      // the rear bumper. A longer hold can lock two adjacent junctions.
+      if(LIVE_VEHICLES.get(j.owner.id)!==j.owner||d< -j.radius-.15||d>stopLine(j.owner,j)+3.1){
+        j.owner=undefined;
+      }
+    }
     if(!j.owner){
       // A car may already be within a junction when the city is first drawn.
       for(const other of LIVE_VEHICLES.values()){
-        if(Math.abs(approach(other,j))<j.radius-.05){
+        const d=approach(other,j);
+        if(d> -j.radius+.05&&d<stopLine(other,j)-.05){
           j.owner=other;
           break;
         }
       }
-      if(!j.owner&&remaining<=j.radius+2.77)j.owner=pose;
+      if(!j.owner&&remaining<=line+2.77)j.owner=pose;
     }
-    if(j.owner&&j.owner!==pose&&remaining>=j.radius-.05)stop=Math.min(stop,Math.max(0,remaining-j.radius));
+    if(j.owner&&j.owner!==pose&&remaining>=line-.05)stop=Math.min(stop,Math.max(0,remaining-line));
   }
   return stop;
 }
@@ -166,7 +196,7 @@ export function drive(car:Motor,dt:number,time:number,wet=false,player?:{x:numbe
   // An amber light can turn red while a car is already committed. Brake
   // only on the approach, never reverse across a zebra to reach the line.
   for(const hit of gates[lane]){
-    const remaining=cycle(hit.distance-distance,length)-nose-1.81;
+    const remaining=cycle(hit.distance-distance,length)-nose-zebraStop;
     if(remaining<-.04||remaining>22)continue;
     const q=hit.crossing;
     const signal=signalAt(q,time);
@@ -197,7 +227,7 @@ export function drive(car:Motor,dt:number,time:number,wet=false,player?:{x:numbe
     const along=other.vx*fx+other.vz*fz;
     const independent=junctions.some(j=>{
       const me=approach(pose,j),them=approach(other,j);
-      return j.owner===pose && them>=j.radius-.06 && them<j.radius+16 && me> -j.radius-2;
+      return j.owner===pose && them>=stopLine(other,j)-.06 && them<j.radius+16 && me> -j.radius-2;
     });
     if(independent)continue;
     const sameLane=other.lane===lane&&other.distance!=null;

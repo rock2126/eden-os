@@ -312,11 +312,21 @@ function room(p:FootPoint,b:WalkerPose){
 function sidestep(b:WalkerPose,goal:FootPoint,tx:number,tz:number,layout:Walkways,dt:number){
   const r=room(b,b);
   if(r>.94)return;
+  const stripe=goal.crossing;
+  if(stripe){
+    const sign=Math.sign(tx*stripe.nx+tz*stripe.nz);
+    tx=stripe.nx*sign;tz=stripe.nz*sign;
+  }
   let best=-Infinity,winner;
   for(const sign of [-1,1]){
     for(const step of [.58,.29,.117,.068,.031]){
       const p={x:b.x+tz*step*sign,z:b.z-tx*step*sign};
-      if(!layout.walkable(b,p)||!layout.walkable(p,goal))continue;
+      if(stripe){
+        // The crossing is 2.04 m wide. Slide along the stripe without
+        // moving forwards, leaving shoulder clearance at the outer edge.
+        if(Math.abs((p.x-stripe.x)*stripe.nz-(p.z-stripe.z)*stripe.nx)>.743||
+          !layout.clear(b,p)||!layout.clear(p,goal))continue;
+      }else if(!layout.walkable(b,p)||!layout.walkable(p,goal))continue;
       const clearance=room(p,b);
       const score=Math.min(.96,clearance)+step*.13-sign*.019;
       if(clearance<r+.004||score<=best)continue;
@@ -327,6 +337,35 @@ function sidestep(b:WalkerPose,goal:FootPoint,tx:number,tz:number,layout:Walkway
     }
   }
   return winner;
+}
+
+// A clear stretch beside a queue need not have a straight line of
+// sight to the next turn. Keep the path to the kerb, but allow a short
+// dogleg back into the aisle after passing the obstruction.
+function stepAround(b:WalkerPose,path:FootPoint[],layout:Walkways){
+  const goal=path[0],d=distance(b,goal);
+  if(d<.4||goal.crossing)return false;
+  const tx=(goal.x-b.x)/d,tz=(goal.z-b.z)/d;
+  for(const advance of [.17,-.29])for(const side of [-.765,.765,-1.19,1.19]){
+    const p={x:b.x+tz*side+tx*advance,z:b.z-tx*side+tz*advance};
+    if(!layout.walkable(b,p)||room(p,b)<.32)continue;
+    let safe=true;
+    for(const other of livePedestrians.values()){
+      if(other===b||other.vehicleId||Math.abs(b.y-other.y)>.7)continue;
+      const s=clamp(((other.x-b.x)*(p.x-b.x)+(other.z-b.z)*(p.z-b.z))/(side*side+advance*advance),0,1);
+      if((b.x+(p.x-b.x)*s-other.x)**2+(b.z+(p.z-b.z)*s-other.z)**2<.21){safe=false;break;}
+    }
+    if(!safe)continue;
+    const reconnect=d<2.46?d:2.17;
+    const join=reconnect===d?goal:{x:b.x+tx*reconnect,z:b.z+tz*reconnect};
+    if(!layout.walkable(p,join)||!layout.walkable(join,goal))continue;
+    if(join!==goal)path.unshift(join);
+    path.unshift(p);
+    b.detour=p;
+    b.yieldTime=0;
+    return true;
+  }
+  return false;
 }
 
 /** Steer into a corner before reaching the vertex, only on clear pavement.
@@ -342,7 +381,14 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
   let d=distance(body,goal);
   const crossing=goal.crossing;
   if(!crossing)body.crossingChoice=undefined;
-  if(d<.003){
+  // A queue can share a painted marker without touching its exact centre.
+  // Start only beside the actual curb and keep the signal test on the
+  // next segment. On exit, clear the lane as soon as the path is safe.
+  if(d<.003||d<.364&&next&&(
+    (next.crossing&&Math.abs((body.x-goal.x)*next.crossing.nz-(body.z-goal.z)*next.crossing.nx)<.148&&
+      layout.walkable(body,goal)&&layout.clear(body,next))||
+    (crossing&&!next.crossing&&layout.walkable(body,next))
+  )){
     path.shift();
     if(!path.length)body.speed=0;
     if(crossing)body.crossingChoice=undefined;
@@ -351,7 +397,7 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
   const endsHere=!next||Boolean(next.crossing);
   let desired=pace;
   let corner=0;
-  if(next&&!crossing&&!next.crossing){
+  if(next&&!crossing&&!next.crossing&&body.detour!==goal){
     const n=distance(next,goal);
     if(n>.01 && d<1.18){
       const alignment=((goal.x-body.x)*(next.x-goal.x)+(goal.z-body.z)*(next.z-goal.z))/(d*n);
@@ -360,8 +406,12 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
       if(alignment>-.91&&blend>0){
         const point={x:goal.x+(next.x-goal.x)*blend/n,z:goal.z+(next.z-goal.z)*blend/n};
         if(layout.walkable(body,point)){
-          if(d<.26&&layout.walkable(body,next))path.shift();
-          goal=point;
+          // Steer and check any lateral step against the surviving
+          // waypoint, so a late sidestep cannot cut back through a wall.
+          if(d<.26&&layout.walkable(body,next)){
+            path.shift();
+            goal=next;
+          }else goal=point;
           d=distance(body,goal);
         }
       }
@@ -400,8 +450,17 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
     const predicted=sign+Math.sin(other.yaw-heading)*other.speed*approach;
     if(Math.abs(sign)>.69&&Math.abs(predicted)>.59)continue;
     if(otherFwd>desired+.03&&ahead>.66)continue;
-    if(d<.79&&!crossing&&ahead>d+.44)continue;
+    if(d<.79&&!crossing&&ahead>d+.41)continue;
     if(crossing&&other.crossingChoice?.id!==crossing.id&&ahead<.28&&Math.abs(sign)>.39)continue;
+    // Do not weave round a neighbour waiting at our own pedestrian light.
+    // A new crossing decision still happens at the curb, in stopAtRoad.
+    if(next?.crossing&&next.crossing.id===other.crossingChoice?.id&&
+       (other.wait==="signal"||other.wait==="car")&&ahead<1.04&&Math.abs(sign)<.54){
+      body.wait=other.wait;
+      desired=0;
+      avoid=0;
+      break;
+    }
     const queue=Math.cos(other.yaw-heading)>.7&&(otherFwd>.16||other.wait);
     nearest=ahead;
     if(!queue&&!crossing){
@@ -414,37 +473,36 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
         if(layout.walkable(body,alternate)&&layout.walkable(alternate,goal))avoid=-right*amount;
       }
     }
-    if(Math.abs(sign)<(crossing?.472:.498)&&(!avoid||ahead<.78)){
-      desired=Math.min(desired,Math.sqrt(6.1*Math.max(0,ahead-Math.sqrt(.63*.63-sign*sign))));
+    // Ease from a comfortable gap towards shoulder clearance in a queue.
+    const gap=queued>.38 ? .474 : .63;
+    if(Math.abs(sign)<Math.min(crossing ? .472 : .498,gap)&&(!avoid||ahead<.78)){
+      desired=Math.min(desired,Math.sqrt(6.1*Math.max(0,ahead-Math.sqrt(gap*gap-sign*sign))));
       if(desired<.04)body.wait="queue";
     }
   }
   body.yieldTime=body.wait==="queue"?body.yieldTime+dt:0;
   // A passing step may need to be much shorter than a metre beside
   // furniture. If the other walker is head-on, sidestep before advancing.
-  if(body.yieldTime>.28&&!crossing){
+  if(body.yieldTime>.28){
     // If the bend has cleared, don't keep pushing sideways just to touch
     // the same virtual corner as an oncoming person. Never skip a kerb.
-    if(d<1.26&&next&&path[0]!==next&&!next.crossing&&layout.walkable(body,next)){
+    const detouring=body.detour===path[0];
+    const canSkip=detouring?body.yieldTime>1.08:d<1.26&&path[0]!==next;
+    if(canSkip&&!crossing&&next&&!next.crossing&&layout.walkable(body,next)){
       path.shift();
       body.detour=undefined;
       body.yieldTime=0;
       return;
     }
-    if(body.detour===path[0]&&body.yieldTime>1.08&&path.length>1){
-      path.shift();
-      body.detour=undefined;
-      body.yieldTime=0;
-      return;
-    }
-    const side=sidestep(body,goal,tx,tz,layout,dt);
+    if(!crossing&&!detouring&&stepAround(body,path,layout))return;
+    const side=sidestep(body,path[0],tx,tz,layout,dt);
     if(side){
       body.yieldTime=queued+dt;
       body.speed=distance(body,side)/dt;
       body.x=side.x;body.z=side.z;
       return;
     }
-    if(body.yieldTime>1.48&&body.detour!==path[0]){
+    if(!crossing&&!detouring&&body.yieldTime>1.48){
       for(const s of [-1,1]){
         const p={x:body.x+tz*s*.73-tx*.21,z:body.z-tx*s*.73-tz*.21};
         if(layout.walkable(body,p)&&layout.walkable(p,goal)&&room(p,body)>.286){
