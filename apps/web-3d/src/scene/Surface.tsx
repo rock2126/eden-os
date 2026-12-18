@@ -1,3 +1,4 @@
+import {addRoomFinish,type RoomFinish} from "./roomFinishes";
 import {useMemo} from "react";
 import {useLoader} from "@react-three/fiber";
 import * as THREE from "three";
@@ -97,15 +98,18 @@ export function addFinish(shader:Shader,atlas:ReturnType<typeof useFinishes>,
 }
 
 type SurfaceProps=Omit<JSX.IntrinsicElements["meshStandardMaterial"],"attach"|"onBeforeCompile"> & {
-  kind:Finish; span?:number; relief?:number; contrast?:number; bevel?:number;
+  kind:Finish; room?:RoomFinish; span?:number; relief?:number; contrast?:number; bevel?:number;
 };
-export function Surface({kind,span,relief,contrast,bevel=.003,vertexColors=true,...props}:SurfaceProps){
+export function Surface({kind,room,span,relief,contrast,bevel=.003,vertexColors=true,...props}:SurfaceProps){
   const atlas=useFinishes();
   const [tile,metres,dye,normal]=surfaces[kind];
-  const key=[tile,span,contrast,relief,bevel].join("/");
+  const key=[tile,room,span,contrast,relief,bevel].join("/");
   const spec=useMemo(()=>new THREE.Vector4(tile,span??metres,contrast??dye,relief??normal),
     [tile,span,metres,contrast,dye,relief,normal]);
   return <meshStandardMaterial key={key} vertexColors={vertexColors}
-    onBeforeCompile={shader=>addFinish(shader,atlas,spec,bevel)}
-    customProgramCacheKey={()=>"eden-surface-v1"} {...props}/>;
+    onBeforeCompile={shader=>{
+      addFinish(shader,atlas,spec,bevel);
+      if(room)addRoomFinish(shader,room);
+    }}
+    customProgramCacheKey={()=>"eden-surface-v2-"+(room??"base")} {...props}/>;
 }

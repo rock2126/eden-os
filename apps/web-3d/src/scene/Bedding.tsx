@@ -51,7 +51,7 @@ export function Bedding({body,seed,height}:{body:WalkerPose;seed:number;height:n
     mesh.current.position.set(0,body.seatHeight??.5,(1-amount)*1.08);
   });
   return <mesh ref={mesh} geometry={geo} visible={false} castShadow receiveShadow>
-    <Surface kind="cotton" side={THREE.DoubleSide} roughness={.963} bevel={0} span={.266}/>
+    <Surface kind="cotton" room="quilt" side={THREE.DoubleSide} roughness={.963} bevel={0} span={.266}/>
   </mesh>;
 }
 
@@ -123,6 +123,6 @@ export function DoubleBedding({room,edge}:{room:string;edge:string}){
   });
   return <mesh ref={sheet} args={[geometry]} castShadow receiveShadow
     position={[0,hotelBed.height,hotelBed.z-.051]}>
-    <Surface kind="cotton" side={THREE.DoubleSide} roughness={.95} bevel={0} span={.266}/>
+    <Surface kind="cotton" room="quilt" side={THREE.DoubleSide} roughness={.95} bevel={0} span={.266}/>
   </mesh>;
 }

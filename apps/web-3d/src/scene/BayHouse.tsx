@@ -1,7 +1,8 @@
 import {beachHeight} from "./terrain";
+import {readingLamp} from "./roomFinishes";
 import {Surface} from "./Surface";
 import {memo,useMemo,useRef} from "react";
-import {useFrame} from "@react-three/fiber";
+import {useFrame,useLoader} from "@react-three/fiber";
 import * as THREE from "three";
 import {APARTMENTS as A,benches,LIFT,hotels} from "@eden/shared";
 import {useEdenStore} from "../store";
@@ -18,6 +19,7 @@ const w=A.width*.5,d=A.depth*.5;
 function furnishings(floors:number){
   const walls=new MeshBuilder(),oak=new MeshBuilder(),metal=new MeshBuilder();
   const lights=new MeshBuilder(),cloth=new MeshBuilder(),glass=new MeshBuilder();
+  const prints=Array.from({length:4},()=>new MeshBuilder());
   const rand=randomStream(32005);
   const slats=(x:number,y:number,z:number,width:number,height:number,n:number)=>{
     for(let i=0;i<n;i++)oak.box([x+((i+.5)/n-.5)*width,y,z],[width/n*.76,height,.054],i%2?wood:honey);
@@ -80,6 +82,23 @@ function furnishings(floors:number){
       const x=bed.x,z=bed.z;
       oak.box([x,y+.23,z],[1.304,.356,2.313],honey);
       oak.box([x,y+.628,z+v*1.146],[1.364,1.135,.104],wood);
+      // Concealed trunking behind the headboard, bedside reading lamp
+      // and framed photographs from the harbour and the bay.
+      const lx=x+s*.499,lz=z+v*.942;
+      oak.box([x,y+1.317,z+v*1.206],[1.339,.296,.054],honey);
+      for(let i=-7;i<=7;i++){
+        oak.box([x+i*.086,y+.895,z+v*1.08],[.076,.521,.039],i%3?"#845334":"#a46e40");
+      }
+      metal.box([x,y+1.164,z+v*1.096],[1.34,.023,.092],brass);
+      metal.beam([lx,y+1.242,z+v*1.163],[lx,y+1.406,lz],.019,brass);
+      metal.beam([lx,y+1.302,z+v*1.18],[lx,y+1.239,z+v*1.18],.083,brass);
+      readingLamp(metal,lights,lx,y+1.406,lz);
+      const ax=A.x+s*(w-.121),az=z-v*.215;
+      oak.box([ax,y+1.657,az],[.063,.857,1.399],black);
+      metal.box([ax-s*.038,y+1.657,az],[.018,.839,1.375],brass);
+      cloth.box([ax-s*.05,y+1.657,az],[.013,.802,1.339],linen);
+      const point=(l:number,t:number):XYZ=>[ax-s*.06,y+1.657+t,az+s*l];
+      prints[(floor+k)%4].quad(point(-.593,-.331),point(.593,-.331),point(.593,.331),point(-.593,.331),cream);
       cloth.cushion([x,y+bedHeight-.093,z],[1.264,.186,2.258],.065,linen,undefined,2);
       cloth.cushion([x,y+bedHeight+.064,z+v*.735],[.818,.199,.489],.073,cream,[.089*v,0,0],2);
       cloth.cushion([x,y+bedHeight-.006,z-v*.89],[1.268,.048,.46],.021,accent,undefined,2);
@@ -172,7 +191,7 @@ function furnishings(floors:number){
       for(let i=0;i<4;i++)oak.box(p(0,.574+i*.108,-.229-.016*i),[2.113,.089,.054],warm,[-.14,b.yaw,0]);
     }
   }
-  return {walls:walls.build(),oak:oak.build(),cloth:cloth.build(),glass:glass.build(),metal:metal.build(),lights:lights.build()};
+  return {prints:prints.map(g=>g.build()),walls:walls.build(),oak:oak.build(),cloth:cloth.build(),glass:glass.build(),metal:metal.build(),lights:lights.build()};
 }
 
 function Lift({floors}:{floors:number}){
@@ -214,17 +233,19 @@ export const BayHouse=memo(function BayHouse(){
   const floors=useEdenStore(s=>Math.max(6,...(s.snapshot?.agents??[]).map(a=>Math.ceil((a.citizenNumber??1)/4))));
   const {lights}=useAtmosphere();
   const g=useMemo(()=>furnishings(floors),[floors]);
+  const photographs=useLoader(THREE.TextureLoader,["/views/quay.webp","/views/reef.webp","/views/fishing.webp","/views/whales.webp"]);
+  for(const map of photographs){map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4}
   const lamp=useRef<THREE.PointLight>(null);
   useFrame(({camera})=>{
     if(!lamp.current)return;
     const p=camera.position;
     const hotel=hotels.find(h=>Math.abs(h.x-p.x)<5&&Math.abs(h.z-p.z)<6.2&&p.y<4);
     if(hotel){
-      lamp.current.intensity=37;
+      lamp.current.intensity=29;
       lamp.current.position.set(hotel.x-.39,2.81,hotel.z-.77);
       return;
     }
-    lamp.current.intensity=23*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-A.x,p.z-A.z),6,9));
+    lamp.current.intensity=17*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-A.x,p.z-A.z),6,9));
     const y=p.y<3.7?3.01:Math.floor((p.y-3.7)/A.floor)*A.floor+6.17;
     lamp.current.position.set(A.x+Math.sign(p.x-A.x)*(y>4?1.64:0),y,A.z+Math.sign(p.z-A.z)*(y>4?1.84:.9));
   });
@@ -237,15 +258,18 @@ export const BayHouse=memo(function BayHouse(){
     }
   }}>
     <mesh geometry={g.walls} castShadow receiveShadow>
-      <Surface kind="plaster" roughness={.872} color="#d6cfc7"/>
+      <Surface room="apartment" kind="plaster" roughness={.872} color="#d6cfc7"/>
     </mesh>
     <mesh geometry={g.oak} castShadow receiveShadow>
-      <Surface kind="oak" roughness={.54} color="#bd9b7c"/>
+      <Surface room="apartment" kind="oak" roughness={.54} color="#bd9b7c"/>
     </mesh>
-    <mesh geometry={g.cloth} castShadow receiveShadow><Surface kind="cotton" roughness={.89}/></mesh>
+    <mesh geometry={g.cloth} castShadow receiveShadow><Surface room="apartment" kind="cotton" roughness={.89}/></mesh>
     <mesh geometry={g.metal} castShadow receiveShadow><Surface kind="steel" roughness={.376} metalness={.38}/></mesh>
     <mesh geometry={g.glass} raycast={()=>{}}><meshStandardMaterial vertexColors metalness={.375} roughness={.127} transparent opacity={.29} depthWrite={false}/></mesh>
     <mesh geometry={g.lights}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(1.38+lights*1.42)}/></mesh>
+    {g.prints.map((geometry,i)=><mesh key={i} geometry={geometry}>
+      <meshBasicMaterial map={photographs[i]} color="#b8b6af"/>
+    </mesh>)}
     <Lift floors={floors}/>
     <pointLight ref={lamp} color="#ffe1bb" decay={2} intensity={23} distance={5}/>
   </group>;

@@ -86,6 +86,30 @@ function suite(room:Hotel){
     for(let i=0;i<18;i++)timber.box([s*(hw-.098),1.754,hd-.124-i*.185],[.033,3.493,.036],honey);
     timber.box([s*(hw-.095),.088,0],[.046,.176,room.d],walnut);
     lights.box([s*(hw-.101),3.337,0],[.013,.031,room.d-.17],vanilla);
+    // Brushed brass sconces on ribbed timber. The lamps sit clear of
+    // the pocket doors even when both leaves are slid all the way back.
+    const lx=2.061*s,lz=hd-.185;
+    timber.box([lx,1.416,lz+.08],[1.27,2.83,.044],honey);
+    for(let k=-8;k<=8;k++){
+      timber.box([lx+.071*k,1.417,lz+.04],[.061,2.819,.054],k%3?walnut:"#8e583d");
+    }
+    metal.box([lx,1.805,lz],[.106,1.267,.031],bronze);
+    metal.box([lx,1.808,lz-.053],[.057,.319,.111],bronze);
+    lights.beam([lx,1.434,lz-.155],[lx,2.158,lz-.155],.058,vanilla);
+    for (const a of [-1,1]){
+      metal.beam([lx,1.793+.328*a,lz-.155],[lx,1.793+.375*a,lz-.155],.065,bronze);
+    }
+    // Low pedestal tables leave the approach from the entrance clear.
+    const tx=s*2.066,tz=.777;
+    metal.beam([tx,.015,tz],[tx,.054,tz],.186,dark);
+    metal.beam([tx,.043,tz],[tx,.502,tz],.034,bronze);
+    metal.beam([tx,.482,tz],[tx,.517,tz],.245,bronze);
+    timber.beam([tx,.511,tz],[tx,.532,tz],.238,walnut);
+    const saucer=tx-s*.085;
+    soft.beam([saucer,.531,tz+.059],[saucer,.549,tz+.059],.085,linen);
+    metal.beam([saucer,.547,tz+.059],[saucer,.552,tz+.059],.066,bronze);
+    soft.beam([tx+s*.092,.533,tz-.061],[tx+s*.092,.678,tz-.061],.066,"#e8c998");
+    lights.ellipsoid([tx+s*.092,.692,tz-.061],[.012,.025,.011],vanilla);
     // Two opaque side panels frame an inset entrance under the canopy.
     const wing=hw-1.31;
     wall.box([s*(hw-wing/2),1.766,hd],[wing,3.532,.159],"#8e6755");
@@ -198,12 +222,12 @@ function Room({h}:{h:Hotel}){
     <SuiteDoors h={h}/>
     <DoubleBedding room={h.id} edge={h.id==="luna"?"#903e31":"#408786"}/>
     <mesh geometry={g.wall} receiveShadow castShadow>
-      <Surface kind="plaster" roughness={.841} color="#d6cfc7"/>
+      <Surface room="hotel" kind="plaster" roughness={.841} color="#d6cfc7"/>
     </mesh>
     <mesh geometry={g.timber} receiveShadow castShadow>
-      <Surface kind="oak" roughness={.43} color="#bd9b7c"/>
+      <Surface room="hotel" kind="oak" roughness={.43} color="#bd9b7c"/>
     </mesh>
-    <mesh geometry={g.soft} receiveShadow castShadow><Surface kind="cotton" roughness={.883}/></mesh>
+    <mesh geometry={g.soft} receiveShadow castShadow><Surface room="hotel" kind="cotton" roughness={.883}/></mesh>
     <mesh geometry={g.metal}><Surface kind="steel" metalness={.564} roughness={.272}/></mesh>
     <mesh geometry={g.lights}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(2.36)}/></mesh>
     <mesh position={[0,2.128,-h.d/2+.209]}>
