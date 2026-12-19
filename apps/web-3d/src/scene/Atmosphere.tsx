@@ -100,14 +100,18 @@ function Sunlight({light,small}:{light:Lighting;small:boolean}){
     const above=eye.y-terraceY;
     const onDeck=above>0&&above<5&&Math.abs(eye.x-terrace.x)<5&&Math.abs(eye.z-terrace.z)<6;
     const height=Math.max(0,onDeck?above:eye.y);
-    const span=Math.min(175,Math.max(17,Math.ceil((height*2.28+14)/4)*4));
+    const {cameraMode,scenicView}=useEdenStore.getState();
+    // A few millimetres per texel resolve the webbed feet on the buoy
+    // and individual flight feathers on the bird as it banks.
+    const close=cameraMode==="tour"&&scenicView==="gulls";
+    const span=close?3.9:Math.min(175,Math.max(17,Math.ceil((height*2.28+14)/4)*4));
     const texel=2*span/pixels;
     if(span!==ortho.right){
       ortho.top=ortho.right=span;
       ortho.left=ortho.bottom=-span;
       ortho.updateProjectionMatrix();
       shadow.normalBias=Math.min(.059,texel*.84);
-      shadow.bias=-Math.min(.00014,.000015+texel*.00084);
+      shadow.bias=close?-.000003:-Math.min(.00014,.000015+texel*.00084);
     }
     const p=target.position.copy(camera.position);
     camera.getWorldDirection(forward);

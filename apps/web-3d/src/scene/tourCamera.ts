@@ -1,3 +1,4 @@
+import {gullCamera,constrainGull} from "./gullCamera";
 import {cityCamera,constrainCity} from "./terraceRoute";
 import {westCamera,canalCamera,constrainBay,type WestShot,type RidingShot} from "./bayCamera";
 import {constrainMetro,metroCamera} from "./metroCamera";
@@ -20,9 +21,11 @@ export interface Lens extends TennisLens {
 export const resetLens=():Lens=>({arc:0,tilt:0,zoom:1});
 
 export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:boolean,
-  position:THREE.Vector3,aim:THREE.Vector3,lens:Lens,aspect=1.6){
+  position:THREE.Vector3,aim:THREE.Vector3,lens:Lens,aspect=1.6,night=false){
   if(id==="tennis"){
     courtCamera(t,portrait,aspect,position,aim,lens);
+  }else if(id==="gulls"){
+    gullCamera(t,weather,night,portrait,aspect,position,aim,lens);
   }else if(id==="city"){
     cityCamera(t,portrait,aspect,weather,position,aim,lens);
   }else if(id==="west"){
@@ -101,6 +104,7 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
   position.add(aim);
   if(id==="tennis")position.y=Math.max(1.018,position.y);
   else if(id==="west"||id==="canal")constrainBay(position,aim,lens,id==="west");
+  else if(id==="gulls")constrainGull(position);
   else if(id==="city")constrainCity(position,lens);
   else if(id==="metro")constrainMetro(position,aim,lens);
   else if(id==="reef")position.y=clamp(position.y,reefFloor(position.x,position.z)+.436,-1.253);

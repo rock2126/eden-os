@@ -15,7 +15,8 @@ import { Physics } from "@react-three/rapier";
 import { AdaptiveEvents, Line, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { Bloom, EffectComposer, SMAA, N8AO, ToneMapping } from "@react-three/postprocessing";
 import { BlendFunction, SMAAPreset, ToneMappingMode } from "postprocessing";
-import { Atmosphere } from "./Atmosphere";
+import { Atmosphere,useAtmosphere } from "./Atmosphere";
+import {Seabirds} from "./Seabirds";
 import * as THREE from "three";
 import { APARTMENTS, LIFT, hotels, hotelBed } from "@eden/shared";
 import { CAMERA_PRESETS, useEdenStore } from "../store";
@@ -52,6 +53,8 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
   const tennisCamera=useEdenStore(s=>s.tennisCamera);
   const lens=useRef(resetLens());
   const cityView=cameraMode==="tour"&&scenicView==="city";
+  const birdView=scenicView==="gulls";
+  const {night}=useAtmosphere();
   useEffect(()=>{
     if(!cityView)return;
     const initial=camera.zoom;
@@ -235,14 +238,14 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
 
     if(cameraMode==="tour"){
       isFlying.current=false;
-      tourFrame(scenicView,clock.elapsedTime,snapshot?.cityState.activeWeather??"clear",isPortrait,desiredCam,desiredTarget,lens.current,size.width/size.height);
+      tourFrame(scenicView,clock.elapsedTime,snapshot?.cityState.activeWeather??"clear",isPortrait,desiredCam,desiredTarget,lens.current,size.width/size.height,night);
       if(cityView){
         const shot=lens.current.shot;
         const zoom=isPortrait?1:shot==="view"?.702:shot==="east"||shot==="west"?1.17:1;
         if(camera.zoom!==zoom){camera.zoom=zoom;camera.updateProjectionMatrix()}
       }
-      const cut=scenicView==="tennis"||cityView||bayView?scenicView+lens.current.shot:scenicView;
-      const alpha=lastTour.current!==cut||scenicView==="metro"||cityView||bayView?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
+      const cut=scenicView==="tennis"||cityView||birdView||bayView?scenicView+lens.current.shot:scenicView;
+      const alpha=lastTour.current!==cut||scenicView==="metro"||cityView||birdView||bayView?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
       camera.position.lerp(desiredCam,alpha);
       lookAtVec.lerp(desiredTarget,alpha);
       camera.lookAt(lookAtVec);
@@ -406,7 +409,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
     []
   );
   const westernTour=useEdenStore(s=>s.cameraMode==="tour"&&(s.scenicView==="metro"||s.scenicView==="west"||s.scenicView==="canal"));
-  const cityTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="city");
+  const cityTour=useEdenStore(s=>s.cameraMode==="tour"&&(s.scenicView==="city"||s.scenicView==="gulls"));
   const courtTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="tennis");
   const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const [renderScale, setRenderScale] = useState(isMobileViewport ? 1.35 : 1.5);
@@ -444,6 +447,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       <group visible={!courtTour}><WaterfrontSurfaces west={westernTour}/></group>
       <Screens small={isMobileViewport}>
       <OpenWorldExpanse />
+      <Seabirds/>
       <group visible={!westernTour}><Skyline /></group>
       <RoomLighting/>
       <WeatherEffects />
