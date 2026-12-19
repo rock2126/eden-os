@@ -30,6 +30,82 @@ cast = [
 ]
 
 
+def relax_sportswear(pts, face, kit, shorts, sk, rest, W, cut):
+    """Shape an unstructured knit top over the ribcage in source decimetres."""
+    x, y, z = pts.T.copy()
+    shirt = ~shorts
+    half = np.abs(x)
+    # Stretch the front panel from one side seam to the other. Relax
+    # pointed facets over the chest without shrinking the whole pattern
+    # onto the body. Pin the neck, waistband and underarm gussets.
+    a = face[:, :, 0].ravel()
+    b = np.roll(face[:, :, 0], 1, axis=1).ravel()
+    inv = 1 / np.maximum(0.05, np.linalg.norm(pts[a] - pts[b], axis=1))
+
+    def neighbours(field):
+        sums = np.bincount(a, weights=inv * field[b], minlength=len(pts))
+        return sums / np.maximum(1e-6, np.bincount(a, weights=inv, minlength=len(pts)))
+
+    front = shirt * ease(0.43, 1.03, z) * ease(1.877, 1.34, half)
+    ribs = front * ease(0.84, 2.07, y) * ease(cut - 0.22, cut - 1.109, y)
+    smoothed = z.copy()
+    for _ in range(11):
+        smoothed += 0.718 * ribs * (neighbours(smoothed) - smoothed)
+    taut = 0.105 * ribs * ease(1.34, 0.09, half) * ease(cut - 0.935, cut - 1.458, y)
+    pts[:, 2] += np.maximum(-0.089, smoothed - z) + taut
+    # Shallow pleats where the hem and waist band meet. The shader adds
+    # the shorter creases depending on which arm is driving the racket.
+    waist = shirt * ease(0.35, 0.82, y) * ease(2.16, 0.94, y) * ease(2.14, 1.49, half)
+    crease = np.sin(9.411 * x - 1.734 * y + 1.45 * np.sin(y * 2.1 + 1.31 * x))
+    drop = 0.051 * crease + 0.023 * np.cos(14.13 * x + 1.43 * y + z)
+    pts[:, 0] += waist * drop * x * 0.57
+    pts[:, 2] += waist * (drop + 0.026) * (z - 0.209) * 0.76
+    # Give the round neck a smooth elastic return even when the head
+    # turns against the shoulders. Keep body vertices inside this seam.
+    ring = np.flatnonzero(kit[:, 1] > 0.99)
+    neck = bones.index("mixamorig:Neck")
+    collar = sk[neck]
+    for row in np.array_split(ring, 6):
+        band = row[np.argsort(np.arctan2(x[row], z[row] - 0.181))]
+        for _ in range(3):
+            pts[band] = 0.52 * pts[band] + 0.24 * (np.roll(pts[band], -1, 0) + np.roll(pts[band], 1, 0))
+    pts[ring, 0] *= 1.076
+    pts[ring, 2] += 0.08 * (pts[ring, 2] - 0.181)
+    pts[ring, 1] += 0.032
+    around = rest - collar
+    top = around[:, 1] + 0.314 * around[:, 2]
+    overlap = ease(1.22, 0.786, np.abs(around[:, 0])) * ease(-1.229, -0.78, top) * ease(0.166, -0.315, top)
+    rest[:, [0, 2]] -= around[:, [0, 2]] * (overlap * 0.099)[:, None]
+    # Reduce the air gap on the outside of the biceps. The cuff still
+    # clears the arm on a cross-body swing. Bias the fold towards gravity.
+    for sign, side in ((1, "Left"), (-1, "Right")):
+        joint = bones.index("mixamorig:" + side + "Arm")
+        shoulder = sk[joint]
+        axis = sk[bones.index("mixamorig:" + side + "ForeArm")] - shoulder
+        axis /= np.linalg.norm(axis)
+        across = np.array([sign * -axis[1], sign * axis[0], 0])
+        edge = kit[:, 0]
+        sleeve = shirt & (x * sign > 1.799) & (edge < 0.682)
+        d = pts[sleeve] - shoulder
+        h = d @ axis
+        along = (rest - shoulder) @ axis
+        arm = (W[:, joint] > 0.278) & (np.abs(along - h[edge[sleeve] < 0.001].mean()) < 0.32)
+        radial = rest[arm] - shoulder - along[arm, None] * axis
+        centre = radial.mean(0)
+        measured = np.linalg.norm(radial - centre, axis=1).max()
+        outward = d - h[:, None] * axis - centre
+        size = np.linalg.norm(outward, axis=1)
+        direction = outward / np.maximum(1e-5, size[:, None])
+        u = edge[sleeve]
+        theta = np.arctan2(direction @ across, direction[:, 2])
+        slack = 0.061 + 0.042 * ease(0.042, 0.36, u)
+        slack += 0.026 * np.cos(3 * theta + 0.82 + sign) + 0.016 * np.cos(6 * theta + 3.26 * u)
+        pull = (measured + slack - size) * 0.79 * ease(0.645, 0.147, u)
+        pull = np.maximum(pull, measured + 0.029 - size) * ease(0.668, 0.494, u)
+        pts[sleeve] += direction * pull[:, None]
+        pts[sleeve] -= (0.048 * ease(0.562, 0.06, u))[:, None] * axis
+
+
 def build(row):
     W = weights_base.copy()
     name, skin, coat, hair, shoe, eye, height, blend, brow = row
@@ -153,6 +229,7 @@ def build(row):
             padding += 0.027 * ease(-0.218, -1.04, pts[:, 1])
             pts += padding[:, None] * normals
             length = fit_sleeves(pts, face, inf, cloth, kit, sk, rest, W, exclude)
+            relax_sportswear(pts, face, kit, cloth, sk, rest, W, cut)
             # Seam allowance, measured on the skinning mesh in decimetres.
             # Below the sternum the hem can billow, while both the neck and
             # waistband are pinned. Keep the ends above the upper legs.
@@ -289,6 +366,27 @@ def build(row):
         wrist = bones.index("mixamorig:" + side + "Hand")
         pivot = sk[arm]
         ray = sk[wrist] - pivot
+
+        # Leave enough skin between the biceps and flexors to bend.
+        # The rest mesh already has flexion, so measure along its bisector.
+        shoulder = bones.index("mixamorig:" + side + "Arm")
+        proximal = pivot - sk[shoulder]
+        axis = proximal / np.linalg.norm(proximal) + ray / np.linalg.norm(ray)
+        axis /= np.linalg.norm(axis)
+        distance = (pos - pivot) @ axis / np.linalg.norm(ray)
+        bend = np.sum(influence * (ids == arm), axis=1)
+        upper = np.sum(influence * (ids == shoulder), axis=1)
+        crease = (np.arange(len(pos)) < len(meshes[0][0])) & (bend + upper > 0.997) & (np.abs(distance) < 0.49)
+        t = distance[crease]
+        smooth = 1 - ease(0.265, 0.448, np.abs(t))
+        lower = ease(-0.372, 0.334, t) * smooth + bend[crease] * (1 - smooth)
+        ids[crease] = [shoulder, arm, 0, 0]
+        influence[crease] = np.column_stack((1 - lower, lower, np.zeros((len(t), 2))))
+        # Keep some of the skin crease at the centre of the fold.
+        normal = norms[crease]
+        rim = (normal @ axis) * (1 - ease(0.088, 0.342, np.abs(t)))
+        normal -= 0.544 * rim[:, None] * axis
+        norms[crease] = normal / np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1.e-9)
         v = np.any((ids == arm) & (influence > 0), axis=1)
         turn = 3 * ease(0.119, 0.836, (pos[v] - pivot) @ ray / (ray @ ray))
         indices = []

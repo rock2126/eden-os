@@ -22,7 +22,8 @@ describe("West Bay tennis",()=>{
       const glb=readFileSync(new URL("../public/tennis/"+name+".glb",import.meta.url));
       const {scene}=await loader.parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),"");
       const mesh=scene.getObjectByName("Citizen");
-      actors.push({mesh,scene,body:createAthlete(mesh),racket:new Object3D()});
+      const gait=createGait(mesh,name==="mei"?8075268:3307117);
+      actors.push({mesh,scene,gait,body:createAthlete(mesh),racket:new Object3D()});
     }
   });
 
@@ -71,8 +72,7 @@ describe("West Bay tennis",()=>{
 
   it("releases the seated skin constraint when a frame jumps straight back to a stroke",()=>{
     for(const id of [0,1]){
-      const {mesh,body,racket}=actors[id];
-      const gait=createGait(mesh,53,{value:0});
+      const {gait,body,racket}=actors[id];
       const sit=practiceTime(pauseAt+16);
       body.recover(practicePosition(id,sit),sit,racket,gait,.21);
       expect(gait.seat.y).toBe(1);
@@ -107,8 +107,7 @@ describe("West Bay tennis",()=>{
   it("keeps clear of the post and carts and shares one handoff point before the next feed",()=>{
     const fps=120,ball=new V();
     let minGap=10,post=10,cart=10,maxErr=0,turn=0,feed=10;
-    for(const [id,{mesh,body,racket}] of actors.entries()){
-      const gait=createGait(mesh,id?3307117:8075268);
+    for(const [id,{mesh,body,racket,gait}] of actors.entries()){
       const hands=["Left","Right"].map(side=>mesh.skeleton.getBoneByName(side+"ForeArm"));
       const angles=hands.map(()=>new Quaternion());
       for(let i=0;i<=interval*fps;i++){
@@ -143,6 +142,39 @@ describe("West Bay tennis",()=>{
     const end=practiceTime(pauseAt+interval);
     expect(nextBall(ball,interval,practicePosition(0,end)).distanceTo(drillBall(new V(),end))).toBeLessThan(.001);
   },15000);
+
+  it("keeps the palm aligned during the rally and the radius continuous on both sides of the handoff",()=>{
+    const hz=120;
+    for(const [id,{mesh,body,gait,racket}] of actors.entries()){
+      const get=name=>mesh.skeleton.getBoneByName(name);
+      const sides=["Right","Left"].map(side=>{
+        const hand=get(side+"Hand");
+        const ray=hand.position.clone().normalize(),palm=get(side+"HandMiddle1").position.clone().normalize();
+        const joints=["Arm","ForeArm","Radius0","Radius1","Radius2","Hand"].map(k=>get(side+k));
+        return {hand,ray,palm,joints,prior:joints.map(()=>new Quaternion())};
+      });
+      let bend=0,delta=0;
+      const dir=new V();
+      for(let i=0;i<rallyDuration*hz;i++){
+        const p=playerFrame(id,i/hz);
+        body.pose(p,racket);
+        for(const {hand,palm,ray} of sides)
+          bend=Math.max(bend,dir.copy(palm).applyQuaternion(hand.quaternion).angleTo(ray));
+      }
+      // The forearm itself can be continuous while the intermediate
+      // radius bones change branches during a turn through 180 degrees.
+      for(let i=0;i<=13*hz;i++){
+        const session=practiceTime(pauseAt+12+i/hz);
+        body.recover(practicePosition(id,session),session,racket,gait,1/hz);
+        for(const {joints,prior} of sides)joints.forEach((b,k)=>{
+          if(i)delta=Math.max(delta,b.quaternion.angleTo(prior[k]));
+          prior[k].copy(b.quaternion);
+        });
+      }
+      expect(bend*180/Math.PI).toBeLessThan(48);
+      expect(delta).toBeLessThan(.23);
+    }
+  });
 
   it("schedules a single hit per contact even across the loop boundary",()=>{
     const all=[];

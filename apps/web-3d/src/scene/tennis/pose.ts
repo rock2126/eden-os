@@ -96,7 +96,10 @@ function arm(bones:Bones,side:number){
   const handOffset=palm.clone().multiplyScalar(.898).addScaledVector(inward,.0241);
   const cup=palm.clone().multiplyScalar(.958).addScaledVector(inward,.0412);
   const wrap=inverse(basis(across,forward));
-  const tilted=across.clone().multiplyScalar(.965).addScaledVector(forward,.262).normalize();
+  // The lower hand sits diagonally across the handle. The supporting
+  // hand is more square to it. Curl the fingers about the same bevel.
+  const bevelAngle=side<0?.41:.125;
+  const tilted=across.clone().multiplyScalar(cos(bevelAngle)).addScaledVector(forward,sin(bevelAngle));
   const bevel=inverse(basis(tilted,forward));
   const fingers=["Index","Middle","Ring","Pinky"].map((id,i)=>{
     const a=finger(id,1),b=finger(id,2),c=finger(id,3);
@@ -124,7 +127,7 @@ function arm(bones:Bones,side:number){
   const radii=[0,1,2].map(k=>bones[name+"Radius"+k]);
   const contact=xyz();
   return function reach(grip:Vector3,shaft:Vector3,normal:Vector3,chest:Quaternion,
-    hold:number,free:Vector3,angle:number,swivel:number,cupWeight=0,carry=0,upward=0){
+    hold:number,free:Vector3,angle:number,swivel:number,cupWeight=0,carry=0,tilt=0){
     const base=origin(upper);
     const point=free.clone().lerp(grip,hold);
     const lift=smoothstep(point.y-base.y,-.145,.184);
@@ -136,7 +139,7 @@ function arm(bones:Bones,side:number){
       // Opposite sides of one ball. Ease the palm from a receiving
       // position towards its natural bearing when carrying or tossing.
       const bearing=xyz(side*.619,side*.018,.788).lerp(xyz(-.141,-.193,.972),carry)
-        .lerp(xyz(-.293,.504,.815),upward).normalize();
+        .lerp(side<0?xyz(-.396,-.693,.61):xyz(-.293,.504,.815),tilt).normalize();
       const up=xyz(-.32,-side,.092).lerp(xyz(-1,-.038,.034),carry).normalize();
       const face=basis(xyz().crossVectors(up,bearing).multiplyScalar(side).normalize(),bearing).multiply(wrap);
       wanted.slerp(face,cupWeight);
@@ -183,7 +186,9 @@ export function createAthlete(mesh:SkinnedMesh){
     left.solve();
     right.solve();
 
-    const chest=rotation(lean+.38*load,turn,-shift*.43);
+    // Stay upright for the higher bounces and uncoil a little sooner.
+    const high=smoothstep(p.swing.impact.y/scale,.778,1.052)*lobe(t,-.01,.177);
+    const chest=rotation(lean+.38*load-.138*high,turn-(swing.back?.19:0)*high,-shift*.43);
     const unit=new Quaternion().slerp(inverse(hips.quaternion).multiply(chest),1/3);
     for(const b of [Spine,Spine1,Spine2])b.quaternion.copy(unit);
     const focus=pointAt(eyes,p.swing.time+Math.min(t,-.054));
@@ -217,7 +222,8 @@ export function createAthlete(mesh:SkinnedMesh){
     };
   };
   const before=snapshot(all),base=xyz(),priorRacket=new Quaternion(),priorGrip=xyz();
-  const freeHand=snapshot(all.filter(b=>/^Left.*(Arm|Radius|Hand)/.test(b.name)));
+  const playerHand=(side:string)=>snapshot(all.filter(b=>b.name.startsWith(side)&&/(Arm|Radius|Hand)/.test(b.name)));
+  const receivingHand=playerHand("Left"),restingHand=playerHand("Right");
   const gripPoint=xyz(),handPoint=xyz(),ball=xyz();
   function recover(actor:Position,clock:Session,racket:Object3D,gait:ReturnType<typeof createGait>,dt:number){
     const {p,x,z,yaw,sit,speed,attention,voice,blend}=actor;
@@ -260,26 +266,34 @@ export function createAthlete(mesh:SkinnedMesh){
     // Lean the racket against the slats to free Shawn's right hand. When
     // standing, the racket swings a little behind the weight-bearing step.
     const parked=id?stop:0;
-    const grip=xyz(-.317,.823*scale,.168+.053*sin(t*5.761)).lerp(xyz(-.341,.668,.316),sit)
-      .lerp(xyz(-.258,.582,.266),parked);
-    const axis=xyz(-.394,-.31,.863).lerp(xyz(-.541,-.38,.76),sit)
+    const grip=xyz(-.317,.823*scale,.168+.053*sin(t*5.761)).lerp(xyz(-.315,.654,.29),sit)
+      .lerp(xyz(-.258,.577,.264),parked);
+    const axis=xyz(-.394,-.31,.863).lerp(xyz(-.65,.15,.81),sit)
       .lerp(xyz(-.204,-.906,.265),parked).normalize();
     const normal=xyz(1,0,0).addScaledVector(axis,-axis.x).normalize();
-    const roll=lerp(.33,.622,sit)+1.851*parked;
-    const swivel=lerp(-.411,-.693,sit)+.725*parked;
+    const roll=lerp(id?.518:.286,.419,parked);
+    const swivel=lerp(lerp(-.571,id?-.472:-.384,sit),.28,parked);
     if(handling)toPlayer(ball,actor);
     const clear=id?smoothstep(t,14.994,15.364)*(1-smoothstep(t,21.291,22.128)):0;
-    const palm=grip.clone().lerp(xyz(-.251,.73,.381),clear).lerp(ball,offering*id);
-    gripPoint.copy(racketHand(palm,axis,normal,chest,1,palm,roll,swivel*(1-clear),clear));
+    const relax=id?smoothstep(t,18.227,19.014)*(1-smoothstep(t,21.219,22.055)):0;
+    if(relax)restingHand.save();
+    const palm=grip.clone().lerp(xyz(-.281,.73,.353),clear).lerp(ball,offering*id);
+    // Uncurl the hand as the frame settles against the bench. Lead
+    // with the elbow, scoop underneath, then let the hand rest on the
+    // thigh. Continuing to match the shaft can wind the radius past pi.
+    const scoop=clear*(1-smoothstep(t,15.815,16.649));
+    gripPoint.copy(racketHand(palm,axis,normal,chest,1,palm,roll,
+      lerp(swivel,.612+.222*offering,clear),lerp(.552*parked,1,clear),0,scoop));
+    if(relax)restingHand.mix(1-relax);
     racket.position.copy(gripPoint).lerp(grip,parked);
     racket.quaternion.copy(basis(axis,normal));
     if(id)handPoint.copy(gripPoint);
     else if(handling){
-      freeHand.save();
+      receivingHand.save();
       const carry=smoothstep(t,18.262,19.744);
       const toss=smoothstep(t,40.361,release);
       handPoint.copy(support(ball,axis,normal,chest,1,ball,0,.061,1,carry,toss));
-      freeHand.mix(handling);
+      receivingHand.mix(handling);
     }
     if(blend<1){
       before.mix(blend);

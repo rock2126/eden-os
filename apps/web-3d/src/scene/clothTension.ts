@@ -13,12 +13,12 @@ export function clothTension(mesh:SkinnedMesh,model:ResidentModel){
   // Atlas panels differ between the loose, fitted and long sleeve tees.
   const cut=model==="courier"?2:model==="lake"||model==="writer"?1:model==="fern"?4:
     ["artist","dawn","willow"].includes(model)?3:["designer","cove","orchid"].includes(model)?5:0;
-  const bends=new Vector4(),load=new Vector4(),torsion=new Vector2();
+  const bends=new Vector4(),load=new Vector4(),torsion=new Vector2(),lift=new Vector2();
   const uniforms={
     uNeckline:{value:rest("Neck")},
     uSleeve:{value:new Vector4(arm.x,arm.y,elbow.x,elbow.y)},
     uTrouser:{value:new Vector4(knee.x,knee.y,hip,cut)},
-    uBends:{value:bends},uLoad:{value:load},uTorso:{value:torsion}
+    uBends:{value:bends},uLoad:{value:load},uTorso:{value:torsion},uLift:{value:lift}
   };
   const v=new Vector3();
   function limb(parent:string,joint:string,child:string,shoulder?:string){
@@ -31,6 +31,7 @@ export function clothTension(mesh:SkinnedMesh,model:ResidentModel){
       v.copy(upper).applyQuaternion(proximal.quaternion);
       if(clavicle)v.applyQuaternion(clavicle.quaternion);
       load.setComponent(channel,v.z);
+      if(clavicle)lift.setComponent(channel/2,v.y);
     };
   }
   const leftArm=limb("LeftArm","LeftForeArm","LeftHand","LeftShoulder");
@@ -48,7 +49,7 @@ export function clothTension(mesh:SkinnedMesh,model:ResidentModel){
 export const loadDeclarations=/* glsl */`
   uniform vec4 uSleeve,uTrouser,uBends,uLoad;
   uniform vec3 uNeckline;
-  uniform vec2 uTorso;
+  uniform vec2 uTorso,uLift;
   uniform mat4 uCutBind;
 `;
 
@@ -159,7 +160,7 @@ export const clothRelief=/* glsl */`
     if(cottonWeight>.0){
       float clothHeight=fabricFolds(fit,uSeed)*cottonWeight;
       float firm=uSewing.x==3.?.728:1.;
-      foldHeight=firm*clothHeight;
+      foldHeight+=firm*clothHeight;
       float trough=clamp(-foldHeight*472.,0.,1.);
       diffuseColor.rgb*=1.-.17*trough;
       textileRoughness=clamp(textileRoughness+.057*trough,.42,.927);
