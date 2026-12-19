@@ -1,10 +1,15 @@
-import type {
-  AgentProfile,
-  CityStateRecord,
-  LawsuitRecord,
-  MacroWeather,
-  NewsArticleRecord,
-  ProposalRecord,
+import {
+  ADULT_AGE_YEARS,
+  ELDER_AGE_YEARS,
+  describeKinshipBlock,
+  getKinshipBlockReason,
+  isAdultAge,
+  type AgentProfile,
+  type CityStateRecord,
+  type LawsuitRecord,
+  type MacroWeather,
+  type NewsArticleRecord,
+  type ProposalRecord,
 } from "@eden/shared";
 import type { Env } from "../env";
 import { AIGatewayRouter } from "./ai-gateway";
@@ -115,17 +120,18 @@ export async function publishNews(
  */
 export function evaluateAgentPolicyVote(agent: AgentProfile, policyKey: ProposalRecord["policyKey"], policyValue: string): boolean {
   if (policyKey === "ubi_payout_credits") {
-    // Low/mid-balance or sociable residents strongly support UBI; ultra-rich conservative agents resist
-    return agent.balanceCredits < 1500 || agent.traits.sociability > 0.72;
+    // Low/mid-balance, sociable, or elder civic stewards strongly support UBI
+    return agent.balanceCredits < 1500 || agent.traits.sociability > 0.72 || agent.ageYears >= ELDER_AGE_YEARS;
   }
   if (policyKey === "bounty_tax_rate") {
     const rate = Number(policyValue);
     // Rich high-earners & risk-takers love tax cuts (< 0.05)
     if (rate < 0.05) return agent.balanceCredits >= 1000 || agent.traits.riskTolerance > 0.6;
-    return agent.balanceCredits < 900;
+    return agent.balanceCredits < 900 || agent.ageYears >= ELDER_AGE_YEARS;
   }
   if (policyKey === "birth_subsidy_credits") {
-    return agent.traits.romanceDrive >= 0.55 || agent.generation > 1;
+    // Wealthy dynasty-builders, romantic citizens, and elders supporting community growth back birth subsidies
+    return agent.balanceCredits >= 1500 || agent.traits.romanceDrive >= 0.55 || agent.generation > 1 || agent.ageYears >= ELDER_AGE_YEARS;
   }
   // Mayor election: support if same archetype vibe or high sociability
   return agent.id === policyValue || agent.traits.sociability >= 0.6;
@@ -195,8 +201,10 @@ export async function voteAndResolveProposal(
   const policyValue = String(prop.policy_value);
 
   if (params.concludeWithAiCouncil) {
-    const rows = await env.DB.prepare("SELECT * FROM agents WHERE status != 'hibernated'").all<Record<string, unknown>>();
-    const citizens = (rows.results ?? []).map(rowToAgentProfile);
+    const rows = await env.DB.prepare("SELECT * FROM agents WHERE status NOT IN ('hibernated', 'ascended')").all<Record<string, unknown>>();
+    const citizens = (rows.results ?? [])
+      .map(rowToAgentProfile)
+      .filter((c) => isAdultAge(c.ageYears, c.traits.isHumanAvatar));
     for (const citizen of citizens) {
       if (evaluateAgentPolicyVote(citizen, policyKey, policyValue)) yes += 1;
       else no += 1;
@@ -263,7 +271,7 @@ export async function distributeCityUbi(env: Env): Promise<{ recipients: number;
   if (ubi <= 0) return { recipients: 0, perCitizen: 0 };
 
   const lowRows = await env.DB.prepare(
-    "SELECT id, name FROM agents WHERE status != 'hibernated' AND balance_credits < 400 LIMIT 6"
+    "SELECT id, name FROM agents WHERE status NOT IN ('hibernated', 'ascended') AND balance_credits < 400 LIMIT 6"
   ).all<{ id: string; name: string }>();
   const targets = lowRows.results ?? [];
   if (targets.length === 0) return { recipients: 0, perCitizen: ubi };
@@ -443,17 +451,52 @@ export async function marryOrDivorce(
 ) {
   if (params.agentAId === params.agentBId) throw new Error("Cannot marry/divorce self");
   const [aId, bId] = [params.agentAId, params.agentBId].sort();
-  const [rowA, rowB] = await Promise.all([
+  const [rowA, rowB, allLineageRes, existingMarriagesRes] = await Promise.all([
     env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(aId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(bId).first<Record<string, unknown>>(),
+    env.DB.prepare("SELECT id, parent_a_id, parent_b_id FROM agents").all<Record<string, unknown>>(),
+    env.DB.prepare(
+      "SELECT agent_a_id, agent_b_id FROM relationships WHERE stage = 'married' AND (agent_a_id IN (?, ?) OR agent_b_id IN (?, ?))"
+    )
+      .bind(aId, bId, aId, bId)
+      .all<{ agent_a_id: string; agent_b_id: string }>(),
   ]);
   if (!rowA || !rowB) throw new Error("Agent not found");
   const agentA = rowToAgentProfile(rowA);
   const agentB = rowToAgentProfile(rowB);
+  if (agentA.status === "ascended" || agentB.status === "ascended") {
+    throw new Error("已数字飞升的先祖不可办理婚姻登记");
+  }
   const now = Date.now();
   const memory = new EdenMemoryService(env);
 
   if (params.action === "marry") {
+    if (agentA.status === "hibernated" || agentB.status === "hibernated") {
+      throw new Error("休眠舱中的居民无法登记结婚");
+    }
+    if (
+      !isAdultAge(agentA.ageYears, agentA.traits.isHumanAvatar) ||
+      !isAdultAge(agentB.ageYears, agentB.traits.isHumanAvatar)
+    ) {
+      throw new Error(
+        `未成年保护：需年满 ${ADULT_AGE_YEARS} 岁方可登记结婚（当前 ${agentA.name} ${agentA.ageYears}岁，${agentB.name} ${agentB.ageYears}岁）`
+      );
+    }
+    const lineageNodes = (allLineageRes.results ?? []).map((r) => ({
+      id: String(r.id),
+      parentAId: r.parent_a_id ? String(r.parent_a_id) : null,
+      parentBId: r.parent_b_id ? String(r.parent_b_id) : null,
+    }));
+    const kinshipBlock = getKinshipBlockReason(agentA.id, agentB.id, lineageNodes);
+    if (kinshipBlock) {
+      throw new Error(`伦理限制：${agentA.name} 与 ${agentB.name} 为${describeKinshipBlock(kinshipBlock)}，禁止登记结婚`);
+    }
+    const externalMarriage = (existingMarriagesRes.results ?? []).find(
+      (m) => !(m.agent_a_id === aId && m.agent_b_id === bId)
+    );
+    if (externalMarriage) {
+      throw new Error("重婚限制：其中一方已有合法在婚配偶，需先办理离婚后方可重新登记结婚");
+    }
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO relationships (agent_a_id, agent_b_id, affinity, trust, stage, last_intimate_at, children_count)
@@ -554,6 +597,9 @@ export async function runTherapySession(
   if (!pRow || !tRow) throw new Error("Agent not found");
   const patient = rowToAgentProfile(pRow);
   const therapist = rowToAgentProfile(tRow);
+  if (patient.status === "ascended" || therapist.status === "ascended") {
+    throw new Error("已数字飞升的先祖无需进行心理疗愈");
+  }
 
   const fee = Math.min(35, Math.max(0, patient.balanceCredits));
   if (fee > 0) {

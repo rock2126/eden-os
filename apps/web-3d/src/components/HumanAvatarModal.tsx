@@ -23,8 +23,13 @@ import {
 import {
   BIOME_META,
   DISTRICT_IDS,
-  getProfessionMeta,
+  GENDER_META,
   WORLD_DISTRICTS,
+  describeKinshipBlock,
+  getKinshipBlockReason,
+  getProfessionMeta,
+  isAdultAge,
+  type AgentGender,
   type AgentProfile,
   type DistrictId,
   type MapSectorRecord,
@@ -104,6 +109,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
 
   // Onboarding Creator state
   const [name, setName] = useState("星野旅人");
+  const [gender, setGender] = useState<AgentGender>("male");
   const [draft,setDraft]=useState({profession:"",service:""});
   const [bio, setBio] = useState("带着现实世界的好奇心入驻伊甸城，想认识有趣的朋友、种菜建房、一起创业！");
   const [colorIdx, setColorIdx] = useState(0);
@@ -128,7 +134,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
     [agents]
   );
   const otherResidents = useMemo(
-    () => agents.filter((a) => a.id !== myAvatar?.id && a.status !== "hibernated"),
+    () => agents.filter((a) => a.id !== myAvatar?.id && a.status !== "hibernated" && a.status !== "ascended"),
     [agents, myAvatar?.id]
   );
 
@@ -165,6 +171,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
+          gender,
           ...choice,
           bio: bio.trim() || "来自现实世界的人类数字分身！",
           primaryColor: palette.primary,
@@ -431,6 +438,30 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
               />
             </label>
 
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              <span style={{ fontSize: 11, color: "#94a3b8" }}>分身性别（永生青壮年体质）</span>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                {(["male", "female"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGender(g)}
+                    style={{
+                      padding: "6px 10px",
+                      borderRadius: 9,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: gender === g ? "#f8fafc" : "#94a3b8",
+                      background: gender === g ? `${GENDER_META[g].color}33` : "rgba(255,255,255,0.04)",
+                      border: `1px solid ${gender === g ? GENDER_META[g].color : "rgba(255,255,255,0.1)"}`,
+                    }}
+                  >
+                    {GENDER_META[g].symbol} {GENDER_META[g].zhName}性
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "#94a3b8" }}>
               个人简介 / 见面宣言
               <textarea
@@ -521,6 +552,10 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
   // === VIEW B: ACTIVE HUMAN DIGITAL AVATAR COMMAND HUB ===
   const targetRel = selectedTarget ? relationMap.get(selectedTarget.id) : null;
   const targetStage = STAGE_LABEL[targetRel?.stage ?? "stranger"];
+  const targetKinship =
+    myAvatar && selectedTarget ? getKinshipBlockReason(myAvatar.id, selectedTarget.id, agents) : null;
+  const targetIsAdult = selectedTarget ? isAdultAge(selectedTarget.ageYears, selectedTarget.traits.isHumanAvatar) : false;
+  const canRomanceTarget = Boolean(selectedTarget) && !targetKinship && targetIsAdult;
 
   return (
     <ModalShell
@@ -659,7 +694,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
                 return (
                   <option key={a.id} value={a.id}>
                     {a.traits.isHumanAvatar ? "👤 " : ""}
-                    {a.name} · {citizenCode(a)} · {occupation(a,snapshot?.careers)} · {st} {rel ? `${Math.round(rel.affinity)}好感` : ""}
+                    {a.name} ({GENDER_META[a.gender].symbol}{a.traits.isHumanAvatar ? "永生" : `${a.ageYears}岁`}) · {citizenCode(a)} · {occupation(a,snapshot?.careers)} · {st} {rel ? `${Math.round(rel.affinity)}好感` : ""}
                   </option>
                 );
               })}
@@ -719,10 +754,17 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
                 ☕ 约去咖啡馆聊天
               </button>
               <button
-                disabled={busy || !selectedTarget}
+                disabled={busy || !canRomanceTarget}
                 onClick={() => handleInteract("date")}
                 className="btn-soft"
-                style={{ borderColor: "rgba(244, 114, 182, 0.4)", color: "#fbcfe8" }}
+                title={
+                  targetKinship
+                    ? `伦理限制：${describeKinshipBlock(targetKinship)}`
+                    : !targetIsAdult
+                      ? "对方未满 18 岁，不可发起浪漫约会"
+                      : undefined
+                }
+                style={{ borderColor: "rgba(244, 114, 182, 0.4)", color: "#fbcfe8", opacity: canRomanceTarget ? 1 : 0.4 }}
               >
                 <Heart size={12} color="#f472b6" /> 星光浪漫约会
               </button>
@@ -735,10 +777,10 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
                 <Gift size={12} color="#facc15" /> 发红包 ({giftAmount}¢)
               </button>
               <button
-                disabled={busy || !selectedTarget}
+                disabled={busy || !canRomanceTarget}
                 onClick={handleMarryTarget}
                 className="btn-soft"
-                style={{ borderColor: "rgba(232, 121, 249, 0.4)", color: "#f5d0fe" }}
+                style={{ borderColor: "rgba(232, 121, 249, 0.4)", color: "#f5d0fe", opacity: canRomanceTarget ? 1 : 0.4 }}
               >
                 💍 登记结婚
               </button>

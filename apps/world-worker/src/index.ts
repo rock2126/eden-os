@@ -344,9 +344,15 @@ app.post("/api/bounties", async (c) => {
   let targetAgentId = data.assignedAgentId;
   if (!targetAgentId) {
     const candidate = await c.env.DB.prepare(
-      `SELECT id FROM agents WHERE status != 'hibernated' ORDER BY reputation_score DESC, balance_credits DESC LIMIT 1`
+      `SELECT id FROM agents WHERE status NOT IN ('hibernated', 'ascended') ORDER BY reputation_score DESC, balance_credits DESC LIMIT 1`
     ).first<{ id: string }>();
     targetAgentId = candidate?.id ?? "agent-nova";
+  } else {
+    const targetCheck = await c.env.DB.prepare("SELECT status FROM agents WHERE id = ?")
+      .bind(targetAgentId)
+      .first<{ status: string }>();
+    if (!targetCheck) return c.json({ error: "Assigned agent not found" }, 404);
+    if (targetCheck.status === "ascended") return c.json({ error: "已数字飞升的先祖无法接取悬赏任务" }, 400);
   }
 
   await c.env.DB.prepare(
@@ -440,10 +446,11 @@ app.post("/api/actions/romance", async (c) => {
 app.post("/api/actions/browse", async (c) => {
   const body = (await c.req.json()) as { agentId?: string; topic?: string; targetUrl?: string };
   const agentId = body.agentId ?? "agent-aria";
-  const row = await c.env.DB.prepare("SELECT id, name, pos_x, pos_z FROM agents WHERE id = ?")
+  const row = await c.env.DB.prepare("SELECT id, name, status, pos_x, pos_z FROM agents WHERE id = ?")
     .bind(agentId)
-    .first<{ id: string; name: string; pos_x: number; pos_z: number }>();
+    .first<{ id: string; name: string; status: string; pos_x: number; pos_z: number }>();
   if (!row) return c.json({ error: "Agent not found" }, 404);
+  if (row.status === "ascended") return c.json({ error: "已数字飞升的先祖无法执行网页冲浪" }, 400);
 
   const browser = new BrowserRunService(c.env);
   const res = await browser.runWebResearch({
@@ -963,7 +970,7 @@ app.post("/api/life/daily-event", async (c) => {
   await ensureWorldSeeded(c.env);
   const agentRow = body.agentId
     ? await c.env.DB.prepare("SELECT id, name FROM agents WHERE id = ?").bind(body.agentId).first<{ id: string; name: string }>()
-    : await c.env.DB.prepare("SELECT id, name FROM agents WHERE status != 'hibernated' ORDER BY RANDOM() LIMIT 1").first<{ id: string; name: string }>();
+    : await c.env.DB.prepare("SELECT id, name FROM agents WHERE status NOT IN ('hibernated', 'ascended') ORDER BY RANDOM() LIMIT 1").first<{ id: string; name: string }>();
   if (!agentRow) return c.json({ error: "No active agent found" }, 404);
 
   const presets: Record<string, { label: string; thought: string; action: string; x: number; z: number; district: string }> = {

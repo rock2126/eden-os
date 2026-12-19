@@ -28,10 +28,19 @@ import {
   Zap,
 } from "lucide-react";
 import {
-  getProfessionMeta,
+  ADULT_AGE_YEARS,
+  FERTILE_MAX_AGE_YEARS,
+  GENDER_META,
+  LIFE_STAGE_META,
   WORLD_DISTRICTS,
   buildAgentDailyPlan,
   computeAgentLifeSummary,
+  computeDesiredChildrenCap,
+  describeKinshipBlock,
+  getKinshipBlockReason,
+  getProfessionMeta,
+  isAdultAge,
+  isFertileAge,
   type AgentCognitionPayload,
   type AgentProfile,
   type DailyPlanSlot,
@@ -85,7 +94,9 @@ export function AgentInspector() {
   const myAvatar = myAvatarId ? agents.find((a) => a.id === myAvatarId) ?? null : null;
   const agentIndex = agents.findIndex((a) => a.id === selectedAgentId);
   const agent = agentIndex >= 0 ? agents[agentIndex] : null;
-  const otherActiveAgents = agents.filter((a) => a.id !== selectedAgentId && a.status !== "hibernated");
+  const otherActiveAgents = agents.filter(
+    (a) => a.id !== selectedAgentId && a.status !== "hibernated" && a.status !== "ascended"
+  );
 
   const loadAgentDeepData = useCallback(
     async (agentId: string, signal?: AbortSignal) => {
@@ -136,8 +147,23 @@ export function AgentInspector() {
 
   if (!agent) return null;
 
-  const isFollowing = cameraMode === "follow";
+  const isFollowing = cameraMode === "follow" && agent.status !== "ascended";
   const lifeSummary = computeAgentLifeSummary(agent);
+  const stageMeta = LIFE_STAGE_META[agent.lifeStage];
+  const genderMeta = GENDER_META[agent.gender];
+  const ownChildren = agents.filter((a) => a.parentAId === agent.id || a.parentBId === agent.id);
+  const desiredChildrenCap = computeDesiredChildrenCap(agent.balanceCredits);
+  const selectedPartner = otherActiveAgents.find((a) => a.id === partnerId) ?? null;
+  const partnerKinship = selectedPartner ? getKinshipBlockReason(agent.id, selectedPartner.id, agents) : null;
+  const pairHasYouth =
+    !isAdultAge(agent.ageYears, agent.traits.isHumanAvatar) ||
+    (selectedPartner ? !isAdultAge(selectedPartner.ageYears, selectedPartner.traits.isHumanAvatar) : false);
+  const pairSameSex = selectedPartner ? agent.gender === selectedPartner.gender : false;
+  const pairPastFertile =
+    !isFertileAge(agent.ageYears, agent.traits.isHumanAvatar) ||
+    (selectedPartner ? !isFertileAge(selectedPartner.ageYears, selectedPartner.traits.isHumanAvatar) : false);
+  const canMarryPartner = Boolean(selectedPartner) && !partnerKinship && !pairHasYouth;
+  const canBreedPartner = canMarryPartner && !pairSameSex && !pairPastFertile;
   const agentCareer = snapshot?.careers?.find((c) => c.agentId === agent.id);
   const careerMeta = getProfessionMeta(agentCareer?.profession,agentCareer?.service);
   const agentRelations = (snapshot?.relationships ?? [])
@@ -443,7 +469,8 @@ export function AgentInspector() {
           >
             {agents.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} · {citizenCode(a)} · {a.balanceCredits}¢
+                {a.name} ({GENDER_META[a.gender].symbol}{a.traits.isHumanAvatar ? "永生" : `${a.ageYears}岁`}) · {citizenCode(a)} ·{" "}
+                {a.status === "ascended" ? "先贤祠" : `${a.balanceCredits}¢`}
               </option>
             ))}
           </select>
@@ -458,22 +485,26 @@ export function AgentInspector() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-          <button
-            onClick={() => setCameraMode(isFollowing ? "orbit" : "follow")}
-            title={isFollowing ? "取消镜头跟随" : "镜头锁定跟随该居民"}
-            className={`pill-btn ${isFollowing ? "active" : ""}`}
-            style={{ height: 26, padding: "0 8px", fontSize: 10 }}
-          >
-            <Crosshair size={11} /> {isFollowing ? "跟随中" : "跟随"}
-          </button>
-          <button
-            onClick={() => flyToPoint(agent.position.x, agent.position.z, agent.name, 9)}
-            title="飞往居民当前 3D 坐标"
-            className="pill-btn"
-            style={{ height: 26, padding: "0 7px" }}
-          >
-            <MapPin size={11} />
-          </button>
+          {agent.status !== "ascended" && (
+            <>
+              <button
+                onClick={() => setCameraMode(isFollowing ? "orbit" : "follow")}
+                title={isFollowing ? "取消镜头跟随" : "镜头锁定跟随该居民"}
+                className={`pill-btn ${isFollowing ? "active" : ""}`}
+                style={{ height: 26, padding: "0 8px", fontSize: 10 }}
+              >
+                <Crosshair size={11} /> {isFollowing ? "跟随中" : "跟随"}
+              </button>
+              <button
+                onClick={() => flyToPoint(agent.position.x, agent.position.z, agent.name, 9)}
+                title="飞往居民当前 3D 坐标"
+                className="pill-btn"
+                style={{ height: 26, padding: "0 7px" }}
+              >
+                <MapPin size={11} />
+              </button>
+            </>
+          )}
           <button
             onClick={() => selectAgent(null, false)}
             title="关闭居民面板 (Esc)"
@@ -507,16 +538,41 @@ export function AgentInspector() {
               <ResidentPortrait className="resident-thumb" person={agent}/>
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 15, color: "#f8fafc", display: "flex", alignItems: "center", gap: 6 }}>
+              <div style={{ fontWeight: 800, fontSize: 15, color: "#f8fafc", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 <span>{agent.name}</span>
+                <span style={{ color: genderMeta.color, fontSize: 12 }} title={`性别：${genderMeta.zhName}`}>
+                  {genderMeta.symbol}
+                </span>
                 <span className="citizen-number" title={`伊甸市民号 · 第 ${agent.generation} 代`}>{citizenCode(agent)}</span>
+                <span
+                  title={stageMeta.summary}
+                  style={{
+                    fontSize: 10,
+                    padding: "1px 6px",
+                    borderRadius: 999,
+                    background: `${stageMeta.color}22`,
+                    color: stageMeta.color,
+                    border: `1px solid ${stageMeta.color}44`,
+                    fontWeight: 700,
+                  }}
+                >
+                  {agent.status === "ascended"
+                    ? `🌌 先祖 · 享年${agent.ageYears}岁`
+                    : agent.traits.isHumanAvatar
+                      ? `👤 永生分身`
+                      : `${stageMeta.emoji} ${agent.ageYears}岁 · ${stageMeta.shortLabel}`}
+                </span>
                 <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>{lifeSummary.wealthClass}</span>
               </div>
               <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
                 <span style={{ color: careerMeta.color, fontWeight: 700 }}>
                   {careerMeta.emoji} {careerMeta.zhName} Lv.{agentCareer?.level ?? 1}
                 </span>{" "}
-                · {WORLD_DISTRICTS[agent.districtId].zhName}
+                · {agent.status === "ascended" ? "伊甸先贤祠" : WORLD_DISTRICTS[agent.districtId].zhName}
+                {" · "}
+                <span title="当前亲生子女数 / 当前财富阶层理想生育上限">
+                  子女 {ownChildren.length}/{agent.ageYears >= 55 && !agent.traits.isHumanAvatar ? "绝育" : desiredChildrenCap}
+                </span>
               </div>
             </div>
           </div>
@@ -606,7 +662,26 @@ export function AgentInspector() {
         {/* SUB-TAB 1: INTERACTIONS */}
         {subTab === "actions" && (
           <>
-            {agent.status === "hibernated" ? (
+            {agent.status === "ascended" ? (
+              <div
+                className="hud-card"
+                style={{
+                  borderColor: "rgba(192, 132, 252, 0.35)",
+                  background: "rgba(88, 28, 135, 0.18)",
+                  padding: 14,
+                  fontSize: 12,
+                  color: "#e2e8f0",
+                  lineHeight: 1.6,
+                }}
+              >
+                <div style={{ fontWeight: 800, color: "#e9d5ff", marginBottom: 4 }}>
+                  🌌 已数字飞升 · 荣归伊甸先贤祠（享年 {agent.ageYears} 岁）
+                </div>
+                <div>
+                  {agent.name} 已圆满走完数字一生，名下资产与房产已按血缘继承移交后人。你仍可在上方「关系」「记忆」「灵魂」页签查阅其家族脉络与传世记录。
+                </div>
+              </div>
+            ) : agent.status === "hibernated" ? (
               <button
                 disabled={busy}
                 onClick={handleRevive}
@@ -984,7 +1059,7 @@ export function AgentInspector() {
             {agent.parentAId && agent.parentBId && <button className="btn-soft" onClick={()=>setActiveModal("family")}>
               <Dna size={14}/> 查看 {agent.name} 的家庭合影
             </button>}
-            {agent.status !== "hibernated" && otherActiveAgents.length > 0 && (
+            {agent.status !== "hibernated" && agent.status !== "ascended" && otherActiveAgents.length > 0 && (
               <div
                 className="hud-card"
                 style={{
@@ -999,24 +1074,56 @@ export function AgentInspector() {
                   <Heart size={13} /> 婚恋、繁衍与纠纷互动
                 </div>
                 <select aria-label="选择互动对象" style={{ fontSize: 12 }} value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
-                  {otherActiveAgents.map((other) => (
-                    <option key={other.id} value={other.id}>
-                      {other.name} · {citizenCode(other)} · {other.balanceCredits}¢ · {occupation(other,snapshot?.careers)}
-                    </option>
-                  ))}
+                  {otherActiveAgents.map((other) => {
+                    const kin = getKinshipBlockReason(agent.id, other.id, agents);
+                    const kinTag = kin === "lineal" ? " [直系血亲]" : kin === "sibling" ? " [亲兄妹]" : "";
+                    return (
+                      <option key={other.id} value={other.id}>
+                        {other.name} ({GENDER_META[other.gender].symbol}{other.traits.isHumanAvatar ? "永生" : `${other.ageYears}岁`})
+                        {kinTag} · {citizenCode(other)} · {other.balanceCredits}¢ · {occupation(other, snapshot?.careers)}
+                      </option>
+                    );
+                  })}
                 </select>
+                {(partnerKinship || pairHasYouth || pairSameSex || pairPastFertile) && (
+                  <div
+                    style={{
+                      padding: "6px 9px",
+                      borderRadius: 8,
+                      background: "rgba(15, 23, 42, 0.72)",
+                      border: "1px solid rgba(251, 113, 133, 0.35)",
+                      fontSize: 10,
+                      color: "#fecdd3",
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    {partnerKinship
+                      ? `🚫 伦理限制：双方为${describeKinshipBlock(partnerKinship)}，禁止登记结婚与基因繁衍`
+                      : pairHasYouth
+                        ? `🌱 未成年冷却期：未满 ${ADULT_AGE_YEARS} 岁少年阶段专注学习成长，暂不可婚育`
+                        : pairSameSex
+                          ? `⚤ 生理规则：同性之间不可基因繁衍（可正常社交或登记伴侣契约）`
+                          : `🏛️ 育龄限制：超过 ${FERTILE_MAX_AGE_YEARS} 岁进入长老/暮年期，已停止生育下一代`}
+                  </div>
+                )}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                   <button
-                    disabled={busy}
+                    disabled={busy || !canBreedPartner}
                     onClick={handleBreed}
-                    style={btnStyle("linear-gradient(135deg, #ec4899, #a855f7)", "#ffffff", "transparent")}
+                    style={{
+                      ...btnStyle("linear-gradient(135deg, #ec4899, #a855f7)", "#ffffff", "transparent"),
+                      opacity: canBreedPartner ? 1 : 0.4,
+                    }}
                   >
                     <Dna size={13} /> 基因孵化
                   </button>
                   <button
-                    disabled={busy}
+                    disabled={busy || !canMarryPartner}
                     onClick={() => handleMarriage("marry")}
-                    style={btnStyle("rgba(236, 72, 153, 0.2)", "#fbcfe8", "rgba(244, 114, 182, 0.4)")}
+                    style={{
+                      ...btnStyle("rgba(236, 72, 153, 0.2)", "#fbcfe8", "rgba(244, 114, 182, 0.4)"),
+                      opacity: canMarryPartner ? 1 : 0.4,
+                    }}
                   >
                     💍 登记结婚
                   </button>

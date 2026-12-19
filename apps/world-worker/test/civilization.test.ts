@@ -15,6 +15,7 @@ import {
   PROFESSIONS,
   buildAgentDailyPlan,
   computeAgentLifeSummary,
+  computeLifeStage,
   formatWorldClock,
   getWorldSchedulePhase,
   type AgentProfile,
@@ -25,9 +26,16 @@ import { computeFrontierSpiralCoords } from "../src/services/frontier-engine";
 import { GENESIS_AGENTS } from "../src/seed";
 
 function makeProfile(idx: number, balanceCredits: number): AgentProfile {
+  const ageYears = GENESIS_AGENTS[idx].initialAgeYears;
   return {
     id: GENESIS_AGENTS[idx].id,
     name: GENESIS_AGENTS[idx].name,
+    gender: GENESIS_AGENTS[idx].gender,
+    ageTicks: ageYears * 5,
+    ageYears,
+    maxAgeTicks: GENESIS_AGENTS[idx].maxAgeYears * 5,
+    lastBirthTick: -100,
+    lifeStage: computeLifeStage(ageYears),
     avatarSeed: GENESIS_AGENTS[idx].avatarSeed,
     generation: 1,
     parentAId: null,

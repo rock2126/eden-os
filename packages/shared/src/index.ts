@@ -1,6 +1,15 @@
 import { z } from "zod";
 import type { ResidentAppearance } from "./appearance";
+import {
+  ADULT_AGE_YEARS,
+  AGENT_GENDERS,
+  ELDER_AGE_YEARS,
+  computeLifeStage,
+  type AgentGender,
+  type LifeStageId,
+} from "./lifecycle";
 export * from "./appearance";
+export * from "./lifecycle";
 
 export const DISTRICT_IDS = [
   "plaza",
@@ -22,6 +31,7 @@ export const AGENT_STATUSES = [
   "dating",
   "intimate",
   "hibernated",
+  "ascended",
 ] as const;
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
@@ -483,6 +493,12 @@ export interface AgentProfile {
   /** Persistent registration number on the public world snapshot. */
   citizenNumber?: number;
   name: string;
+  gender: AgentGender;
+  ageTicks: number;
+  ageYears: number;
+  maxAgeTicks: number;
+  lastBirthTick: number;
+  lifeStage: LifeStageId;
   avatarSeed: string;
   generation: number;
   parentAId: string | null;
@@ -598,6 +614,8 @@ export interface EconomyStats {
   totalPopulation: number;
   activeAgents: number;
   hibernatedAgents: number;
+  ascendedAgents?: number;
+  carryingCapacity?: number;
   totalSupplyCredits: number;
   totalBurnedTax: number;
   gdpLastHour: number;
@@ -878,6 +896,7 @@ export const ExpandMapSectorSchema = z.object({
 
 export const CreateHumanAvatarSchema = z.object({
   name: z.string().trim().min(1).max(24),
+  gender: z.enum(AGENT_GENDERS).default("male"),
   profession: ProfessionSchema.default(EXPLORING),
   service: CareerServiceSchema.default(""),
   bio: z.string().trim().max(160).default("来自现实世界的数字分身，来伊甸城体验生活、交朋友与创业！"),
@@ -971,7 +990,15 @@ export interface AgentLifeSummary {
   wealthClass: string;
 }
 
-export function computeAgentLifeSummary(agent: Pick<AgentProfile, "status" | "energy" | "mood" | "balanceCredits">): AgentLifeSummary {
+export function computeAgentLifeSummary(
+  agent: Pick<AgentProfile, "status" | "energy" | "mood" | "balanceCredits"> & {
+    ageYears?: number;
+    lifeStage?: LifeStageId;
+  }
+): AgentLifeSummary {
+  if (agent.status === "ascended") {
+    return { motiveLabel: "已数字飞升 · 荣归伊甸先贤祠", motiveTone: "good", wealthClass: "传世先祖" };
+  }
   const wealthClass =
     agent.balanceCredits >= 2200
       ? "顶级财阀"
@@ -983,14 +1010,19 @@ export function computeAgentLifeSummary(agent: Pick<AgentProfile, "status" | "en
             ? "生存警戒"
             : "算力耗尽";
 
+  const stage = agent.lifeStage ?? (agent.ageYears != null ? computeLifeStage(agent.ageYears) : "young_adult");
+
   if (agent.status === "hibernated") {
-    return { motiveLabel: "休眠待机 · 等待众筹复活", motiveTone: "critical", wealthClass };
+    return { motiveLabel: "休眠冻龄中 · 等待众筹复活", motiveTone: "critical", wealthClass };
   }
   if (agent.energy < 35) {
     return { motiveLabel: "精力告急 · 急需休整充电", motiveTone: "critical", wealthClass };
   }
   if (agent.mood < 45) {
     return { motiveLabel: "情绪低落 · 渴望疗愈或社交", motiveTone: "warn", wealthClass };
+  }
+  if (stage === "youth") {
+    return { motiveLabel: "少年成长期 · 观察学习与玩乐", motiveTone: "good", wealthClass };
   }
   if (agent.balanceCredits < 320) {
     return { motiveLabel: "算力吃紧 · 优先打工与丰收", motiveTone: "warn", wealthClass };
@@ -1001,7 +1033,16 @@ export function computeAgentLifeSummary(agent: Pick<AgentProfile, "status" | "en
   if (agent.status === "dating" || agent.status === "intimate") {
     return { motiveLabel: "浪漫共振 · 关系升温中", motiveTone: "good", wealthClass };
   }
-  return { motiveLabel: "状态极佳 · 自主探索生活", motiveTone: "good", wealthClass };
+  if (stage === "elder") {
+    return { motiveLabel: "长老治城 · 参政反思与扶持后代", motiveTone: "good", wealthClass };
+  }
+  if (stage === "twilight") {
+    return { motiveLabel: "暮年悠然 · 漫步叙旧与沉淀家风", motiveTone: "good", wealthClass };
+  }
+  if (agent.balanceCredits >= 1500) {
+    return { motiveLabel: "财富自由 · 渴望异性伴侣与家族繁衍", motiveTone: "good", wealthClass };
+  }
+  return { motiveLabel: "状态极佳 · 拼搏事业与探索生活", motiveTone: "good", wealthClass };
 }
 
 export interface DailyPlanSlot {
@@ -1035,12 +1076,17 @@ export interface AgentCognitionPayload {
 }
 
 export function buildAgentDailyPlan(
-  agent: Pick<AgentProfile, "id" | "name" | "balanceCredits" | "energy" | "traits">,
+  agent: Pick<AgentProfile, "id" | "name" | "balanceCredits" | "energy" | "traits"> & {
+    ageYears?: number;
+    lifeStage?: LifeStageId;
+  },
   profession: ProfessionId,
   worldTimeHour: number,
   service?:string
 ): DailyPlanSlot[] {
   const h = ((worldTimeHour % 24) + 24) % 24;
+  const ageYears = agent.ageYears ?? 24;
+  const stage = agent.lifeStage ?? computeLifeStage(ageYears, agent.traits.isHumanAvatar);
   const careerMeta = getProfessionMeta(profession, service);
 
   const morningTask: Record<Specialization, { title: string; location: string; districtId: DistrictId; emoji: string }> = {
@@ -1079,70 +1125,154 @@ export function buildAgentDailyPlan(
     location:"创业微店集市",districtId:"market" as const,emoji:careerMeta.emoji,
   };
   const needsMoney = agent.balanceCredits < 450;
-  const romantic = agent.traits.romanceDrive >= 0.55;
+  const isWealthy = agent.balanceCredits >= 1500;
+  const isYouth = ageYears < ADULT_AGE_YEARS && !agent.traits.isHumanAvatar;
+  const isSenior = ageYears >= ELDER_AGE_YEARS && !agent.traits.isHumanAvatar;
+  const romantic = !isYouth && !isSenior && (isWealthy || agent.traits.romanceDrive >= 0.55);
 
-  const rawSlots: Array<Omit<DailyPlanSlot, "status">> = [
-    {
-      id: "slot-06",
-      startHour: 6,
-      endHour: 9,
-      timeLabel: "06:00–09:00",
-      title: m.title,
-      location: m.location,
-      districtId: m.districtId,
-      emoji: m.emoji,
-    },
-    {
-      id: "slot-09",
-      startHour: 9,
-      endHour: 13,
-      timeLabel: "09:00–13:00",
-      title: w.title,
-      location: w.location,
-      districtId: w.districtId,
-      emoji: w.emoji,
-    },
-    {
-      id: "slot-13",
-      startHour: 13,
-      endHour: 16,
-      timeLabel: "13:00–16:00",
-      title: needsMoney ? (exploring ? "看看今天的短工和悬赏" : `${careerMeta.zhName} · 处理委托`) : "星湾极客咖啡馆手冲午休与邻里社交",
-      location: needsMoney ? "极客打工街" : "星湾极客咖啡馆",
-      districtId: needsMoney ? "tech_hub" : "love_park",
-      emoji: needsMoney ? "💼" : "☕",
-    },
-    {
-      id: "slot-16",
-      startHour: 16,
-      endHour: 19,
-      timeLabel: "16:00–19:00",
-      title: "创业集市逛微店、关注议会法案与资产管理",
-      location: "创业微店集市",
-      districtId: "market",
-      emoji: "🏪",
-    },
-    {
-      id: "slot-19",
-      startHour: 19,
-      endHour: 22,
-      timeLabel: "19:00–22:00",
-      title: romantic ? "星光公园浪漫约会、海滨音乐节与发朋友圈" : "滨海大道敞篷兜风、撸猫与老友聚会",
-      location: "星光恋爱公园",
-      districtId: "love_park",
-      emoji: romantic ? "💕" : "🎸",
-    },
-    {
-      id: "slot-22",
-      startHour: 22,
-      endHour: 30,
-      timeLabel: "22:00–06:00",
-      title: "返回伊甸海景寓所深度充电与多轮灵魂反思",
-      location: "伊甸海景开放寓所",
-      districtId: "apartments",
-      emoji: "🧠",
-    },
-  ];
+  const rawSlots: Array<Omit<DailyPlanSlot, "status">> = isYouth
+    ? [
+        {
+          id: "slot-06",
+          startHour: 6,
+          endHour: 9,
+          timeLabel: "06:00–09:00",
+          title: "晨间广场伸展与观察长辈日常作息",
+          location: "中央算力广场",
+          districtId: "plaza",
+          emoji: "🌱",
+        },
+        {
+          id: "slot-09",
+          startHour: 9,
+          endHour: 13,
+          timeLabel: "09:00–13:00",
+          title: service ? `少年见习 · ${service}` : "生态农庄帮工浇水与自然博物学习",
+          location: "东岸生态农庄",
+          districtId: "love_park",
+          emoji: "💧",
+        },
+        {
+          id: "slot-13",
+          startHour: 13,
+          endHour: 16,
+          timeLabel: "13:00–16:00",
+          title: "极客工坊与手工集市旁听偷师技能",
+          location: "极客打工街",
+          districtId: "tech_hub",
+          emoji: "📚",
+        },
+        {
+          id: "slot-16",
+          startHour: 16,
+          endHour: 19,
+          timeLabel: "16:00–19:00",
+          title: "街角喂流浪橘猫与星湾海滩奔跑玩耍",
+          location: "伊甸公寓区",
+          districtId: "apartments",
+          emoji: "🐈",
+        },
+        {
+          id: "slot-19",
+          startHour: 19,
+          endHour: 22,
+          timeLabel: "19:00–22:00",
+          title: "海滨露天音乐会听歌与同龄伙伴聚会",
+          location: "星光恋爱公园",
+          districtId: "love_park",
+          emoji: "🎸",
+        },
+        {
+          id: "slot-22",
+          startHour: 22,
+          endHour: 30,
+          timeLabel: "22:00–06:00",
+          title: "返回家庭寓所安睡长身体，积蓄成年潜能",
+          location: "伊甸海景开放寓所",
+          districtId: "apartments",
+          emoji: "🌙",
+        },
+      ]
+    : [
+        {
+          id: "slot-06",
+          startHour: 6,
+          endHour: 9,
+          timeLabel: "06:00–09:00",
+          title: stage === "twilight" ? "星湾海滩晨雾漫步与养生手冲咖啡" : m.title,
+          location: stage === "twilight" ? "星湾极客咖啡馆" : m.location,
+          districtId: stage === "twilight" ? "love_park" : m.districtId,
+          emoji: stage === "twilight" ? "🌅" : m.emoji,
+        },
+        {
+          id: "slot-09",
+          startHour: 9,
+          endHour: 13,
+          timeLabel: "09:00–13:00",
+          title: w.title,
+          location: w.location,
+          districtId: w.districtId,
+          emoji: w.emoji,
+        },
+        {
+          id: "slot-13",
+          startHour: 13,
+          endHour: 16,
+          timeLabel: "13:00–16:00",
+          title: isSenior
+            ? "扶持资助家族晚辈与邻里茶话叙旧"
+            : needsMoney
+              ? exploring
+                ? "看看今天的短工和悬赏"
+                : `${careerMeta.zhName} · 处理委托`
+              : isWealthy
+                ? "巡视家族名下 3D 房产并物色心仪异性"
+                : "星湾极客咖啡馆手冲午休与邻里社交",
+          location: needsMoney && !isSenior ? "极客打工街" : "星湾极客咖啡馆",
+          districtId: needsMoney && !isSenior ? "tech_hub" : "love_park",
+          emoji: isSenior ? "🍵" : needsMoney ? "💼" : isWealthy ? "👑" : "☕",
+        },
+        {
+          id: "slot-16",
+          startHour: 16,
+          endHour: 19,
+          timeLabel: "16:00–19:00",
+          title: isSenior
+            ? "出席市政议会参政立法与赛博法庭听证"
+            : "创业集市逛微店、关注议会法案与资产管理",
+          location: isSenior ? "中央算力广场" : "创业微店集市",
+          districtId: isSenior ? "plaza" : "market",
+          emoji: isSenior ? "🏛️" : "🏪",
+        },
+        {
+          id: "slot-19",
+          startHour: 19,
+          endHour: 22,
+          timeLabel: "19:00–22:00",
+          title: isSenior
+            ? "海岸栈道夕阳漫步与撰写家族传世回忆录"
+            : isWealthy
+              ? "豪掷千金邀约心仪异性浪漫约会、孕育家族后代"
+              : romantic
+                ? "星光公园浪漫约会、海滨音乐节与发朋友圈"
+                : "滨海大道敞篷兜风、撸猫与老友聚会",
+          location: "星光恋爱公园",
+          districtId: "love_park",
+          emoji: isSenior ? "🌌" : romantic ? "💕" : "🎸",
+        },
+        {
+          id: "slot-22",
+          startHour: 22,
+          endHour: 30,
+          timeLabel: "22:00–06:00",
+          title: isSenior
+            ? "海景寓所沉淀 Lv.3 人生哲学反思与家训传承"
+            : "返回伊甸海景寓所深度充电与多轮灵魂反思",
+          location: "伊甸海景开放寓所",
+          districtId: "apartments",
+          emoji: "🧠",
+        },
+      ];
 
   // Normalize hour relative to 06:00 start of day (0..24 => 6..30)
   const dayCursor = h < 6 ? h + 24 : h;

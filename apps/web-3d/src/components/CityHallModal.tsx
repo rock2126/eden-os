@@ -28,7 +28,7 @@ export function CityHallModal({ open, onClose }: { open: boolean; onClose: () =>
   const [policyValue, setPolicyValue] = useState("120");
 
   const agents = snapshot?.agents ?? [];
-  const activeAgents = agents.filter((a) => a.status !== "hibernated");
+  const activeAgents = agents.filter((a) => a.status !== "hibernated" && a.status !== "ascended");
   const [plaintiffId, setPlaintiffId] = useState("");
   const [defendantId, setDefendantId] = useState("agent-flux");
   const [suitCategory, setSuitCategory] = useState<LawsuitRecord["category"]>("contract_breach");
