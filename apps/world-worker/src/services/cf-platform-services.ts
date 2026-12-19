@@ -691,12 +691,24 @@ export async function analyzeMultimodalVoiceWithClefOmni(
         questions: {
           emotion: {
             type: "choice",
-            choices: ["happy", "curious", "urgent", "calm", "romantic"],
+            criteria: {
+              happy: "Speaker sounds joyful, cheerful, enthusiastic, or upbeat.",
+              curious: "Speaker sounds inquisitive, thoughtful, or exploratory.",
+              urgent: "Speaker sounds rushed, alarmed, or requesting urgent help.",
+              calm: "Speaker sounds relaxed, composed, or neutral.",
+              romantic: "Speaker sounds affectionate, flirty, or inviting on a date.",
+            },
             instructions: "Classify the speaker's dominant emotional tone from the audio, media, or message.",
           },
           social_intent: {
             type: "choice",
-            choices: ["greet", "trade", "date", "quest", "debate"],
+            criteria: {
+              greet: "Friendly greeting or casual hangout.",
+              trade: "Buying, selling, tipping, or economic negotiation.",
+              date: "Romantic invitation, coffee date, or courtship.",
+              quest: "Requesting help, bounty execution, or collaboration.",
+              debate: "Civic policy discussion, voting, or legal dispute.",
+            },
             instructions: "Classify the speaker's primary social intent toward the EdenOS resident.",
           },
           is_safe: {
@@ -810,10 +822,15 @@ function pickChoice(
 ): { choice: string; prob: number } {
   if (raw && typeof raw === "object") {
     const obj = raw as Record<string, unknown>;
-    if (obj.choices && typeof obj.choices === "object") {
+    const probs = (obj.probabilities ?? obj.choices) as Record<string, unknown> | undefined;
+    if (typeof obj.choice === "string" && allowed.includes(obj.choice)) {
+      const p = probs && Number.isFinite(Number(probs[obj.choice])) ? Number(probs[obj.choice]) : Number(obj.confidence ?? 0.85);
+      return { choice: obj.choice, prob: Number(p.toFixed(4)) };
+    }
+    if (probs && typeof probs === "object") {
       let best = fallback;
       let bestProb = -1;
-      for (const [k, v] of Object.entries(obj.choices as Record<string, unknown>)) {
+      for (const [k, v] of Object.entries(probs)) {
         const p = Number(v);
         if (Number.isFinite(p) && p > bestProb && allowed.includes(k)) {
           best = k;
@@ -833,7 +850,7 @@ function pickNoul(raw: unknown, fallback: number): number {
   if (typeof raw === "number" && Number.isFinite(raw)) return Math.max(0, Math.min(1, raw));
   if (raw && typeof raw === "object") {
     const obj = raw as Record<string, unknown>;
-    const v = Number(obj.probability ?? obj.yes ?? obj.score ?? obj.value);
+    const v = Number(obj.noul ?? obj.probability ?? obj.yes ?? obj.score ?? obj.value);
     if (Number.isFinite(v)) return Math.max(0, Math.min(1, v));
   }
   return fallback;

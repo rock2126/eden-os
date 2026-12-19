@@ -347,6 +347,16 @@ app.post("/api/world/tick", async (c) => {
   const result = await runWorldTick(c.env);
   const snapshot = await getWorldSnapshot(c.env);
   await Promise.allSettled([
+    emitBasinTelemetry(c.env, {
+      event_type: "world_tick",
+      category: "simulation",
+      amount_credits: snapshot.stats.totalSupplyCredits,
+      payload_json: JSON.stringify({
+        tick: result.tick,
+        eventCount: result.events.length,
+        activeAgents: snapshot.stats.activeAgents,
+      }),
+    }),
     archiveLakehouseSnapshot(c.env, {
       tick: result.tick,
       events: result.events,

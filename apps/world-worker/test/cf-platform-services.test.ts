@@ -254,9 +254,9 @@ describe("Cloudflare Realtime SFU + @cf/cloudflare/clef-omni + MCP Governance", 
   it("analyzes multimodal audio/text via @cf/cloudflare/clef-omni", async () => {
     const aiRun = vi.fn(async () => ({
       answers: {
-        emotion: { choices: { romantic: 0.88, happy: 0.08, calm: 0.04 } },
-        social_intent: { choices: { date: 0.84, greet: 0.16 } },
-        is_safe: { probability: 0.99 },
+        emotion: { type: "choice", choice: "romantic", probabilities: { romantic: 0.88, happy: 0.08, calm: 0.04 }, confidence: 0.88 },
+        social_intent: { type: "choice", choice: "date", probabilities: { date: 0.84, greet: 0.16 }, confidence: 0.84 },
+        is_safe: { type: "noul", noul: 0.99 },
       },
     }));
     const env = makeBaseEnv({ AI: { run: aiRun } as unknown as Ai });
