@@ -55,7 +55,7 @@ export interface ResidentVisit extends DailyPlanSlot {
 }
 
 type Profile = Pick<AgentProfile, "id" | "name" | "traits" | "balanceCredits" | "energy"> &
-  Partial<Pick<AgentProfile,"mood" | "citizenNumber" | "status">>;
+  Partial<Pick<AgentProfile, "mood" | "citizenNumber" | "status" | "ageYears" | "lifeStage">>;
 export type Meeting = { id: string; name: string; seed: number; family: boolean; date?:boolean; booking?:Booking };
 export interface PlanContext {
   day?: number;
@@ -64,7 +64,7 @@ export interface PlanContext {
 }
 
 export function hasAutonomy(agent: Pick<AgentProfile,"status"|"traits">) {
-  return agent.status !== "hibernated" && agent.status !== "working" &&
+  return agent.status !== "hibernated" && agent.status !== "ascended" && agent.status !== "working" &&
     (!agent.traits.isHumanAvatar || Boolean(agent.traits.autoPilot));
 }
 
@@ -216,8 +216,14 @@ export function buildAgentDailyPlan(
     : workIntent(agent,profession,service,dateSeed,true));
   add(tea,"break",chance("coffee",3)===0?plan("meal","cafe","喝咖啡，吃点心","歇一会儿再接着忙。")
     : plan("rest",chance("bench",2)?"plaza":"lobby","坐下来歇脚","让眼睛和肩膀放松一下。"));
+  const ageYears=agent.ageYears??24;
+  const isYouth=ageYears<18&&!agent.traits.isHumanAvatar;
+  const isSenior=ageYears>=55&&!agent.traits.isHumanAvatar;
+  const isWealthyAdult=!isYouth&&!isSenior&&agent.balanceCredits>=1800;
   const errand=chance("errand",5);
-  add(tea+38,"errand",errand===0?plan("drive","road","沿海湾开车兜风","忙了一天，沿海边换换心情。"):
+  add(tea+38,"errand",isSenior?plan("read","plaza","出席市政议会参政议政与扶持晚辈","步入长老阶段不再追逐生育，多为社区治理与家族传承操心。"):
+    isYouth?plan("walk","coast","海滨草坪奔跑与街角喂橘猫玩耍","少年成长期充满好奇与活力。"):
+    errand===0?plan("drive","road","沿海湾开车兜风","忙了一天，沿海边换换心情。"):
     errand===1||agent.balanceCredits<350?plan("shop","market","买晚饭要用的菜","回家前顺路把晚餐备好。"):
     dayOff||errand===2?plan("walk","coast","沿海岸散步","趁天还亮去海边。"):
     plan("read","lab","整理笔记，回复消息","把今天的事情收个尾。"));
@@ -228,7 +234,10 @@ export function buildAgentDailyPlan(
     const why=meeting.family?"约好今天和家人见面。":meeting.date?"两个人都想留一点时间给彼此。":"和熟悉的朋友约好了时间。";
     add(visit,"visit",{...plan("meet",where,title,why),companionId:meeting.id,date:meeting.date,booking:stay});
   }else{
-    add(visit,"visit",sociable||weather==="love_festival"?plan("walk","plaza","看看广场的夜景，和邻居打个招呼","热闹的地方总能遇到新面孔。"):
+    add(visit,"visit",isYouth?plan("walk","plaza","海滨广场听音乐与少年伙伴聚会","未满 18 岁专注学习玩乐，暂不谈婚论嫁。"):
+      isSenior?plan("walk","coast","海岸夕阳漫步与撰写家族回忆录","沉淀一生智慧与家族记忆。"):
+      isWealthyAdult?plan("walk","plaza","星光夜游 · 物色心仪异性与筹划家族繁衍","算力富足渴望结识异性伴侣开枝散叶。"):
+      sociable||weather==="love_festival"?plan("walk","plaza","看看广场的夜景，和邻居打个招呼","热闹的地方总能遇到新面孔。"):
       chance("night",3)===1?plan("drive","road","夜游海岸","黄昏过后，路上清静些。"):plan("read","lounge","在沙发上看书","安静地享受自己的时间。"));
   }
   if(stay&&meeting){

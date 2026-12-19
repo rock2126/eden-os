@@ -118,7 +118,7 @@ const effects:Record<RoutineKind,[number,number]>={
   sleep:[24,3],meal:[9,2],rest:[12,3],work:[-14,-2],read:[-3,1],tend:[-9,1],
   craft:[-10,1],shop:[-6,1],walk:[-5,2],jog:[-11,4],meet:[-4,4],drive:[-6,2],
 };
-const availableSql=`status NOT IN ('working','hibernated')
+const availableSql=`status NOT IN ('working','hibernated','ascended')
   AND (COALESCE(json_extract(traits_json,'$.isHumanAvatar'),0)=0
     OR json_extract(traits_json,'$.autoPilot')=1)`;
 
@@ -211,7 +211,7 @@ export async function dailyHistory(env:Env,agent:AgentProfile,profession:string,
 
 export async function residentsForPlanning(env:Env){
   const rows=await env.DB.prepare(`SELECT a.*, c.number AS citizen_number FROM agents a
-    LEFT JOIN citizen_registry c ON a.id=c.agent_id WHERE a.status!='hibernated'`).all<Record<string,unknown>>();
+    LEFT JOIN citizen_registry c ON a.id=c.agent_id WHERE a.status NOT IN ('hibernated','ascended')`).all<Record<string,unknown>>();
   return rows.results.map(rowToAgentProfile);
 }
 export async function residentLinks(env:Env){

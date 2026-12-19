@@ -230,10 +230,19 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
     // Older workers sent the full roster in registration order without explicit numbers.
     const agents = snapshot.agents.some(a=>a.citizenNumber===undefined)
       ? snapshot.agents.map((a,index)=>({...a,citizenNumber:a.citizenNumber??index+1})) : snapshot.agents;
-    const {myAvatarId}=get();
+    const {myAvatarId, cameraMode, selectedAgentId}=get();
     // A stale binding must never turn an autonomous resident into the player.
     const invalid=myAvatarId && agents.some(a=>a.id===myAvatarId && !a.traits.isHumanAvatar);
-    set({snapshot:agents===snapshot.agents?snapshot:{...snapshot,agents},myAvatarId:invalid?null:myAvatarId});
+    // Release follow camera gracefully if the followed elder just ascended to the Hall of Ancestors.
+    const followedAscended =
+      cameraMode === "follow" &&
+      Boolean(selectedAgentId) &&
+      agents.some((a) => a.id === selectedAgentId && a.status === "ascended");
+    set({
+      snapshot:agents===snapshot.agents?snapshot:{...snapshot,agents},
+      myAvatarId:invalid?null:myAvatarId,
+      ...(followedAscended ? { cameraMode: "orbit" as const } : {}),
+    });
   },
   setWsConnected: (wsConnected) => set({ wsConnected }),
   setMyAvatarId: (myAvatarId) => {
@@ -246,15 +255,19 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   selectAgent: (selectedAgentId, follow = false) =>
     set((state) => {
       const isNarrow = typeof window !== "undefined" && window.innerWidth <= 820;
+      const targetAscended =
+        Boolean(selectedAgentId) &&
+        Boolean(state.snapshot?.agents.some((a) => a.id === selectedAgentId && a.status === "ascended"));
+      const canFollow = Boolean(selectedAgentId) && follow && !targetAscended;
       return {
         selectedAgentId,
         leftDrawerOpen: isNarrow && selectedAgentId ? false : state.leftDrawerOpen,
         cameraMode:
           state.cameraMode === "first_person"
             ? "first_person"
-            : selectedAgentId && follow
+            : canFollow
               ? "follow"
-              : state.cameraMode === "follow" && !selectedAgentId
+              : state.cameraMode === "follow" && (!selectedAgentId || targetAscended)
                 ? "orbit"
                 : state.cameraMode,
       };

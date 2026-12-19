@@ -48,6 +48,12 @@ describe("Browser Run Visual Preview & Genetic Breeding", () => {
     const mkAgent = (idx: number): AgentProfile => ({
       id: GENESIS_AGENTS[idx].id,
       name: GENESIS_AGENTS[idx].name,
+      gender: GENESIS_AGENTS[idx].gender,
+      ageTicks: GENESIS_AGENTS[idx].initialAgeYears * 5,
+      ageYears: GENESIS_AGENTS[idx].initialAgeYears,
+      maxAgeTicks: GENESIS_AGENTS[idx].maxAgeYears * 5,
+      lastBirthTick: -100,
+      lifeStage: "young_adult",
       avatarSeed: GENESIS_AGENTS[idx].avatarSeed,
       generation: 1,
       parentAId: null,

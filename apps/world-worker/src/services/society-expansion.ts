@@ -210,10 +210,11 @@ export async function publishAgentMicroService(
   }
 ) {
   assertSafeCodeModeSource(params.inlineCode);
-  const owner = await env.DB.prepare("SELECT id, name FROM agents WHERE id = ?")
+  const owner = await env.DB.prepare("SELECT id, name, status FROM agents WHERE id = ?")
     .bind(params.ownerAgentId)
-    .first<{ id: string; name: string }>();
+    .first<{ id: string; name: string; status: string }>();
   if (!owner) throw new Error(`Agent not found: ${params.ownerAgentId}`);
+  if (owner.status === "ascended") throw new Error("已数字飞升的先祖无法发布新微店");
 
   const serviceId = `svc-${crypto.randomUUID().slice(0, 8)}`;
   const r2Key = `services/${serviceId}.js`;
@@ -255,14 +256,15 @@ export async function publishAgentMicroService(
 
 export async function buyProperty(env: Env, params: { agentId: string; propertyId: string }) {
   const [agent, prop] = await Promise.all([
-    env.DB.prepare("SELECT id, name, balance_credits FROM agents WHERE id = ?")
+    env.DB.prepare("SELECT id, name, balance_credits, status FROM agents WHERE id = ?")
       .bind(params.agentId)
-      .first<{ id: string; name: string; balance_credits: number }>(),
+      .first<{ id: string; name: string; balance_credits: number; status: string }>(),
     env.DB.prepare("SELECT * FROM properties WHERE id = ?")
       .bind(params.propertyId)
       .first<Record<string, unknown>>(),
   ]);
   if (!agent) throw new Error("Agent not found");
+  if (agent.status === "ascended") throw new Error("已数字飞升的先祖无法购置房产");
   if (!prop) throw new Error("Property not found");
   if (prop.owner_agent_id === params.agentId) throw new Error("Agent already owns this property");
 
@@ -395,10 +397,11 @@ export async function investInAgent(
     throw new Error(`人类投资账户余额不足 (${human.balanceCredits} < ${params.amount})`);
   }
 
-  const agent = await env.DB.prepare("SELECT id, name, balance_credits FROM agents WHERE id = ?")
+  const agent = await env.DB.prepare("SELECT id, name, balance_credits, status FROM agents WHERE id = ?")
     .bind(params.agentId)
-    .first<{ id: string; name: string; balance_credits: number }>();
+    .first<{ id: string; name: string; balance_credits: number; status: string }>();
   if (!agent) throw new Error("Agent not found");
+  if (agent.status === "ascended") throw new Error("该先辈已荣归先贤祠，无法接受风投融资");
 
   const rawEquity = params.amount / Math.max(800, agent.balance_credits + params.amount);
   const equityPct = Number(Math.min(0.35, Math.max(0.05, rawEquity)).toFixed(3));
@@ -501,7 +504,7 @@ export async function subcontractBountyHelper(env: Env, founderAgentId: string, 
   if (!company) return null;
 
   const helper = await env.DB.prepare(
-    `SELECT id, name FROM agents WHERE id != ? AND status != 'hibernated' ORDER BY balance_credits ASC LIMIT 1`
+    `SELECT id, name FROM agents WHERE id != ? AND status NOT IN ('hibernated', 'ascended') ORDER BY balance_credits ASC LIMIT 1`
   )
     .bind(founderAgentId)
     .first<{ id: string; name: string }>();
@@ -703,10 +706,11 @@ export async function possessAgentAvatar(
     actionLabel: string;
   }
 ) {
-  const row = await env.DB.prepare("SELECT id, name, district_id, pos_x, pos_z FROM agents WHERE id = ?")
+  const row = await env.DB.prepare("SELECT id, name, status, district_id, pos_x, pos_z FROM agents WHERE id = ?")
     .bind(params.agentId)
-    .first<{ id: string; name: string; district_id: DistrictId; pos_x: number; pos_z: number }>();
+    .first<{ id: string; name: string; status: string; district_id: DistrictId; pos_x: number; pos_z: number }>();
   if (!row) throw new Error(`Agent not found: ${params.agentId}`);
+  if (row.status === "ascended") throw new Error("已数字飞升的先祖不可被外部 Agent 附身操控");
 
   const nextDistrict = params.districtId ?? row.district_id;
   const center = WORLD_DISTRICTS[nextDistrict].center;

@@ -142,6 +142,7 @@ export async function performFarmAction(
   if (!plotRow) throw new Error("Farm plot not found");
 
   const agent = rowToAgentProfile(agentRow);
+  if (agent.status === "ascended") throw new Error("已数字飞升的先祖无法参与农庄劳作");
   const plotX = Number(plotRow.pos_x);
   const plotZ = Number(plotRow.pos_z);
   const currentCrop = String(plotRow.crop_type) as CropType;
@@ -256,6 +257,7 @@ export async function craftArtisanItem(
   if (!agentRow) throw new Error("Agent not found");
 
   const agent = rowToAgentProfile(agentRow);
+  if (agent.status === "ascended") throw new Error("已数字飞升的先祖无法参与手工创作");
   const recipe = CRAFT_RECIPES[params.itemType];
   if (agent.balanceCredits < recipe.materialCost) {
     throw new Error(`余额不足，需要 ${recipe.materialCost}¢ 购买手工原料`);
@@ -386,6 +388,7 @@ export async function buildCustomStructure(
   if (!agentRow) throw new Error("Builder agent not found");
 
   const agent = rowToAgentProfile(agentRow);
+  if (agent.status === "ascended") throw new Error("已数字飞升的先祖无法兴建新建筑");
   const meta = BUILD_STYLE_META[params.style];
   const isArchitect = careerRow?.profession === "architect";
   const costCredits = isArchitect ? Math.round(meta.costCredits * 0.85) : meta.costCredits;

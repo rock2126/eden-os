@@ -37,7 +37,7 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
   const selectedAgentId=useEdenStore(s=>s.selectedAgentId);
   const [tab, setTab] = useState<LifeTab>(openCareers?"careers":"farm");
   const agents = snapshot?.agents ?? [];
-  const activeAgents = agents.filter((a) => a.status !== "hibernated");
+  const activeAgents = agents.filter((a) => a.status !== "hibernated" && a.status !== "ascended");
   const [selectedWorkerId, setSelectedWorkerId] = useState(openCareers?selectedAgentId??"":"");
   const [selectedCrop, setSelectedCrop] = useState<Exclude<CropType, "empty">>("strawberry");
   const [selectedCraft, setSelectedCraft] = useState<CraftItemType>("ceramic_vase");

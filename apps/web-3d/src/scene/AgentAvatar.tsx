@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
-import type { AgentProfile } from "@eden/shared";
+import {
+  GENDER_META,
+  computeAgeBodyScale,
+  computeAgePaceMultiplier,
+  type AgentProfile,
+} from "@eden/shared";
 import { useEdenStore } from "../store";
 import { citizenCode, residentLook } from "../residents";
 import {ResidentJourney,dailyActivity} from "./residentJourney";
@@ -33,16 +38,32 @@ const TIER_RING_COLOR: Record<AgentProfile["modelTier"], string> = {
 export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}:AgentAvatarProps){
   const groupRef=useRef<THREE.Group>(null);
   const speed=useRef(0);
-  // Immutable profiles arrive as new JSON objects on each tick.
-  const look=useMemo(()=>residentLook(agent),[agent.id,agent.citizenNumber,agent.avatarSeed,agent.traits.appearance?.seed]);
-
-  const [hovered, setHovered] = useState(false);
-  const showLabels = useEdenStore((s) => s.showLabels);
   const myAvatarId = useEdenStore((s) => s.myAvatarId);
-  const cameraMode = useEdenStore((s) => s.cameraMode);
-  const inInspector=cameraMode==="follow"&&isSelected;
   const isHumanAvatar = Boolean(agent.traits.isHumanAvatar);
   const isMyAvatar = Boolean(myAvatarId && agent.id === myAvatarId);
+  // Immutable profiles arrive as new JSON objects on each tick.
+  const baseLook = useMemo(
+    () => residentLook(agent),
+    [agent.id, agent.citizenNumber, agent.avatarSeed, agent.traits.appearance?.seed]
+  );
+  const bodyScale = computeAgeBodyScale(agent.ageYears, isHumanAvatar);
+  const paceScale = computeAgePaceMultiplier(agent.lifeStage);
+  const look = useMemo(
+    () =>
+      bodyScale === 1 && paceScale === 1
+        ? baseLook
+        : {
+            ...baseLook,
+            height: Number((baseLook.height * bodyScale).toFixed(4)),
+            width: Number((baseLook.width * (0.86 + 0.14 * bodyScale)).toFixed(4)),
+            pace: Number((baseLook.pace * paceScale).toFixed(4)),
+          },
+    [baseLook, bodyScale, paceScale]
+  );
+  const [hovered, setHovered] = useState(false);
+  const showLabels = useEdenStore((s) => s.showLabels);
+  const cameraMode = useEdenStore((s) => s.cameraMode);
+  const inInspector=cameraMode==="follow"&&isSelected;
 
   const trip=useMemo(()=>new ResidentJourney(agent,destination,look.seed),[agent.id,agent.citizenNumber,look.seed]);
   const pose=useMemo(()=>({current:trip.body}),[trip]);
@@ -163,7 +184,11 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
                   {isMyAvatar ? "★ 我的分身" : "👤 人类"}
                 </span>
               )}
-              <span>{agent.name}</span> <span className="citizen-number">{citizenCode(agent)}</span>
+              <span>{agent.name}</span>{" "}
+              <span style={{ color: GENDER_META[agent.gender].color, fontSize: 10 }}>
+                {GENDER_META[agent.gender].symbol}{isHumanAvatar ? "永生" : `${agent.ageYears}岁`}
+              </span>{" "}
+              <span className="citizen-number">{citizenCode(agent)}</span>
               <span style={{ color: ringColor, marginLeft: 5 }}>{agent.balanceCredits}¢</span>
 
             </div>

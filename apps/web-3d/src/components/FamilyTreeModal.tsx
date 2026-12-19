@@ -2,7 +2,7 @@ import { FamilyPortrait } from "./FamilyPortrait";
 import { ResidentPortrait } from "./ResidentPortrait";
 import { citizenCode, occupation } from "../residents";
 import { Dna } from "lucide-react";
-import type { AgentProfile } from "@eden/shared";
+import { GENDER_META, LIFE_STAGE_META, type AgentProfile } from "@eden/shared";
 import { useEdenStore } from "../store";
 import { ModalShell } from "./ModalShell";
 
@@ -33,7 +33,7 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
       accent="#e879f9"
       icon={<Dna size={18} />}
       title="家族谱系"
-      subtitle={`共 ${generations.length} 代，${snapshot.agents.length} 位居民 · 点姓名跟随`}
+      subtitle={`共 ${generations.length} 代，在世 ${snapshot.stats.totalPopulation} 人（承载上限 ${snapshot.stats.carryingCapacity ?? 24} 人）· 累计 ${snapshot.agents.length} 位家族成员`}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <FamilyPortrait members={snapshot.agents} onClose={onClose}/>
@@ -58,16 +58,20 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
                 {members.map((m) => {
                   const pA = m.parentAId ? agentMap.get(m.parentAId) : null;
                   const pB = m.parentBId ? agentMap.get(m.parentBId) : null;
+                  const isAscended = m.status === "ascended";
+                  const stageMeta = LIFE_STAGE_META[m.lifeStage];
+                  const gMeta = GENDER_META[m.gender];
                   return (
                     <div
                       key={m.id}
                       onClick={() => {
-                        selectAgent(m.id, true);
+                        selectAgent(m.id, !isAscended);
                         onClose();
                       }}
                       className="hud-card hud-card-interactive"
                       style={{
-                        borderColor: `${m.traits.primaryColor}55`,
+                        borderColor: isAscended ? "rgba(148, 163, 184, 0.32)" : `${m.traits.primaryColor}55`,
+                        opacity: isAscended ? 0.78 : 1,
                         display: "flex",
                         flexDirection: "column",
                         gap: 5,
@@ -76,10 +80,24 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
                           <ResidentPortrait className="resident-portrait" person={m}/>
-                          <div style={{minWidth:0,display:"grid",overflowWrap:"anywhere"}}><strong style={{ fontSize: 13, color: "#f8fafc" }}>{m.name}</strong>
-                            <div className="citizen-number">{citizenCode(m)}</div></div>
+                          <div style={{minWidth:0,display:"grid",overflowWrap:"anywhere"}}>
+                            <strong style={{ fontSize: 13, color: "#f8fafc", display: "flex", alignItems: "center", gap: 4 }}>
+                              <span>{m.name}</span>
+                              <span style={{ color: gMeta.color, fontSize: 11 }}>{gMeta.symbol}</span>
+                            </strong>
+                            <div className="citizen-number">
+                              {citizenCode(m)} ·{" "}
+                              {isAscended
+                                ? `🌌 先祖 (享年${m.ageYears}岁)`
+                                : m.traits.isHumanAvatar
+                                  ? "👤 永生分身"
+                                  : `${stageMeta.emoji}${m.ageYears}岁`}
+                            </div>
+                          </div>
                         </div>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: "#facc15" }}>{m.balanceCredits}¢</span>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: isAscended ? "#94a3b8" : "#facc15" }}>
+                          {isAscended ? "先贤祠" : `${m.balanceCredits}¢`}
+                        </span>
                       </div>
                       <div style={{ fontSize: 11, color: "#94a3b8" }}>{occupation(m,snapshot.careers)}</div>
                       <div style={{ fontSize: 10, color: "#c084fc" }}>

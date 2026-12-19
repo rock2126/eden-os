@@ -24,6 +24,7 @@ function affinity(agent: AgentProfile, text: string) {
  * affect the answer. No profession has eligibility or level requirements. */
 export function considerInvitation(agent: AgentProfile, current: AgentCareerRecord | undefined, offer: Offer) {
   if(agent.status === "working")return {accepted:false,reason:"我想先把已经答应的委托做完。"};
+  if(agent.status === "ascended")return {accepted:false,reason:"我已荣归先贤祠，事业交由后辈传承。"};
   if(agent.status === "hibernated" || agent.energy<30 || agent.mood<35)
     return {accepted:false,reason:"我现在需要休息，暂时不想改变工作。"};
   const next = getProfessionMeta(offer.profession,offer.service);
@@ -48,7 +49,7 @@ export function considerInvitation(agent: AgentProfile, current: AgentCareerReco
 // Runs on the same reflection opportunities as the existing simulation. A
 // quiet resident may remain undecided. Skills are data, never a job catalog.
 export function localAmbition(agent:AgentProfile, current:AgentCareerRecord | undefined):CareerChoice | null {
-  if(agent.traits.isHumanAvatar || agent.status==="working" || agent.status==="hibernated" || agent.energy<38)return null;
+  if(agent.traits.isHumanAvatar || agent.status==="working" || agent.status==="hibernated" || agent.status==="ascended" || agent.ageYears<18 || agent.energy<38)return null;
   if(current?.chosenAt && current.profession!==EXPLORING && agent.mood>=55)return null;
   if(current?.chosenAt && agent.mood<42 && agent.balanceCredits>450)
     return {profession:EXPLORING,service:"",reason:"最近工作得有点累，我想停下来，找找别的兴趣。"};
@@ -94,7 +95,7 @@ export function parseCareerChoice(text: string): CareerChoice | null {
 }
 
 export function shouldReflectOnCareer(agent:AgentProfile,current:AgentCareerRecord|undefined,now:number) {
-  if(agent.traits.isHumanAvatar || agent.status==="hibernated" || agent.status==="working")return false;
+  if(agent.traits.isHumanAvatar || agent.status==="hibernated" || agent.status==="ascended" || agent.status==="working" || agent.ageYears<18)return false;
   if(current?.chosenAt && now-current.chosenAt<(current.profession===EXPLORING ? 10:30)*60_000)return false;
   // Stagger career questions so declining or staying undecided leaves room
   // for ordinary reflections. One in four simulated hours per citizen.

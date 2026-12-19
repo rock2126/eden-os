@@ -1,7 +1,15 @@
 import {
+  ADULT_AGE_YEARS,
+  DEFAULT_ADULT_AGE_TICKS,
   EXPLORING,
+  GENDER_META,
+  HUMAN_IMMORTAL_MAX_AGE_TICKS,
+  describeKinshipBlock,
+  getKinshipBlockReason,
   getProfessionMeta,
+  isAdultAge,
   isSpecialization,
+  type AgentGender,
   type Specialization,
   WORLD_DISTRICTS,
   computeModelTier,
@@ -41,7 +49,15 @@ const PROFESSION_SKILLS: Record<Specialization, string[]> = {
   lawyer: ["数字法务", "议会立法", "仲裁辩护"],
 };
 
-function computeNextStage(current: RelationshipStage, affinity: number, romanticAction: boolean): RelationshipStage {
+function computeNextStage(
+  current: RelationshipStage,
+  affinity: number,
+  romanticAction: boolean,
+  romanceForbidden = false
+): RelationshipStage {
+  if (romanceForbidden) {
+    return affinity >= 32 ? "friend" : "stranger";
+  }
   if (current === "married") return "married";
   if (affinity >= 78 && (romanticAction || current === "crush" || current === "partner")) return "partner";
   if (affinity >= 56 && (romanticAction || current === "friend" || current === "crush")) return "crush";
@@ -53,6 +69,7 @@ export async function createHumanAvatar(
   env: Env,
   params: {
     name: string;
+    gender?: AgentGender;
     profession: ProfessionId;
     service?: string;
     bio: string;
@@ -62,6 +79,7 @@ export async function createHumanAvatar(
   }
 ): Promise<AgentProfile> {
   const now = Date.now();
+  const gender: AgentGender = params.gender ?? "male";
   const avatarId = `human-${crypto.randomUUID().slice(0, 8)}`;
   const seed = `human-avatar-${avatarId}`;
   const pos = randomPointInDistrict(params.districtId, Math.floor(now % 97) + 1);
@@ -86,14 +104,18 @@ export async function createHumanAvatar(
 
   await env.DB.prepare(
     `INSERT INTO agents (
-      id, name, avatar_seed, generation, parent_a_id, parent_b_id,
+      id, name, gender, age_ticks, max_age_ticks, last_birth_tick,
+      avatar_seed, generation, parent_a_id, parent_b_id,
       model_tier, status, district_id, artifact_repo, balance_credits,
       reputation_score, pos_x, pos_y, pos_z, mood, energy, thought, current_action, traits_json, created_at
-    ) VALUES (?, ?, ?, 1, NULL, NULL, ?, 'active', ?, ?, ?, 6.0, ?, 0, ?, 92, 100, ?, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, -100, ?, 1, NULL, NULL, ?, 'active', ?, ?, ?, 6.0, ?, 0, ?, 92, 100, ?, ?, ?, ?)`
   )
     .bind(
       avatarId,
       params.name,
+      gender,
+      DEFAULT_ADULT_AGE_TICKS,
+      HUMAN_IMMORTAL_MAX_AGE_TICKS,
       seed,
       tier,
       params.districtId,
@@ -101,7 +123,7 @@ export async function createHumanAvatar(
       startingCredits,
       pos.x,
       pos.z,
-      params.bio || `大家好，我是人类数字分身 ${params.name}，很高兴来到伊甸城和大家一起生活！`,
+      params.bio || `大家好，我是人类数字分身 ${params.name}（${GENDER_META[gender].symbol}），很高兴来到伊甸城和大家一起生活！`,
       "初抵伊甸城 · 自由探索",
       JSON.stringify(traits),
       now
@@ -220,15 +242,36 @@ export async function interactAsHumanAvatar(
     throw new Error("不能对自己发起互动，请选择另一位居民");
   }
 
-  const [avatarRow, targetRow] = await Promise.all([
+  const [avatarRow, targetRow, allLineageRes] = await Promise.all([
     env.DB.prepare("SELECT a.*,r.number AS citizen_number FROM agents a LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id = ?").bind(params.avatarId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT a.*,r.number AS citizen_number FROM agents a LEFT JOIN citizen_registry r ON r.agent_id=a.id WHERE a.id = ?").bind(params.targetAgentId).first<Record<string, unknown>>(),
+    env.DB.prepare("SELECT id, parent_a_id, parent_b_id FROM agents").all<Record<string, unknown>>(),
   ]);
   if (!avatarRow) throw new Error(`未找到你的数字分身: ${params.avatarId}`);
   if (!targetRow) throw new Error(`未找到目标居民: ${params.targetAgentId}`);
 
   const avatar = humanAvatar(avatarRow);
   const target = rowToAgentProfile(targetRow);
+  if (target.status === "ascended") {
+    throw new Error(`${target.name} 已数字飞升入驻先贤祠，无法在街头面对面互动`);
+  }
+
+  const lineageNodes = (allLineageRes.results ?? []).map((r) => ({
+    id: String(r.id),
+    parentAId: r.parent_a_id ? String(r.parent_a_id) : null,
+    parentBId: r.parent_b_id ? String(r.parent_b_id) : null,
+  }));
+  const kinshipBlock = getKinshipBlockReason(avatar.id, target.id, lineageNodes);
+  const targetAdult = isAdultAge(target.ageYears, target.traits.isHumanAvatar);
+
+  if (params.kind === "date") {
+    if (kinshipBlock) {
+      throw new Error(`伦理限制：${target.name} 与你是${describeKinshipBlock(kinshipBlock)}，不可发起浪漫约会`);
+    }
+    if (!targetAdult) {
+      throw new Error(`未成年保护：${target.name} 年仅 ${target.ageYears} 岁（未满 ${ADULT_AGE_YEARS} 岁），不可发起浪漫约会`);
+    }
+  }
 
   // Move your digital avatar right next to the resident (or both to Starlight Love Park for a date!)
   const destDistrict: DistrictId = params.kind === "date" ? "love_park" : target.districtId;
@@ -294,7 +337,12 @@ export async function interactAsHumanAvatar(
   const trustGain = params.kind === "gift" ? 10 : params.kind === "date" ? 9 : 6;
   const nextAffinity = Math.min(100, curAffinity + affinityGain);
   const nextTrust = Math.min(100, curTrust + trustGain);
-  const nextStage = computeNextStage(curStage, nextAffinity, params.kind === "date");
+  const nextStage = computeNextStage(
+    curStage,
+    nextAffinity,
+    params.kind === "date",
+    Boolean(kinshipBlock) || !targetAdult
+  );
 
   await env.DB.prepare(
     `INSERT INTO relationships (agent_a_id, agent_b_id, affinity, trust, stage, last_intimate_at, children_count)

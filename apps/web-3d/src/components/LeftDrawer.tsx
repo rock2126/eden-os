@@ -19,7 +19,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { getProfessionMeta, type WorldEventEffect, type WorldSnapshot } from "@eden/shared";
+import { GENDER_META, LIFE_STAGE_META, getProfessionMeta, type WorldEventEffect, type WorldSnapshot } from "@eden/shared";
 import { apiRequest, useEdenStore, type LeftTab } from "../store";
 
 type EventFilter = "all" | "economy" | "romance" | "life";
@@ -58,7 +58,10 @@ export function LeftDrawer() {
   const [propBuyerId, setPropBuyerId] = useState("");
 
   const agents = snapshot?.agents ?? [];
-  const activeAgents = useMemo(() => agents.filter((a) => a.status !== "hibernated"), [agents]);
+  const activeAgents = useMemo(
+    () => agents.filter((a) => a.status !== "hibernated" && a.status !== "ascended"),
+    [agents]
+  );
   const agentMap = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents]);
   const careerMap = useMemo(() => new Map((snapshot?.careers ?? []).map((c) => [c.agentId, c])), [snapshot?.careers]);
 
@@ -103,6 +106,8 @@ export function LeftDrawer() {
       );
     });
     return [...list].sort((a, b) => {
+      const ascOrder = Number(a.status === "ascended") - Number(b.status === "ascended");
+      if (ascOrder) return ascOrder;
       const codeOrder=Number(matchesCitizenCode(citizenCode(b),q))-Number(matchesCitizenCode(citizenCode(a),q));
       if(codeOrder)return codeOrder;
       if (citizenSort === "mood") return b.mood - a.mood;
@@ -911,7 +916,13 @@ export function LeftDrawer() {
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, color: "#f8fafc", display: "flex", alignItems: "center", gap: 5 }}>
                         <span>{a.name}</span>
+                        <span style={{ fontSize: 10, color: GENDER_META[a.gender].color }}>
+                          {GENDER_META[a.gender].symbol}
+                        </span>
                         <span className="citizen-number">{citizenCode(a)}</span>
+                        <span style={{ fontSize: 10, color: LIFE_STAGE_META[a.lifeStage].color }}>
+                          {a.status === "ascended" ? "🌌先祖" : a.traits.isHumanAvatar ? "👤永生" : `${a.ageYears}岁`}
+                        </span>
                         <span style={{ fontSize: 10, color: pm.color }}>{pm.emoji}</span>
                       </div>
                       <div
@@ -923,7 +934,11 @@ export function LeftDrawer() {
                           textOverflow: "ellipsis",
                         }}
                       >
-                        {a.status === "hibernated" ? "❄️ 休眠待机" : a.currentAction || pm.zhName}
+                        {a.status === "ascended"
+                          ? `🌌 已荣归先贤祠（享年 ${a.ageYears} 岁）`
+                          : a.status === "hibernated"
+                            ? "❄️ 休眠冻龄中"
+                            : a.currentAction || pm.zhName}
                       </div>
                     </div>
                   </div>

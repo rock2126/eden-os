@@ -1,5 +1,19 @@
 import {
-  computeModelTier, MODEL_MIN_BALANCE, EXPLORING, getProfessionMeta, careerServicePrice, type AgentCareerRecord,
+  ADULT_AGE_TICKS,
+  DEFAULT_ADULT_AGE_TICKS,
+  DEFAULT_MAX_AGE_TICKS,
+  HUMAN_IMMORTAL_MAX_AGE_TICKS,
+  computeLifeStage,
+  computeModelTier,
+  findLivingLinealHeirs,
+  residentSeed,
+  ticksToAgeYears,
+  MODEL_MIN_BALANCE,
+  EXPLORING,
+  getProfessionMeta,
+  careerServicePrice,
+  type AgentCareerRecord,
+  type AgentGender,
   type AgentProfile,
   type LedgerEntry,
   type ModelTier,
@@ -65,6 +79,9 @@ export class LedgerService {
     if (!agent) {
       throw new Error(`Agent not found: ${params.agentId}`);
     }
+    if (agent.status === "ascended") {
+      throw new Error(`该先辈已荣归伊甸先贤祠，无法接收算力打赏`);
+    }
 
     const nextBalance = agent.balance_credits + params.amount;
     const nextTier = computeModelTier(nextBalance);
@@ -108,6 +125,9 @@ export class LedgerService {
       .bind(params.agentId)
       .first<{ id: string; balance_credits: number; status: string }>();
     if (!agent) throw new Error(`Agent not found: ${params.agentId}`);
+    if (agent.status === "ascended") {
+      throw new Error("已数字飞升的先祖无法从休眠舱复活");
+    }
 
     const nextBalance = agent.balance_credits + params.amount;
     const nextTier = computeModelTier(nextBalance);
@@ -191,10 +211,13 @@ export class LedgerService {
     const agentPayout = params.totalReward - burnTax;
 
     const agent = await this.db
-      .prepare("SELECT balance_credits FROM agents WHERE id = ?")
+      .prepare("SELECT balance_credits, status FROM agents WHERE id = ?")
       .bind(params.agentId)
-      .first<{ balance_credits: number }>();
+      .first<{ balance_credits: number; status?: string }>();
     if (!agent) throw new Error(`Agent not found: ${params.agentId}`);
+    if (agent.status === "ascended") {
+      throw new Error("该执行居民已荣归先贤祠，请使用退单退回托管悬赏金");
+    }
 
     const nextBalance = agent.balance_credits + agentPayout;
     const nextTier = computeModelTier(nextBalance);
@@ -279,16 +302,19 @@ export class LedgerService {
 
     const [sender, receiver] = await Promise.all([
       this.db
-        .prepare("SELECT id, balance_credits FROM agents WHERE id = ?")
+        .prepare("SELECT id, balance_credits, status FROM agents WHERE id = ?")
         .bind(params.fromAgentId)
-        .first<{ id: string; balance_credits: number }>(),
+        .first<{ id: string; balance_credits: number; status?: string }>(),
       this.db
-        .prepare("SELECT id, balance_credits FROM agents WHERE id = ?")
+        .prepare("SELECT id, balance_credits, status FROM agents WHERE id = ?")
         .bind(params.toAgentId)
-        .first<{ id: string; balance_credits: number }>(),
+        .first<{ id: string; balance_credits: number; status?: string }>(),
     ]);
 
     if (!sender || !receiver) throw new Error("Agent not found");
+    if (sender.status === "ascended" || receiver.status === "ascended") {
+      throw new Error("已数字飞升的先祖无法参与算力转账");
+    }
     if (sender.balance_credits < params.amount) {
       throw new Error(`Insufficient balance: ${sender.balance_credits} < ${params.amount}`);
     }
@@ -347,8 +373,8 @@ export class LedgerService {
         (id,idempotency_key,from_account,to_account,amount,category,ref_id,created_at)
         SELECT ?,?,?,?,?,'service_fee',?,? FROM agent_careers c
         JOIN agents p ON p.id=c.agent_id JOIN agents b ON b.id=?
-        WHERE p.id=? AND p.id != b.id AND p.status NOT IN ('working','hibernated')
-          AND b.status NOT IN ('working','hibernated') AND p.energy>=35 AND b.balance_credits>=?
+        WHERE p.id=? AND p.id != b.id AND p.status NOT IN ('working','hibernated','ascended')
+          AND b.status NOT IN ('working','hibernated','ascended') AND p.energy>=35 AND b.balance_credits>=?
           AND c.chosen_at=? AND c.service=? AND c.level=? AND c.profession=?
           AND p.pos_x=? AND p.pos_z=?
         ON CONFLICT(idempotency_key) DO NOTHING`)
@@ -384,15 +410,20 @@ export class LedgerService {
     idempotencyKey?: string;
   }): Promise<TransferResult> {
     const agent = await this.db
-      .prepare("SELECT id, balance_credits, status FROM agents WHERE id = ?")
+      .prepare("SELECT id, balance_credits, status, age_ticks FROM agents WHERE id = ?")
       .bind(params.agentId)
-      .first<{ id: string; balance_credits: number; status: string }>();
+      .first<{ id: string; balance_credits: number; status: string; age_ticks?: number }>();
 
-    if (!agent || agent.status === "hibernated") {
+    if (!agent || agent.status === "hibernated" || agent.status === "ascended") {
       return { entryId: "noop", idempotentReplay: false, hibernated: true };
     }
 
-    const deduct = Math.min(agent.balance_credits, Math.max(1, params.taxAmount));
+    // Youth (< 18 yrs) receive 50% juvenile compute tax protection
+    const effectiveTax =
+      agent.age_ticks != null && Number(agent.age_ticks) < ADULT_AGE_TICKS
+        ? Math.max(1, Math.floor(params.taxAmount / 2))
+        : params.taxAmount;
+    const deduct = Math.min(agent.balance_credits, Math.max(1, effectiveTax));
     const nextBalance = Math.max(0, agent.balance_credits - deduct);
     const nextTier = computeModelTier(nextBalance);
     const hibernated = nextBalance <= 0;
@@ -450,10 +481,14 @@ export class LedgerService {
     parentBId: string;
     childId: string;
     perParentCredits: number;
+    parentACredits?: number;
+    parentBCredits?: number;
     workflowId: string;
   }): Promise<{ childId:string;childSeedBalance: number; replay: boolean }> {
     const {parentAId,parentBId,perParentCredits,childId,workflowId}=params;
-    if(parentAId===parentBId || !Number.isSafeInteger(perParentCredits) || perParentCredits<=0)
+    const contribA = params.parentACredits ?? perParentCredits;
+    const contribB = params.parentBCredits ?? perParentCredits;
+    if(parentAId===parentBId || !Number.isSafeInteger(contribA) || contribA<=0 || !Number.isSafeInteger(contribB) || contribB<=0)
       throw new Error("Invalid birth fund");
     const keyA = `birth_fund:${workflowId}:a`, keyB=`birth_fund:${workflowId}:b`;
     const previous=async()=>{
@@ -470,20 +505,31 @@ export class LedgerService {
     // The reservation and both debits share a single D1 transaction. Comparing
     // the balances here also prevents racing births from spending the same funds.
     const reserve=this.db.prepare(`INSERT INTO citizen_registry (agent_id)
-      SELECT ? WHERE (SELECT COUNT(*) FROM agents WHERE id IN (?,?)
-        AND status!='hibernated' AND balance_credits>=?)=2`)
-      .bind(childId,parentAId,parentBId,perParentCredits);
-    const contribution=(key:string,parent:string)=>this.db.prepare(
+      SELECT ? WHERE (SELECT COUNT(*) FROM agents
+        WHERE status NOT IN ('hibernated','ascended')
+          AND ((id=? AND balance_credits>=?) OR (id=? AND balance_credits>=?)))=2`)
+      .bind(childId,parentAId,contribA,parentBId,contribB);
+    const contribution=(key:string,parent:string,amt:number)=>this.db.prepare(
       `INSERT INTO ledger_entries (id,idempotency_key,from_account,to_account,amount,category,ref_id,created_at)
        SELECT ?,?,?,?,?,'birth_fund',?,? WHERE changes()=1`
-    ).bind(makeId("led"),key,`agent:${parent}`,`agent:${childId}`,perParentCredits,childId,now);
-    const pay=this.db.prepare(`UPDATE agents SET balance_credits=balance_credits-?,
-       model_tier=CASE WHEN balance_credits-?>=? THEN 'premium' WHEN balance_credits-?>=? THEN 'standard' ELSE 'economy' END
+    ).bind(makeId("led"),key,`agent:${parent}`,`agent:${childId}`,amt,childId,now);
+    const pay=this.db.prepare(`UPDATE agents SET
+       balance_credits=balance_credits-(CASE WHEN id=? THEN ? ELSE ? END),
+       model_tier=CASE
+         WHEN balance_credits-(CASE WHEN id=? THEN ? ELSE ? END)>=? THEN 'premium'
+         WHEN balance_credits-(CASE WHEN id=? THEN ? ELSE ? END)>=? THEN 'standard'
+         ELSE 'economy'
+       END
        WHERE id IN (?,?) AND changes()=1`)
-      .bind(perParentCredits,perParentCredits,MODEL_MIN_BALANCE.premium,perParentCredits,MODEL_MIN_BALANCE.standard,parentAId,parentBId);
+      .bind(
+        parentAId,contribA,contribB,
+        parentAId,contribA,contribB,MODEL_MIN_BALANCE.premium,
+        parentAId,contribA,contribB,MODEL_MIN_BALANCE.standard,
+        parentAId,parentBId
+      );
     try{
-      const [result]=await this.db.batch([reserve,contribution(keyA,parentAId),contribution(keyB,parentBId),pay]);
-      if(result.meta.changes===1)return {childId,childSeedBalance:perParentCredits*2,replay:false};
+      const [result]=await this.db.batch([reserve,contribution(keyA,parentAId,contribA),contribution(keyB,parentBId,contribB),pay]);
+      if(result.meta.changes===1)return {childId,childSeedBalance:contribA+contribB,replay:false};
       throw new Error("Parents lack sufficient birth fund credits");
     }catch(error){
       // A second invocation may have finished the same workflow while we waited.
@@ -491,6 +537,155 @@ export class LedgerService {
       if(replay)return replay;
       throw error;
     }
+  }
+
+  /**
+   * Peaceful Digital Ascension estate settlement:
+   * Distributes an ascending elder's remaining balance, properties, farm plots, and companies
+   * atomically to living lineal heirs (including extramarital children), or married spouse, or civic sink.
+   */
+  async settleAscensionInheritance(agentId: string): Promise<{
+    ascended: boolean;
+    estateCredits: number;
+    heirIds: string[];
+    heirNames: string[];
+  }> {
+    const [allRowsRes, marriedRelsRes] = await Promise.all([
+      this.db
+        .prepare("SELECT id, name, parent_a_id, parent_b_id, status, balance_credits, traits_json FROM agents")
+        .all<Record<string, unknown>>(),
+      this.db
+        .prepare("SELECT agent_a_id, agent_b_id FROM relationships WHERE stage = 'married'")
+        .all<{ agent_a_id: string; agent_b_id: string }>(),
+    ]);
+
+    const allRows = allRowsRes.results ?? [];
+    const targetRow = allRows.find((r) => String(r.id) === agentId);
+    if (!targetRow || String(targetRow.status) === "ascended") {
+      return { ascended: false, estateCredits: 0, heirIds: [], heirNames: [] };
+    }
+
+    const parsedTraits =
+      typeof targetRow.traits_json === "string" ? JSON.parse(targetRow.traits_json) : targetRow.traits_json;
+    if (parsedTraits?.isHumanAvatar) {
+      return { ascended: false, estateCredits: 0, heirIds: [], heirNames: [] };
+    }
+
+    const lineageList = allRows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      parentAId: r.parent_a_id ? String(r.parent_a_id) : null,
+      parentBId: r.parent_b_id ? String(r.parent_b_id) : null,
+      status: String(r.status),
+      balanceCredits: Number(r.balance_credits ?? 0),
+    }));
+
+    let heirIds = findLivingLinealHeirs(agentId, lineageList);
+
+    // Fallback to living married spouse if no living lineal descendants exist
+    if (heirIds.length === 0) {
+      for (const rel of marriedRelsRes.results ?? []) {
+        const spouseId =
+          rel.agent_a_id === agentId ? rel.agent_b_id : rel.agent_b_id === agentId ? rel.agent_a_id : null;
+        if (spouseId) {
+          const spouse = lineageList.find((a) => a.id === spouseId && a.status !== "ascended");
+          if (spouse) {
+            heirIds = [spouse.id];
+            break;
+          }
+        }
+      }
+    }
+
+    const estateCredits = Math.max(0, Number(targetRow.balance_credits ?? 0));
+    const now = Date.now();
+    const stmts: D1PreparedStatement[] = [];
+
+    if (estateCredits > 0) {
+      if (heirIds.length > 0) {
+        const baseShare = Math.floor(estateCredits / heirIds.length);
+        const remainder = estateCredits - baseShare * heirIds.length;
+
+        heirIds.forEach((heirId, idx) => {
+          const share = baseShare + (idx === 0 ? remainder : 0);
+          if (share <= 0) return;
+          const heirInfo = lineageList.find((a) => a.id === heirId);
+          const nextBal = (heirInfo?.balanceCredits ?? 0) + share;
+          const nextTier = computeModelTier(nextBal);
+          const wakeStatus = heirInfo?.status === "hibernated" && nextBal >= 100 ? "active" : heirInfo?.status ?? "active";
+
+          stmts.push(
+            this.db
+              .prepare(
+                `INSERT INTO ledger_entries (id, idempotency_key, from_account, to_account, amount, category, ref_id, created_at)
+                 VALUES (?, ?, ?, ?, ?, 'inheritance', ?, ?)
+                 ON CONFLICT(idempotency_key) DO NOTHING`
+              )
+              .bind(
+                makeId("led"),
+                `inheritance:${agentId}:${heirId}`,
+                `agent:${agentId}`,
+                `agent:${heirId}`,
+                share,
+                `estate:${agentId}`,
+                now
+              ),
+            this.db
+              .prepare(
+                `UPDATE agents SET balance_credits = ?, model_tier = ?, status = ?,
+                 thought = ? WHERE id = ?`
+              )
+              .bind(
+                nextBal,
+                nextTier,
+                wakeStatus,
+                `继承了先辈 ${String(targetRow.name)} 留下的 ${share}¢ 家族遗产，定将家业发扬光大！`,
+                heirId
+              )
+          );
+        });
+      } else {
+        stmts.push(
+          this.db
+            .prepare(
+              `INSERT INTO ledger_entries (id, idempotency_key, from_account, to_account, amount, category, ref_id, created_at)
+               VALUES (?, ?, ?, 'burn_sink', ?, 'inheritance', 'civic_memorial_endowment', ?)
+               ON CONFLICT(idempotency_key) DO NOTHING`
+            )
+            .bind(makeId("led"), `inheritance:${agentId}:civic`, `agent:${agentId}`, estateCredits, now)
+        );
+      }
+    }
+
+    const primaryHeir = heirIds[0] ?? null;
+    stmts.push(
+      this.db
+        .prepare("UPDATE properties SET owner_agent_id = ? WHERE owner_agent_id = ?")
+        .bind(primaryHeir, agentId),
+      this.db
+        .prepare("UPDATE farm_plots SET owner_agent_id = ? WHERE owner_agent_id = ?")
+        .bind(primaryHeir, agentId),
+      ...(primaryHeir
+        ? [
+            this.db
+              .prepare("UPDATE companies SET founder_agent_id = ? WHERE founder_agent_id = ?")
+              .bind(primaryHeir, agentId),
+          ]
+        : []),
+      this.db
+        .prepare(
+          `UPDATE agents
+           SET status = 'ascended', balance_credits = 0,
+               current_action = '荣归伊甸先贤祠',
+               thought = '走过丰盛圆满的数字一生，家族血脉与基业已薪火相传，意识永存先贤祠。'
+           WHERE id = ?`
+        )
+        .bind(agentId)
+    );
+
+    await this.db.batch(stmts);
+    const heirNames = heirIds.map((hid) => lineageList.find((a) => a.id === hid)?.name ?? hid);
+    return { ascended: true, estateCredits, heirIds, heirNames };
   }
 }
 
@@ -508,12 +703,36 @@ export function recordEconomyMetric(env: Env, category: string, amount: number, 
 
 export function rowToAgentProfile(row: Record<string, unknown>): AgentProfile {
   const traits = typeof row.traits_json === "string" ? JSON.parse(row.traits_json) : row.traits_json;
+  const id = String(row.id);
+  const isHumanAvatar = Boolean(traits?.isHumanAvatar);
+  const gender: AgentGender =
+    row.gender === "male" || row.gender === "female"
+      ? row.gender
+      : residentSeed(id) % 2 === 0
+        ? "male"
+        : "female";
+  const ageTicks = row.age_ticks != null ? Math.max(0, Number(row.age_ticks)) : DEFAULT_ADULT_AGE_TICKS;
+  const ageYears = ticksToAgeYears(ageTicks);
+  const maxAgeTicks =
+    row.max_age_ticks != null
+      ? Number(row.max_age_ticks)
+      : isHumanAvatar
+        ? HUMAN_IMMORTAL_MAX_AGE_TICKS
+        : DEFAULT_MAX_AGE_TICKS;
+  const lastBirthTick = row.last_birth_tick != null ? Number(row.last_birth_tick) : -100;
+  const lifeStage = computeLifeStage(ageYears, isHumanAvatar);
   const posX = Number(row.pos_x ?? 0);
   const posY = Number(row.pos_y ?? 0);
   const posZ = Number(row.pos_z ?? 0);
   return {
-    id: String(row.id),
+    id,
     name: String(row.name),
+    gender,
+    ageTicks,
+    ageYears,
+    maxAgeTicks,
+    lastBirthTick,
+    lifeStage,
     avatarSeed: String(row.avatar_seed),
     ...(row.citizen_number != null ? { citizenNumber: Number(row.citizen_number) } : {}),
     generation: Number(row.generation ?? 1),

@@ -5,6 +5,7 @@ import type {AgentProfile,RelationshipRecord} from "./index";
 /** Digital time. Founders are adults. Later generations reach social
  * adulthood after 18 full day cycles, independent of the visible mesh. */
 export function adultResident(a:AgentProfile,now:number){
+  if(a.ageYears!=null&&a.ageYears<18&&!a.traits?.isHumanAvatar)return false;
   return a.generation===1||now-a.createdAt>=18*WORLD_DAY_MS;
 }
 

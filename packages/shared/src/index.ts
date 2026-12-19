@@ -1,7 +1,14 @@
 import { z } from "zod";
 import type { ResidentAppearance } from "./appearance";
-export * from "./appearance";
+import {
+  AGENT_GENDERS,
+  computeLifeStage,
+  type AgentGender,
+  type LifeStageId,
+} from "./lifecycle";
 import type { DailyPlanSlot, ResidentVisit } from "./dailyLife";
+export * from "./appearance";
+export * from "./lifecycle";
 export * from "./dailyLife";
 export * from "./places";
 export * from "./geography";
@@ -27,6 +34,7 @@ export const AGENT_STATUSES = [
   "dating",
   "intimate",
   "hibernated",
+  "ascended",
 ] as const;
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
@@ -488,6 +496,12 @@ export interface AgentProfile {
   /** Persistent registration number on the public world snapshot. */
   citizenNumber?: number;
   name: string;
+  gender: AgentGender;
+  ageTicks: number;
+  ageYears: number;
+  maxAgeTicks: number;
+  lastBirthTick: number;
+  lifeStage: LifeStageId;
   avatarSeed: string;
   generation: number;
   parentAId: string | null;
@@ -604,6 +618,8 @@ export interface EconomyStats {
   totalPopulation: number;
   activeAgents: number;
   hibernatedAgents: number;
+  ascendedAgents?: number;
+  carryingCapacity?: number;
   totalSupplyCredits: number;
   totalBurnedTax: number;
   gdpLastHour: number;
@@ -884,6 +900,7 @@ export const ExpandMapSectorSchema = z.object({
 
 export const CreateHumanAvatarSchema = z.object({
   name: z.string().trim().min(1).max(24),
+  gender: z.enum(AGENT_GENDERS).default("male"),
   profession: ProfessionSchema.default(EXPLORING),
   service: CareerServiceSchema.default(""),
   bio: z.string().trim().max(160).default("来自现实世界的数字分身，来伊甸城体验生活、交朋友与创业！"),
@@ -977,7 +994,15 @@ export interface AgentLifeSummary {
   wealthClass: string;
 }
 
-export function computeAgentLifeSummary(agent: Pick<AgentProfile, "status" | "energy" | "mood" | "balanceCredits">): AgentLifeSummary {
+export function computeAgentLifeSummary(
+  agent: Pick<AgentProfile, "status" | "energy" | "mood" | "balanceCredits"> & {
+    ageYears?: number;
+    lifeStage?: LifeStageId;
+  }
+): AgentLifeSummary {
+  if (agent.status === "ascended") {
+    return { motiveLabel: "已数字飞升 · 荣归伊甸先贤祠", motiveTone: "good", wealthClass: "传世先祖" };
+  }
   const wealthClass =
     agent.balanceCredits >= 2200
       ? "顶级财阀"
@@ -989,14 +1014,19 @@ export function computeAgentLifeSummary(agent: Pick<AgentProfile, "status" | "en
             ? "生存警戒"
             : "算力耗尽";
 
+  const stage = agent.lifeStage ?? (agent.ageYears != null ? computeLifeStage(agent.ageYears) : "young_adult");
+
   if (agent.status === "hibernated") {
-    return { motiveLabel: "休眠待机 · 等待众筹复活", motiveTone: "critical", wealthClass };
+    return { motiveLabel: "休眠冻龄中 · 等待众筹复活", motiveTone: "critical", wealthClass };
   }
   if (agent.energy < 35) {
     return { motiveLabel: "精力告急 · 急需休整充电", motiveTone: "critical", wealthClass };
   }
   if (agent.mood < 45) {
     return { motiveLabel: "情绪低落 · 渴望疗愈或社交", motiveTone: "warn", wealthClass };
+  }
+  if (stage === "youth") {
+    return { motiveLabel: "少年成长期 · 观察学习与玩乐", motiveTone: "good", wealthClass };
   }
   if (agent.balanceCredits < 320) {
     return { motiveLabel: "算力吃紧 · 优先打工与丰收", motiveTone: "warn", wealthClass };
@@ -1007,7 +1037,16 @@ export function computeAgentLifeSummary(agent: Pick<AgentProfile, "status" | "en
   if (agent.status === "dating" || agent.status === "intimate") {
     return { motiveLabel: "浪漫共振 · 关系升温中", motiveTone: "good", wealthClass };
   }
-  return { motiveLabel: "状态极佳 · 自主探索生活", motiveTone: "good", wealthClass };
+  if (stage === "elder") {
+    return { motiveLabel: "长老治城 · 参政反思与扶持后代", motiveTone: "good", wealthClass };
+  }
+  if (stage === "twilight") {
+    return { motiveLabel: "暮年悠然 · 漫步叙旧与沉淀家风", motiveTone: "good", wealthClass };
+  }
+  if (agent.balanceCredits >= 1500) {
+    return { motiveLabel: "财富自由 · 渴望异性伴侣与家族繁衍", motiveTone: "good", wealthClass };
+  }
+  return { motiveLabel: "状态极佳 · 拼搏事业与探索生活", motiveTone: "good", wealthClass };
 }
 
 export interface ReflectionEntry {
