@@ -357,15 +357,23 @@ export function TopBar() {
           )}
         </div>
 
-        {/* Live Telemetry */}
+        {/* Compact Live Resident Count (visible down to 1080px desktop) */}
+        <div
+          className="topbar-telemetry-compact"
+          title={`活跃居民 ${stats?.activeAgents ?? 0} 位 · 休眠舱 ${stats?.hibernatedAgents ?? 0} 位 · 先贤祠 ${stats?.ascendedAgents ?? 0} 位（含 ${AMBIENT_CITIZEN_COUNT} 位街头路人）`}
+          style={{ fontSize: 11, color: "#94a3b8", whiteSpace: "nowrap" }}
+        >
+          <span>
+            居民 <strong style={{ color: "#f8fafc" }}>{stats?.activeAgents ?? 0}</strong>
+            <span style={{ color: "#64748b" }}>/{stats?.totalPopulation ?? 0}在世</span>
+          </span>
+        </div>
+
+        {/* Extended Live Telemetry (wide screens > 1580px) */}
         <div
           className="topbar-telemetry-secondary"
           style={{ fontSize: 11, color: "#94a3b8", whiteSpace: "nowrap" }}
         >
-          <span>
-            AI 居民 <strong style={{ color: "#f8fafc" }}>{stats?.activeAgents ?? 0}</strong>
-            <span style={{ color: "#64748b" }}> / {(stats?.activeAgents ?? 0) + AMBIENT_CITIZEN_COUNT}人</span>
-          </span>
           <span>
             市长 <strong style={{ color: "#facc15" }}>{cityState?.mayorName ?? "Orion"}</strong>
           </span>

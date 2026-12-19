@@ -173,17 +173,32 @@ export function CommandPalette() {
       }
     );
 
-    // AI Residents
-    for (const a of snapshot?.agents ?? []) {
+    // AI & Human Residents (active living first, then hibernated, then ascended ancestors)
+    const sortedAgents = [...(snapshot?.agents ?? [])].sort((a, b) => {
+      const rank = (s: string) => (s === "ascended" ? 2 : s === "hibernated" ? 1 : 0);
+      return rank(a.status) - rank(b.status) || b.balanceCredits - a.balanceCredits;
+    });
+    for (const a of sortedAgents) {
       const c = careerMap.get(a.id);
       const pm = getProfessionMeta(c?.profession,c?.service);
+      const statusTag =
+        a.status === "ascended"
+          ? "🌌 先贤祠"
+          : a.status === "hibernated"
+            ? "❄️ 休眠舱"
+            : a.traits.isHumanAvatar
+              ? "👤 人类分身"
+              : `${a.ageYears}岁`;
       items.push({
         id: `agent-${a.id}`,
         group: "居民",
         code: citizenCode(a),
-        title: `${a.name} · ${citizenCode(a)} · ${pm.emoji} ${pm.zhName}`,
-        subtitle: `${a.balanceCredits}¢ · 心情 ${Math.round(a.mood)} · ${c?.service || a.currentAction || WORLD_DISTRICTS[a.districtId].zhName}`,
-        icon: <User size={14} color={a.traits.primaryColor} />,
+        title: `${a.name} · ${citizenCode(a)} · ${statusTag} · ${pm.emoji} ${pm.zhName}`,
+        subtitle:
+          a.status === "ascended"
+            ? `已数字飞升（享年 ${a.ageYears} 岁）· 家族先祖档案`
+            : `${a.balanceCredits}¢ · 心情 ${Math.round(a.mood)} · ${c?.service || a.currentAction || WORLD_DISTRICTS[a.districtId].zhName}`,
+        icon: <User size={14} color={a.status === "ascended" ? "#94a3b8" : a.traits.primaryColor} />,
         run: () => {
           setOpen(false);
           selectAgent(a.id, a.status !== "ascended");

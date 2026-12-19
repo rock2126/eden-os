@@ -46,6 +46,7 @@ export function LeftDrawer() {
   const [eventFilter, setEventFilter] = useState<EventFilter>("all");
   const [citizenQuery, setCitizenQuery] = useState("");
   const [citizenSort, setCitizenSort] = useState<CitizenSort>("wealth");
+  const [citizenStatusFilter, setCitizenStatusFilter] = useState<"living" | "active" | "hibernated" | "ascended">("living");
 
   const [showPublishSvc, setShowPublishSvc] = useState(false);
   const [svcOwnerId, setSvcOwnerId] = useState("");
@@ -91,9 +92,17 @@ export function LeftDrawer() {
     return all.filter((e) => !ECONOMY_TYPES.has(e.type) && !ROMANCE_TYPES.has(e.type));
   }, [snapshot?.recentEvents, eventFilter]);
 
+  const livingCount = useMemo(() => agents.filter((a) => a.status !== "ascended").length, [agents]);
+  const hibernatedCount = useMemo(() => agents.filter((a) => a.status === "hibernated").length, [agents]);
+  const ascendedCount = useMemo(() => agents.filter((a) => a.status === "ascended").length, [agents]);
+
   const filteredCitizens = useMemo(() => {
     const q = citizenQuery.trim().toLowerCase();
     const list = agents.filter((a) => {
+      if (citizenStatusFilter === "living" && a.status === "ascended") return false;
+      if (citizenStatusFilter === "active" && (a.status === "ascended" || a.status === "hibernated")) return false;
+      if (citizenStatusFilter === "hibernated" && a.status !== "hibernated") return false;
+      if (citizenStatusFilter === "ascended" && a.status !== "ascended") return false;
       if (!q) return true;
       const career = careerMap.get(a.id);
       const careerZh = getProfessionMeta(career?.profession).zhName;
@@ -106,8 +115,9 @@ export function LeftDrawer() {
       );
     });
     return [...list].sort((a, b) => {
-      const ascOrder = Number(a.status === "ascended") - Number(b.status === "ascended");
-      if (ascOrder) return ascOrder;
+      const rank = (s: string) => (s === "ascended" ? 2 : s === "hibernated" ? 1 : 0);
+      const statusOrder = rank(a.status) - rank(b.status);
+      if (statusOrder) return statusOrder;
       const codeOrder=Number(matchesCitizenCode(citizenCode(b),q))-Number(matchesCitizenCode(citizenCode(a),q));
       if(codeOrder)return codeOrder;
       if (citizenSort === "mood") return b.mood - a.mood;
@@ -115,7 +125,7 @@ export function LeftDrawer() {
       if (citizenSort === "generation") return b.generation - a.generation || b.balanceCredits - a.balanceCredits;
       return b.balanceCredits - a.balanceCredits;
     });
-  }, [agents, citizenQuery, citizenSort, careerMap]);
+  }, [agents, citizenQuery, citizenSort, citizenStatusFilter, careerMap]);
 
   if (!leftDrawerOpen) return null;
 
@@ -848,6 +858,27 @@ export function LeftDrawer() {
         {/* TAB 6: SEARCHABLE CITIZEN ROSTER */}
         {leftTab === "citizens" && (
           <>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+              {(
+                [
+                  ["living", `在世 ${livingCount}`],
+                  ["active", `活跃 ${activeAgents.length}`],
+                  ["hibernated", `休眠 ${hibernatedCount}`],
+                  ["ascended", `先贤祠 ${ascendedCount}`],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setCitizenStatusFilter(id)}
+                  className={`pill-btn ${citizenStatusFilter === id ? "active" : ""}`}
+                  style={{ height: 24, padding: "0 9px", fontSize: 10 }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div style={{ display: "flex", gap: 6 }}>
               <div style={{ position: "relative", flex: 1 }}>
                 <Search
@@ -873,6 +904,10 @@ export function LeftDrawer() {
                 <option value="generation">按代数</option>
               </select>
             </div>
+
+            {filteredCitizens.length === 0 && (
+              <EmptyHint text="当前筛选条件下暂无居民，可切换上方「在世 / 休眠 / 先贤祠」标签查看。" />
+            )}
 
             {filteredCitizens.map((a, idx) => {
               const career = careerMap.get(a.id);

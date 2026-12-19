@@ -99,9 +99,13 @@ export function AgentInspector() {
   const [reflections, setReflections] = useState<ReflectionEntry[]>([]);
 
   const agents = snapshot?.agents ?? [];
+  const orderedAgents = useMemo(() => {
+    const rank = (s: string) => (s === "ascended" ? 2 : s === "hibernated" ? 1 : 0);
+    return [...agents].sort((a, b) => rank(a.status) - rank(b.status) || b.balanceCredits - a.balanceCredits);
+  }, [agents]);
   const myAvatar = myAvatarId ? agents.find((a) => a.id === myAvatarId) ?? null : null;
-  const agentIndex = agents.findIndex((a) => a.id === selectedAgentId);
-  const agent = agentIndex >= 0 ? agents[agentIndex] : null;
+  const agentIndex = orderedAgents.findIndex((a) => a.id === selectedAgentId);
+  const agent = agentIndex >= 0 ? orderedAgents[agentIndex] : null;
   const nowLabel = useLiveAction(selectedAgentId);
   const otherActiveAgents = agents.filter(
     (a) => a.id !== selectedAgentId && a.status !== "hibernated" && a.status !== "ascended"
@@ -216,9 +220,9 @@ export function AgentInspector() {
     .sort((a,b)=>priority(b)-priority(a));
 
   const cycleAgent = (delta: number) => {
-    if (agents.length <= 1) return;
-    const nextIdx = (agentIndex + delta + agents.length) % agents.length;
-    selectAgent(agents[nextIdx].id, isFollowing);
+    if (orderedAgents.length <= 1) return;
+    const nextIdx = (agentIndex + delta + orderedAgents.length) % orderedAgents.length;
+    selectAgent(orderedAgents[nextIdx].id, isFollowing);
   };
 
   const refreshAll = async () => {
@@ -497,10 +501,10 @@ export function AgentInspector() {
             onChange={(e) => selectAgent(e.target.value, isFollowing)}
             style={{ flex: 1, fontSize: 12, fontWeight: 700, padding: "4px 8px", minWidth: 0 }}
           >
-            {agents.map((a) => (
+            {orderedAgents.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} ({GENDER_META[a.gender].symbol}{a.traits.isHumanAvatar ? "永生" : `${a.ageYears}岁`}) · {citizenCode(a)} ·{" "}
-                {a.status === "ascended" ? "先贤祠" : `${a.balanceCredits}¢`}
+                {a.status === "ascended" ? "🌌先贤祠" : a.status === "hibernated" ? "❄️休眠" : `${a.balanceCredits}¢`}
               </option>
             ))}
           </select>

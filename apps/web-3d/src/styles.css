@@ -470,6 +470,18 @@ select:focus {
   border: 1px solid rgba(56, 189, 248, 0.32);
 }
 
+.topbar-telemetry-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
 .topbar-telemetry-secondary {
   display: inline-flex;
   align-items: center;
@@ -767,6 +779,9 @@ select:focus {
 }
 
 @media (max-width: 1080px) {
+  .topbar-telemetry-compact {
+    display: none;
+  }
   .topbar-presets-wrap .preset-optional {
     display: none;
   }
@@ -807,7 +822,7 @@ select:focus {
 
   .topbar-mobile-subbar-track {
     gap: 6px;
-    padding-right: 26px;
+    padding-right: 34px;
   }
 
   .mobile-only {
@@ -937,7 +952,8 @@ select:focus {
   }
 
   .toast-stack-shell {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 64px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 92px);
+    bottom: auto;
     max-width: calc(100vw - 20px);
   }
 

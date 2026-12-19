@@ -334,6 +334,22 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
     }
   };
 
+  const handleRevitalizeCity = async () => {
+    setBusy(true, "正在召唤新移民入驻伊甸城...");
+    try {
+      const res = await apiRequest<{ immigrated: number; revived: number; snapshot: WorldSnapshot }>("/api/world/revitalize", {
+        method: "POST",
+        body: JSON.stringify({ targetActiveAi: 12 }),
+      });
+      setSnapshot(res.snapshot);
+      setToast(`🚢 已有 ${res.immigrated + res.revived} 位活力居民抵达伊甸城，快去打招呼吧！`, "success");
+    } catch (e) {
+      setToast(`召唤失败: ${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePublishMoment = async () => {
     if (!myAvatar || momentText.trim().length < 2) return;
     setBusy(true, "发布赛博朋友圈...");
@@ -682,21 +698,20 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 12,
-          flexWrap: "wrap",
+          gap: 10,
           borderColor: `${myAvatar.traits.primaryColor}55`,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
           <div
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 13,
+              width: 42,
+              height: 42,
+              borderRadius: 12,
               background: `linear-gradient(135deg, ${myAvatar.traits.primaryColor}, ${myAvatar.traits.secondaryColor})`,
               display: "grid",
               placeItems: "center",
-              fontSize: 19,
+              fontSize: 18,
               fontWeight: 900,
               color: "#fff",
               flexShrink: 0,
@@ -705,14 +720,27 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
           >
             <ResidentPortrait className="resident-thumb" person={myAvatar}/>
           </div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#f8fafc" }}>
-              ★ {myAvatar.name}{" "}
-              <span style={{ fontSize: 11, color: "#facc15", fontWeight: 700 }}>
-                {myAvatar.balanceCredits.toLocaleString()}¢
-              </span>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: "#f8fafc", minWidth: 0 }}>
+                ★ {myAvatar.name}{" "}
+                <span style={{ fontSize: 11, color: "#facc15", fontWeight: 700 }}>
+                  {myAvatar.balanceCredits.toLocaleString()}¢
+                </span>
+              </div>
+              <button
+                onClick={() => {
+                  setMyAvatarId(null);
+                  setToast("已断开当前分身绑定，可创建新分身或重新认领", "info");
+                }}
+                className="btn-soft"
+                style={{ fontSize: 10, padding: "4px 8px", color: "#94a3b8", flexShrink: 0 }}
+                title="切换或新建另一个人类数字分身"
+              >
+                <LogOut size={11} /> 切换分身
+              </button>
             </div>
-            <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
+            <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 3, lineHeight: 1.4 }}>
               状态：<strong style={{ color: "#38bdf8" }}>{myAvatar.currentAction}</strong> · 精力{" "}
               <strong style={{ color: "#34d399" }}>{Math.round(myAvatar.energy)}</strong> · 心情{" "}
               <strong style={{ color: "#f472b6" }}>{Math.round(myAvatar.mood)}</strong> · 声望{" "}
@@ -720,18 +748,6 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
             </div>
           </div>
         </div>
-
-        <button
-          onClick={() => {
-            setMyAvatarId(null);
-            setToast("已断开当前分身绑定，可创建新分身或重新认领", "info");
-          }}
-          className="btn-soft"
-          style={{ fontSize: 11, color: "#94a3b8" }}
-          title="切换或新建另一个人类数字分身"
-        >
-          <LogOut size={12} /> 切换分身
-        </button>
       </div>
 
       {/* 4 Hub Sub-Tabs */}
@@ -763,18 +779,45 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
             <div style={{ fontSize: 12, fontWeight: 700, color: "#38bdf8" }}>
               选择互动对象（你的分身将走到 TA 身边面对面交流）
             </div>
-            <select value={effectiveTargetId} onChange={(e) => setTargetId(e.target.value)}>
-              {otherResidents.map((a) => {
-                const rel = relationMap.get(a.id);
-                const st = STAGE_LABEL[rel?.stage ?? "stranger"].label;
-                return (
-                  <option key={a.id} value={a.id}>
-                    {a.traits.isHumanAvatar ? "👤 " : ""}
-                    {a.name} ({GENDER_META[a.gender].symbol}{a.traits.isHumanAvatar ? "永生" : `${a.ageYears}岁`}) · {citizenCode(a)} · {occupation(a,snapshot?.careers)} · {st} {rel ? `${Math.round(rel.affinity)}好感` : ""}
-                  </option>
-                );
-              })}
-            </select>
+            {otherResidents.length === 0 ? (
+              <div
+                style={{
+                  padding: "12px",
+                  borderRadius: 10,
+                  background: "rgba(15, 23, 42, 0.72)",
+                  border: "1px dashed rgba(56, 189, 248, 0.35)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  fontSize: 11,
+                  color: "#cbd5e1",
+                }}
+              >
+                <div>当前暂无其他活跃居民在线（可能正在休眠或已荣归先贤祠）。</div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleRevitalizeCity}
+                  className="btn-primary"
+                  style={{ alignSelf: "flex-start", fontSize: 11, padding: "6px 12px" }}
+                >
+                  🚢 召唤新居民入驻伊甸城
+                </button>
+              </div>
+            ) : (
+              <select value={effectiveTargetId} onChange={(e) => setTargetId(e.target.value)}>
+                {otherResidents.map((a) => {
+                  const rel = relationMap.get(a.id);
+                  const st = STAGE_LABEL[rel?.stage ?? "stranger"].label;
+                  return (
+                    <option key={a.id} value={a.id}>
+                      {a.traits.isHumanAvatar ? "👤 " : ""}
+                      {a.name} ({GENDER_META[a.gender].symbol}{a.traits.isHumanAvatar ? "永生" : `${a.ageYears}岁`}) · {citizenCode(a)} · {occupation(a,snapshot?.careers)} · {st} {rel ? `${Math.round(rel.affinity)}好感` : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
 
             {selectedTarget && (
               <div

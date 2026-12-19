@@ -19,11 +19,14 @@ function MiniSparkline({
   const width = 360;
   const pts = values.length >= 2 ? values : [0, ...(values.length ? values : [0])];
   const min = Math.min(...pts);
-  const max = Math.max(...pts, min + 1);
+  const rawMax = Math.max(...pts);
+  const isFlat = rawMax - min < 1e-9;
+  const max = isFlat ? min + 1 : rawMax;
+  const yFor = (v: number) => (isFlat ? height / 2 : height - 10 - ((v - min) / (max - min)) * (height - 22));
   const path = pts
     .map((v, i) => {
       const x = (i / Math.max(1, pts.length - 1)) * (width - 16) + 8;
-      const y = height - 10 - ((v - min) / (max - min)) * (height - 22);
+      const y = yFor(v);
       return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
@@ -33,7 +36,7 @@ function MiniSparkline({
       <path d={path} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
       {pts.map((v, i) => {
         const x = (i / Math.max(1, pts.length - 1)) * (width - 16) + 8;
-        const y = height - 10 - ((v - min) / (max - min)) * (height - 22);
+        const y = yFor(v);
         return <circle key={i} cx={x} cy={y} r="3" fill={color} />;
       })}
     </svg>

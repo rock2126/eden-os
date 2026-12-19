@@ -39,7 +39,12 @@ export function BottomDock() {
     (snapshot?.lawsuits ?? []).filter((l) => l.status === "open").length;
   const openBounties = snapshot?.stats.openBounties ?? 0;
   const agents = snapshot?.agents ?? [];
-  const livingAgents = agents.filter((a) => a.status !== "ascended");
+  const livingAgents = agents
+    .filter((a) => a.status !== "ascended")
+    .sort((a, b) => Number(a.status === "hibernated") - Number(b.status === "hibernated"));
+  const activeCount = livingAgents.filter((a) => a.status !== "hibernated").length;
+  const hibernatedCount = livingAgents.length - activeCount;
+  const ascendedCount = agents.length - livingAgents.length;
   const myAvatar = myAvatarId ? livingAgents.find((a) => a.id === myAvatarId) ?? null : null;
   const quickPortraits = livingAgents.slice(0, 5);
   const extraCount = Math.max(0, livingAgents.length - quickPortraits.length);
@@ -79,11 +84,11 @@ export function BottomDock() {
       {/* Compact Citizens button for mobile & tablet where portrait strip is collapsed */}
       <button
         onClick={() => toggleDrawerGroup("citizens", ["citizens"])}
-        title="AI 居民名册与财富排行"
+        title={`AI 居民名册（活跃 ${activeCount} · 休眠 ${hibernatedCount} · 先贤祠 ${ascendedCount}）`}
         className={`dock-item dock-citizens-compact ${leftDrawerOpen && leftTab === "citizens" ? "active" : ""}`}
       >
         <Users size={16} color="#a78bfa" />
-        <span>居民 ({livingAgents.length})</span>
+        <span>居民 ({hibernatedCount > 0 ? `${activeCount}/${livingAgents.length}` : activeCount})</span>
       </button>
 
       {/* World Feed & Social */}

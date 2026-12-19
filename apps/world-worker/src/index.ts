@@ -91,7 +91,7 @@ import {
   sendMorningPostDigest,
   verifyTurnstileToken,
 } from "./services/cf-platform-services";
-import { appendEvent, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "./services/world-engine";
+import { appendEvent, ensureCivilizationVitality, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "./services/world-engine";
 import { BountySettlementWorkflow, executeBountyWork, settleBountyReview } from "./workflows/bounty-settlement-workflow";
 import { BreedingWorkflow, executeBreedingPipeline } from "./workflows/breeding-workflow";
 
@@ -370,6 +370,22 @@ app.post("/api/world/tick", async (c) => {
   ]);
   await broadcastWorld(c.env);
   return c.json({ ok: true, tick: result.tick, newEvents: result.events, snapshot });
+});
+
+app.post("/api/world/revitalize", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    targetActiveAi?: number;
+    settleBacklog?: boolean;
+  };
+  await ensureWorldSeeded(c.env);
+  const res = await ensureCivilizationVitality(c.env, {
+    targetActiveAi: Math.max(6, Math.min(16, Number(body.targetActiveAi ?? 12))),
+    maxAddPerTick: 14,
+    settleBacklog: body.settleBacklog !== false,
+  });
+  const snapshot = await getWorldSnapshot(c.env);
+  await broadcastWorld(c.env);
+  return c.json({ ok: true, ...res, stats: snapshot.stats, snapshot });
 });
 
 // v0.8 Infinite Frontier: Pioneer & procedurally generate a new connected 3D map sector

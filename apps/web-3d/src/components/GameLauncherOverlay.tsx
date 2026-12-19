@@ -133,7 +133,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
     const stages=[
       {label:total?`城市材质与人物模型  ${loaded} / ${total}`:"城市材质与人物模型",done:!loading&&sceneReady},
       {label:"渲染第一帧城市场景",done:sceneReady},
-      {label:snapshot?`同步 ${snapshot.agents.length} 位居民`:allowPreview?"居民服务暂未连接，先进入城市预览":"连接居民与城市数据",done:!!snapshot},
+      {label:snapshot?`同步 ${snapshot.stats.activeAgents} 位活跃居民（在世 ${snapshot.stats.totalPopulation} · 先贤 ${snapshot.stats.ascendedAgents ?? 0}）`:allowPreview?"居民服务暂未连接，先进入城市预览":"连接居民与城市数据",done:!!snapshot},
     ];
     const pct=Math.round(100*((total?Math.min(1,loaded/total):Number(sceneReady))+Number(sceneReady)+Number(!!snapshot))/3);
     return (

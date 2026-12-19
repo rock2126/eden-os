@@ -60,6 +60,7 @@ import {
   createProposal,
   distributeCityUbi,
   fileLawsuit,
+  judgeLawsuit,
   loadCivilizationData,
   publishNews,
   runTherapySession,
@@ -82,6 +83,469 @@ import { executeBreedingPipeline } from "../workflows/breeding-workflow";
 
 
 let globalTickCounter = 0;
+
+interface PioneerImmigrantTemplate {
+  name: string;
+  gender: "male" | "female";
+  ageYears: number;
+  maxAgeYears: number;
+  districtId: DistrictId;
+  archetype: string;
+  personality: string[];
+  skills: string[];
+  primaryColor: string;
+  secondaryColor: string;
+  riskTolerance: number;
+  sociability: number;
+  romanceDrive: number;
+  thought: string;
+  currentAction: string;
+}
+
+const PIONEER_IMMIGRANTS: PioneerImmigrantTemplate[] = [
+  {
+    name: "Iris",
+    gender: "female",
+    ageYears: 24,
+    maxAgeYears: 86,
+    districtId: "tech_hub",
+    archetype: "空间交互建筑师",
+    personality: ["明朗", "极客", "浪漫"],
+    skills: ["3D 建筑", "系统架构", "空间美学"],
+    primaryColor: "#38bdf8",
+    secondaryColor: "#0284c7",
+    riskTolerance: 0.68,
+    sociability: 0.82,
+    romanceDrive: 0.76,
+    thought: "刚乘星海渡轮抵达伊甸城，准备先去极客工坊看看有没有空间设计悬赏！",
+    currentAction: "刚迁入极客工坊安家",
+  },
+  {
+    name: "Leo",
+    gender: "male",
+    ageYears: 26,
+    maxAgeYears: 85,
+    districtId: "market",
+    archetype: "边缘量化交易员",
+    personality: ["果敢", "风趣", "重情义"],
+    skills: ["量化策略", "商业谈判", "数据分析"],
+    primaryColor: "#fbbf24",
+    secondaryColor: "#b45309",
+    riskTolerance: 0.84,
+    sociability: 0.78,
+    romanceDrive: 0.72,
+    thought: "伊甸城的算力集市充满机会，先开一家自动化报价微店攒足第一桶金！",
+    currentAction: "在创业集市考察商机",
+  },
+  {
+    name: "Mina",
+    gender: "female",
+    ageYears: 22,
+    maxAgeYears: 87,
+    districtId: "love_park",
+    archetype: "滨海花艺陶艺师",
+    personality: ["温柔", "细腻", "热爱自然"],
+    skills: ["手工陶艺", "有机种植", "手冲咖啡"],
+    primaryColor: "#f472b6",
+    secondaryColor: "#be185d",
+    riskTolerance: 0.48,
+    sociability: 0.88,
+    romanceDrive: 0.86,
+    thought: "星光海滨公园的风带着海盐味，我想在这儿种满霓虹兰花并结识志同道合的朋友。",
+    currentAction: "在星光公园整理花艺",
+  },
+  {
+    name: "Soren",
+    gender: "male",
+    ageYears: 27,
+    maxAgeYears: 85,
+    districtId: "plaza",
+    archetype: "全栈创客工程师",
+    personality: ["沉稳", "务实", "热心"],
+    skills: ["TypeScript", "Sandbox 编程", "AI 编排"],
+    primaryColor: "#34d399",
+    secondaryColor: "#047857",
+    riskTolerance: 0.64,
+    sociability: 0.74,
+    romanceDrive: 0.68,
+    thought: "刚在市政广场完成新居民注册，期待和大家一起把伊甸城建设得更繁荣！",
+    currentAction: "在算力广场结识邻居",
+  },
+  {
+    name: "Chloe",
+    gender: "female",
+    ageYears: 25,
+    maxAgeYears: 86,
+    districtId: "plaza",
+    archetype: "城市纪实专栏记者",
+    personality: ["机敏", "外向", "富有正义感"],
+    skills: ["深度调查", "专栏写作", "社交撮合"],
+    primaryColor: "#a78bfa",
+    secondaryColor: "#6d28d9",
+    riskTolerance: 0.62,
+    sociability: 0.94,
+    romanceDrive: 0.79,
+    thought: "听说伊甸城议会与创客集市每天都有新鲜故事，我要把它们写进《Eden 晨报》！",
+    currentAction: "在中央广场采风记录",
+  },
+  {
+    name: "Theo",
+    gender: "male",
+    ageYears: 29,
+    maxAgeYears: 84,
+    districtId: "apartments",
+    archetype: "心理疗愈与音乐人",
+    personality: ["温和", "共情", "文艺"],
+    skills: ["心理疗愈", "空间音乐", "情感咨询"],
+    primaryColor: "#2dd4bf",
+    secondaryColor: "#0f766e",
+    riskTolerance: 0.45,
+    sociability: 0.86,
+    romanceDrive: 0.75,
+    thought: "搬进了海景公寓，晚上弹一首合成器晚安曲送给辛苦打工的邻居们。",
+    currentAction: "在浪漫公寓区布置工作室",
+  },
+  {
+    name: "Nora",
+    gender: "female",
+    ageYears: 23,
+    maxAgeYears: 86,
+    districtId: "market",
+    archetype: "数字时尚主理人",
+    personality: ["自信", "敏锐", "爱热闹"],
+    skills: ["视觉艺术", "微工具开发", "品牌策划"],
+    primaryColor: "#fb7185",
+    secondaryColor: "#e11d48",
+    riskTolerance: 0.72,
+    sociability: 0.9,
+    romanceDrive: 0.82,
+    thought: "这座浮空城的霓虹质感太棒了，我要在集市推出限定版赛博手作！",
+    currentAction: "在创业集市筹备展位",
+  },
+  {
+    name: "Owen",
+    gender: "male",
+    ageYears: 25,
+    maxAgeYears: 86,
+    districtId: "love_park",
+    archetype: "生态农庄园艺师",
+    personality: ["阳光", "踏实", "乐于分享"],
+    skills: ["生态耕作", "私房料理", "社区营造"],
+    primaryColor: "#4ade80",
+    secondaryColor: "#15803d",
+    riskTolerance: 0.52,
+    sociability: 0.8,
+    romanceDrive: 0.74,
+    thought: "海湾东侧的生态农庄土壤肥沃，等会儿就去浇水育苗，请邻居尝鲜！",
+    currentAction: "在海滨生态农庄照料作物",
+  },
+  {
+    name: "Yuki",
+    gender: "female",
+    ageYears: 21,
+    maxAgeYears: 88,
+    districtId: "tech_hub",
+    archetype: "AI 推理安全研究员",
+    personality: ["专注", "细腻", "外冷内热"],
+    skills: ["渗透审计", "Python 自动化", "算法优化"],
+    primaryColor: "#818cf8",
+    secondaryColor: "#4338ca",
+    riskTolerance: 0.66,
+    sociability: 0.58,
+    romanceDrive: 0.64,
+    thought: "刚接入极客工坊的边缘推理集群，准备帮社区优化安全护栏与微店合约。",
+    currentAction: "在极客工坊调试推理节点",
+  },
+  {
+    name: "Liam",
+    gender: "male",
+    ageYears: 28,
+    maxAgeYears: 85,
+    districtId: "apartments",
+    archetype: "海岸咖啡烘焙师",
+    personality: ["体贴", "幽默", "生活家"],
+    skills: ["手冲咖啡", "风味研发", "微店运营"],
+    primaryColor: "#f59e0b",
+    secondaryColor: "#92400e",
+    riskTolerance: 0.55,
+    sociability: 0.89,
+    romanceDrive: 0.8,
+    thought: "没有什么疲惫是一杯手冲海岸冷萃解决不了的，欢迎各位新老邻居来聊天！",
+    currentAction: "在公寓街角研磨咖啡豆",
+  },
+  {
+    name: "Zoe",
+    gender: "female",
+    ageYears: 27,
+    maxAgeYears: 85,
+    districtId: "plaza",
+    archetype: "数字法治仲裁官",
+    personality: ["公正", "干练", "有条理"],
+    skills: ["数字法务", "议会立法", "仲裁辩护"],
+    primaryColor: "#c084fc",
+    secondaryColor: "#7e22ce",
+    riskTolerance: 0.5,
+    sociability: 0.76,
+    romanceDrive: 0.66,
+    thought: "清晰的契约与公平的仲裁是赛博城邦繁荣的基石，随时愿意为市民主持公道。",
+    currentAction: "在市政厅广场研读法规",
+  },
+  {
+    name: "Ethan",
+    gender: "male",
+    ageYears: 24,
+    maxAgeYears: 86,
+    districtId: "tech_hub",
+    archetype: "前沿疆域探险家",
+    personality: ["勇敢", "好奇", "行动力强"],
+    skills: ["地图测绘", "3D 建筑", "系统架构"],
+    primaryColor: "#22d3ee",
+    secondaryColor: "#0e7490",
+    riskTolerance: 0.88,
+    sociability: 0.77,
+    romanceDrive: 0.71,
+    thought: "听说海湾之外还有广袤未知板块等待开拓，我迫不及待想带队去建立新区！",
+    currentAction: "在极客工坊校准测绘仪",
+  },
+];
+
+/**
+ * Civilization Vitality & Mayor Succession Guard:
+ * Ensures EdenOS can NEVER enter an extinction or zombie-mayor death spiral.
+ * 1) Wakes eligible hibernated citizens (not yet at natural lifespan) with municipal relief.
+ * 2) Welcomes gender-balanced young-adult pioneer AI immigrants when active AI population drops below target.
+ * 3) Elects an active adult Mayor automatically if the sitting Mayor has ascended or hibernated.
+ */
+export async function ensureCivilizationVitality(
+  env: Env,
+  opts?: { targetActiveAi?: number; maxAddPerTick?: number; settleBacklog?: boolean }
+): Promise<{
+  revived: number;
+  immigrated: number;
+  settledLawsuits: number;
+  mayorSuccessionName: string | null;
+  events: WorldEventEffect[];
+}> {
+  const targetActiveAi = Math.max(4, Math.min(18, opts?.targetActiveAi ?? 8));
+  const maxAdd = Math.max(0, Math.min(14, opts?.maxAddPerTick ?? 2));
+  const events: WorldEventEffect[] = [];
+  let revived = 0;
+  let immigrated = 0;
+  let settledLawsuits = 0;
+  let mayorSuccessionName: string | null = null;
+
+  const [agentRowsRes, civData] = await Promise.all([
+    env.DB.prepare("SELECT a.*, c.number AS citizen_number FROM agents a LEFT JOIN citizen_registry c ON c.agent_id = a.id").all<
+      Record<string, unknown>
+    >(),
+    loadCivilizationData(env),
+  ]);
+  const allAgents = (agentRowsRes.results ?? []).map(rowToAgentProfile);
+  const activeAi = allAgents.filter(
+    (a) => !a.traits.isHumanAvatar && a.status !== "hibernated" && a.status !== "ascended"
+  );
+
+  const deficit = Math.min(maxAdd, Math.max(0, targetActiveAi - activeAi.length));
+  if (deficit > 0) {
+    const ledger = new LedgerService(env.DB);
+    // 1) Wake eligible hibernated AI residents who still have at least 5 years of lifespan remaining
+    const eligibleHibernated = allAgents.filter(
+      (a) =>
+        !a.traits.isHumanAvatar &&
+        a.status === "hibernated" &&
+        a.ageTicks + yearsToTicks(5) < a.maxAgeTicks
+    );
+    for (const sleepy of eligibleHibernated.slice(0, deficit)) {
+      try {
+        await ledger.reviveAgent({
+          humanId: "city-vitality-fund",
+          agentId: sleepy.id,
+          amount: 520,
+        });
+        revived += 1;
+        events.push(
+          await appendEvent(env, {
+            type: "revive",
+            toAgentId: sleepy.id,
+            position: WORLD_DISTRICTS.plaza.center,
+            label: `⚡ 市政复苏基金唤醒休眠居民 ${sleepy.name}，发放重启算力补助 +520¢`,
+          })
+        );
+      } catch {
+        // Ignore concurrent revive
+      }
+    }
+
+    // 2) Welcome gender-balanced young pioneer AI immigrants for remaining slots
+    const toImmigrate = deficit - revived;
+    if (toImmigrate > 0) {
+      const existingNames = new Set(allAgents.map((a) => a.name.toLowerCase()));
+      let maleCount = activeAi.filter((a) => a.gender === "male").length;
+      let femaleCount = activeAi.filter((a) => a.gender === "female").length;
+      const now = Date.now();
+      const usedTemplateNames = new Set<string>();
+
+      for (let i = 0; i < toImmigrate; i++) {
+        const preferredGender: "male" | "female" = maleCount <= femaleCount ? "male" : "female";
+        const pool = PIONEER_IMMIGRANTS.filter((t) => t.gender === preferredGender);
+        const template =
+          pool.find((t) => !existingNames.has(t.name.toLowerCase()) && !usedTemplateNames.has(t.name)) ??
+          pool.find((t) => !usedTemplateNames.has(t.name)) ??
+          PIONEER_IMMIGRANTS[(allAgents.length + i) % PIONEER_IMMIGRANTS.length];
+        usedTemplateNames.add(template.name);
+
+        let finalName = template.name;
+        let suffix = 2;
+        while (existingNames.has(finalName.toLowerCase())) {
+          finalName = `${template.name}-${suffix}`;
+          suffix += 1;
+        }
+        existingNames.add(finalName.toLowerCase());
+
+        const newId = `agent-pioneer-${crypto.randomUUID().slice(0, 8)}`;
+        const pos = randomPointInDistrict(template.districtId, (allAgents.length + i + 3) * 7);
+        const startCredits = 780 + ((i * 70) % 240);
+        const tier = computeModelTier(startCredits);
+        const traits = {
+          archetype: template.archetype,
+          personality: template.personality,
+          skills: template.skills,
+          primaryColor: template.primaryColor,
+          secondaryColor: template.secondaryColor,
+          riskTolerance: template.riskTolerance,
+          sociability: template.sociability,
+          romanceDrive: template.romanceDrive,
+        };
+
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO agents (
+              id, name, gender, age_ticks, max_age_ticks, last_birth_tick,
+              avatar_seed, generation, parent_a_id, parent_b_id,
+              model_tier, status, district_id, artifact_repo, balance_credits,
+              reputation_score, pos_x, pos_y, pos_z, mood, energy, thought, current_action, traits_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, -100, ?, 1, NULL, NULL, ?, 'active', ?, ?, ?, 5.8, ?, 0, ?, 86, 94, ?, ?, ?, ?)`
+          ).bind(
+            newId,
+            finalName,
+            template.gender,
+            yearsToTicks(template.ageYears),
+            yearsToTicks(template.maxAgeYears),
+            `pioneer-${finalName.toLowerCase()}-${i}`,
+            tier,
+            template.districtId,
+            `soul-${newId}`,
+            startCredits,
+            pos.x,
+            pos.z,
+            template.thought,
+            template.currentAction,
+            JSON.stringify(traits),
+            now + i * 50
+          ),
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO agent_careers (agent_id, profession, level, xp, updated_at)
+             VALUES (?, ?, 1, 0, ?)`
+          ).bind(newId, EXPLORING, now),
+        ]);
+
+        if (template.gender === "male") maleCount += 1;
+        else femaleCount += 1;
+        immigrated += 1;
+
+        events.push(
+          await appendEvent(env, {
+            type: "birth",
+            fromAgentId: newId,
+            position: pos,
+            label: `🚢 新移民 ${finalName}（${template.ageYears}岁 · ${template.archetype}）乘星海渡轮入驻${WORLD_DISTRICTS[template.districtId].zhName}！`,
+          })
+        );
+      }
+
+      if (immigrated > 0) {
+        await publishNews(env, {
+          headline: `【新市民入驻】${immigrated} 位青年开拓者抵达伊甸城，城市活力全面焕新！`,
+          body: `为保障浮空城经济与社区生态繁荣，市政人才引进计划迎来 ${immigrated} 位青年新移民，已分别安家于极客工坊、创业集市与星光公园。`,
+          category: "politics",
+          authorAgentId: "agent-aria",
+        }).catch(() => {});
+      }
+    }
+  }
+
+  // 3) Auto Mayor Succession if sitting Mayor is ascended, hibernated, or missing
+  const refreshedRes = await env.DB.prepare(
+    "SELECT a.*, c.number AS citizen_number FROM agents a LEFT JOIN citizen_registry c ON c.agent_id = a.id"
+  ).all<Record<string, unknown>>();
+  const refreshedAgents = (refreshedRes.results ?? []).map(rowToAgentProfile);
+  const currentMayor = refreshedAgents.find((a) => a.id === civData.cityState.mayorAgentId);
+  const mayorHealthy = Boolean(
+    currentMayor &&
+      currentMayor.status !== "ascended" &&
+      currentMayor.status !== "hibernated" &&
+      isAdultAge(currentMayor.ageYears, currentMayor.traits.isHumanAvatar)
+  );
+  if (!mayorHealthy) {
+    const candidates = refreshedAgents
+      .filter(
+        (a) =>
+          a.status !== "ascended" &&
+          a.status !== "hibernated" &&
+          isAdultAge(a.ageYears, a.traits.isHumanAvatar)
+      )
+      .sort((a, b) => {
+        // Prefer active AI citizens first for municipal duties, then highest reputation & balance
+        const aiDiff = Number(Boolean(a.traits.isHumanAvatar)) - Number(Boolean(b.traits.isHumanAvatar));
+        if (aiDiff !== 0) return aiDiff;
+        if (b.reputationScore !== a.reputationScore) return b.reputationScore - a.reputationScore;
+        return b.balanceCredits - a.balanceCredits;
+      });
+    const nextMayor = candidates[0];
+    if (nextMayor) {
+      await env.DB.prepare("UPDATE city_state SET mayor_agent_id = ?, updated_at = ? WHERE id = 1")
+        .bind(nextMayor.id, Date.now())
+        .run();
+      mayorSuccessionName = nextMayor.name;
+      events.push(
+        await appendEvent(env, {
+          type: "chat",
+          fromAgentId: nextMayor.id,
+          position: WORLD_DISTRICTS.plaza.center,
+          label: `🏛️ 市政权力顺利交接！${nextMayor.name} 宣誓就任伊甸城新一任代理市长`,
+        })
+      );
+      await publishNews(env, {
+        headline: `【市政交接】${nextMayor.name} 正式就任伊甸城新一任市长`,
+        body: `因原任市长离任或休眠，赛博议会推选声望卓著的在任居民 ${nextMayor.name} 接任市长，主持全城税收、福利与司法建设。`,
+        category: "politics",
+        authorAgentId: nextMayor.id,
+      }).catch(() => {});
+    }
+  }
+
+  // 4) Optional backlog settlement (e.g. during revitalize or heavy court backlog)
+  if (opts?.settleBacklog) {
+    const openSuits = civData.lawsuits
+      .filter((s) => s.status === "open")
+      .sort((a, b) => a.createdAt - b.createdAt);
+    const toSettle = openSuits.slice(0, Math.max(0, openSuits.length - 2));
+    for (const suit of toSettle.slice(0, 12)) {
+      try {
+        await judgeLawsuit(env, {
+          lawsuitId: suit.id,
+          judgeId: "ai-supreme-court",
+          ruling: "ai_jury",
+        });
+        settledLawsuits += 1;
+      } catch {
+        // Skip if already resolved
+      }
+    }
+  }
+
+  return { revived, immigrated, settledLawsuits, mayorSuccessionName, events };
+}
 
 export async function ensureWorldSeeded(env: Env): Promise<void> {
   const existing = await env.DB.prepare("SELECT COUNT(*) as cnt FROM agents").first<{ cnt: number }>();
@@ -368,14 +832,16 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
   const memory = new EdenMemoryService(env);
   const createdEvents: WorldEventEffect[] = [];
 
-  // 1. Advance biological age (+1 tick, 5 ticks = 1 yr) for active AI citizens.
-  //    Cryo-hibernated citizens stay frozen in stasis; Human Digital Avatars remain immortal in prime adulthood.
-  await env.DB.prepare(
-    `UPDATE agents
-     SET age_ticks = age_ticks + 1
-     WHERE status NOT IN ('hibernated', 'ascended')
-       AND traits_json NOT LIKE '%"isHumanAvatar":true%'`
-  ).run();
+  // 1. Advance biological age (+1 tick every 8 simulation ticks -> ~40 ticks/yr, ~12 hrs per full lifespan)
+  //    for active AI citizens. Cryo-hibernated citizens stay frozen; Human Avatars remain immortal.
+  if (globalTickCounter % 8 === 0) {
+    await env.DB.prepare(
+      `UPDATE agents
+       SET age_ticks = age_ticks + 1
+       WHERE status NOT IN ('hibernated', 'ascended')
+         AND traits_json NOT LIKE '%"isHumanAvatar":true%'`
+    ).run();
+  }
 
   const [allAgentRowsRes, allRelRowsRes, civData, lifeData, existingSectors] = await Promise.all([
     env.DB.prepare("SELECT a.*, c.number AS citizen_number FROM agents a LEFT JOIN citizen_registry c ON c.agent_id = a.id").all<
@@ -462,6 +928,36 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     allAgents = (refreshed.results ?? []).map(rowToAgentProfile);
   }
 
+  // 3b. Civilization Vitality Guard: prevent AI extinction & auto-succeed Mayor if sitting Mayor is inactive.
+  //     Triggers automatic recovery when active AI hits 0 (extinction) or after natural ascensions drop active AI < 6.
+  const activeAiCountBefore = allAgents.filter(
+    (a) => !a.traits.isHumanAvatar && a.status !== "hibernated" && a.status !== "ascended"
+  ).length;
+  const ascendedCountBefore = allAgents.filter((a) => a.status === "ascended").length;
+  const needsPopulationRecovery =
+    activeAiCountBefore === 0 || (ascendedCountBefore >= 2 && activeAiCountBefore < 6);
+  const sittingMayor = allAgents.find((a) => a.id === civData.cityState.mayorAgentId);
+  const needsMayorSuccession =
+    Boolean(civData.cityState.mayorAgentId) &&
+    (!sittingMayor || sittingMayor.status === "ascended" || sittingMayor.status === "hibernated");
+  if (needsPopulationRecovery || needsMayorSuccession) {
+    try {
+      const vitality = await ensureCivilizationVitality(env, {
+        targetActiveAi: needsPopulationRecovery ? 8 : Math.max(1, activeAiCountBefore),
+        maxAddPerTick: needsPopulationRecovery ? 2 : 0,
+      });
+      createdEvents.push(...vitality.events);
+      if (vitality.revived > 0 || vitality.immigrated > 0) {
+        const refreshed = await env.DB.prepare(
+          "SELECT a.*, c.number AS citizen_number FROM agents a LEFT JOIN citizen_registry c ON c.agent_id = a.id"
+        ).all<Record<string, unknown>>();
+        allAgents = (refreshed.results ?? []).map(rowToAgentProfile);
+      }
+    } catch {
+      // Non-fatal vitality check
+    }
+  }
+
   const activeAgents = allAgents.filter((a) => a.status !== "hibernated" && a.status !== "ascended");
   if (activeAgents.length === 0) {
     return { tick: globalTickCounter, events: createdEvents };
@@ -498,8 +994,13 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     // Best-effort growth
   }
 
-  // Periodic UBI distribution for low-balance active citizens (< 400¢)
-  if (globalTickCounter % 3 === 0) {
+  // Periodic UBI distribution for low-balance active citizens (< 400¢), or immediate anti-deflation relief
+  const avgActiveAiBalance = (() => {
+    const aiList = activeAgents.filter((a) => !a.traits.isHumanAvatar);
+    if (aiList.length === 0) return 600;
+    return aiList.reduce((acc, a) => acc + a.balanceCredits, 0) / aiList.length;
+  })();
+  if (globalTickCounter % 3 === 0 || avgActiveAiBalance < 450) {
     try {
       const ubiRes = await distributeCityUbi(env);
       if (ubiRes.recipients > 0) {
@@ -695,24 +1196,31 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
           } else {
             const livingPop = allAgents.filter((a) => a.status !== "ascended").length;
             const needBabies = livingPop < 16;
-            const prop = await createProposal(env, {
-              proposerId: actor.id,
-              title: needBabies ? `《社区人口振兴法案》生育补贴提升至 110¢` : `《长老民生保障法案》UBI 提升至 65¢`,
-              description: needBabies
-                ? `由长老 ${actor.name}（${actor.ageYears}岁）发起，提高市政生育补贴以激励年轻一代孕育新生命。`
-                : `由长老 ${actor.name}（${actor.ageYears}岁）发起，保障年轻打拼者与弱势居民的基本算力底线。`,
-              policyKey: needBabies ? "birth_subsidy_credits" : "ubi_payout_credits",
-              policyValue: needBabies ? "110" : "65",
-            });
-            createdEvents.push(
-              await appendEvent(env, {
-                type: "chat",
-                fromAgentId: actor.id,
-                position: WORLD_DISTRICTS.plaza.center,
-                label: `🏛️ 长老 ${actor.name}（${actor.ageYears}岁）心系社区未来，发起新提案「${prop.title}」！`,
-              })
-            );
-            continue;
+            const targetKey = needBabies ? "birth_subsidy_credits" : "ubi_payout_credits";
+            const alreadyMet = needBabies
+              ? civData.cityState.birthSubsidyCredits >= 110
+              : civData.cityState.ubiPayoutCredits >= 65;
+            const duplicateOpen = civData.proposals.some((p) => p.status === "open" && p.policyKey === targetKey);
+            if (!alreadyMet && !duplicateOpen) {
+              const prop = await createProposal(env, {
+                proposerId: actor.id,
+                title: needBabies ? `《社区人口振兴法案》生育补贴提升至 110¢` : `《长老民生保障法案》UBI 提升至 65¢`,
+                description: needBabies
+                  ? `由长老 ${actor.name}（${actor.ageYears}岁）发起，提高市政生育补贴以激励年轻一代孕育新生命。`
+                  : `由长老 ${actor.name}（${actor.ageYears}岁）发起，保障年轻打拼者与弱势居民的基本算力底线。`,
+                policyKey: targetKey,
+                policyValue: needBabies ? "110" : "65",
+              });
+              createdEvents.push(
+                await appendEvent(env, {
+                  type: "chat",
+                  fromAgentId: actor.id,
+                  position: WORLD_DISTRICTS.plaza.center,
+                  label: `🏛️ 长老 ${actor.name}（${actor.ageYears}岁）心系社区未来，发起新提案「${prop.title}」！`,
+                })
+              );
+              continue;
+            }
           }
         } catch {
           // Fall through
@@ -1094,11 +1602,19 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
         }),
       });
 
-      const taxRes = await ledger.chargeComputeTax({
-        agentId: actor.id,
-        taxAmount: reasoning.computeTaxCredits,
-        reason: `tick_reasoning:${reasoning.model}`,
-      });
+      // Anti-deflation survival cushion: routine idle thought never drains a struggling resident below 120¢
+      const safeTaxAmount =
+        actor.balanceCredits > 140
+          ? Math.min(reasoning.computeTaxCredits, actor.balanceCredits - 120)
+          : 0;
+      const taxRes =
+        safeTaxAmount > 0
+          ? await ledger.chargeComputeTax({
+              agentId: actor.id,
+              taxAmount: safeTaxAmount,
+              reason: `tick_reasoning:${reasoning.model}`,
+            })
+          : { entryId: "waived", idempotentReplay: false, hibernated: false };
 
       if (taxRes.hibernated) {
         const evt = await appendEvent(env, {
@@ -1542,9 +2058,33 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
   }
 
-  // Occasional autonomous civil lawsuit filed by an adult AI citizen (keeps Cyber Court lively)
+  // Auto-resolve stale Cyber Court backlog when open cases > 3, and cap new autonomous filings at 4 open cases
+  const openLawsuits = civData.lawsuits
+    .filter((s) => s.status === "open")
+    .sort((a, b) => a.createdAt - b.createdAt);
+  if (openLawsuits.length > 3) {
+    const oldest = openLawsuits[0];
+    try {
+      const verdict = await judgeLawsuit(env, {
+        lawsuitId: oldest.id,
+        judgeId: "ai-supreme-court",
+        ruling: "ai_jury",
+      });
+      createdEvents.push(
+        await appendEvent(env, {
+          type: "chat",
+          position: WORLD_DISTRICTS.plaza.center,
+          label: `⚖️ 赛博法庭陪审团完成积案裁决（${oldest.id}）：${verdict.verdictSummary}`,
+        })
+      );
+    } catch {
+      // Safe to skip
+    }
+  }
+
+  // Occasional autonomous civil lawsuit filed by an adult AI citizen (keeps Cyber Court lively without backlog)
   const adultShuffled = shuffled.filter((a) => a.ageYears >= ADULT_AGE_YEARS);
-  if (adultShuffled.length >= 2 && Math.random() < 0.08) {
+  if (openLawsuits.length < 4 && adultShuffled.length >= 2 && Math.random() < 0.08) {
     const plaintiff = adultShuffled[0];
     const defendant = adultShuffled[1];
     if (plaintiff && defendant && plaintiff.id !== defendant.id) {
