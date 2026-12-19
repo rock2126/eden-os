@@ -224,7 +224,12 @@ export function createAthlete(mesh:SkinnedMesh){
     const t=clock.rest,id=p.id;
     if(blend<1){
       pose(p,racket);
-      if(!blend)return;
+      if(!blend){
+        // A hidden tab or an offscreen update can skip the entire
+        // walk from the bench. Do not carry the seat into a lunge.
+        gait.seat.y=0;
+        return;
+      }
       before.save();
       base.copy(hips.position);
       priorRacket.copy(racket.quaternion);

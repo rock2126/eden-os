@@ -69,6 +69,19 @@ describe("West Bay tennis",()=>{
     }
   });
 
+  it("releases the seated skin constraint when a frame jumps straight back to a stroke",()=>{
+    for(const id of [0,1]){
+      const {mesh,body,racket}=actors[id];
+      const gait=createGait(mesh,53,{value:0});
+      const sit=practiceTime(pauseAt+16);
+      body.recover(practicePosition(id,sit),sit,racket,gait,.21);
+      expect(gait.seat.y).toBe(1);
+      const stroke=practiceTime(contacts[id].time-.237);
+      body.recover(practicePosition(id,stroke),stroke,racket,gait,.21);
+      expect(gait.seat.y).toBe(0);
+    }
+  });
+
   it("keeps the support foot planted and has no crossed legs or airborne frames",()=>{
     const fps=120;
     for(const id of [0,1]){
