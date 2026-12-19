@@ -88,6 +88,8 @@ export interface Env {
 
   // Runtime vars & optional secrets
   EDEN_ENV?: string;
+  EDEN_WAF_MODE?: "enforce" | "log" | "off";
+  EDEN_ADMIN_TOKEN?: string;
   AI_GATEWAY_ID?: string;
   CF_ACCOUNT_ID?: string;
   DEFAULT_GEMINI_MODEL?: string;

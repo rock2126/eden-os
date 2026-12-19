@@ -76,6 +76,7 @@ import {
   moveHumanAvatar,
   postAsHumanAvatar,
 } from "./services/human-avatar-engine";
+import { getWafProgramStatus, securityHeadersMiddleware, wafGuardMiddleware } from "./services/waf-guard";
 import { appendEvent, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "./services/world-engine";
 import { BountySettlementWorkflow, executeBountyWork, settleBountyReview } from "./workflows/bounty-settlement-workflow";
 import { BreedingWorkflow, executeBreedingPipeline } from "./workflows/breeding-workflow";
@@ -84,7 +85,9 @@ export { AgentDO, DistrictDO, Sandbox, BreedingWorkflow, BountySettlementWorkflo
 
 const app = new Hono<{ Bindings: Env }>();
 
+app.use("*", securityHeadersMiddleware);
 app.use("/api/*", cors());
+app.use("/api/*", wafGuardMiddleware);
 
 app.onError((err, c) => {
   console.error("API error:", err);
@@ -119,9 +122,12 @@ app.get("/api/health", (c) =>
       artifacts: Boolean(c.env.ARTIFACTS),
       workflows: Boolean(c.env.BREEDING_WORKFLOW),
       aiGateway: Boolean(c.env.AI_GATEWAY_ID),
+      wafProgram: (c.env.EDEN_WAF_MODE ?? "enforce") !== "off",
     },
   })
 );
+
+app.get("/api/security/waf-status", (c) => c.json(getWafProgramStatus(c.env)));
 
 app.get("/api/health/ai", async (c) => {
   if (!c.env.AI) return c.json({ ok: false, reason: "AI binding missing" });
