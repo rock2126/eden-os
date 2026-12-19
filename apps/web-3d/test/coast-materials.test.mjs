@@ -1,3 +1,4 @@
+import {opaquePlate} from "../src/scene/plate";
 import {readFileSync} from "node:fs";
 import {describe,expect,it,vi} from "vitest";
 import sharp from "sharp";
@@ -83,6 +84,67 @@ describe("local material library",()=>{
       for(const entry of outfits)entry.dispose();
       load.mockRestore();
       material.dispose();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+  it("retains close-up maps through a scheduled wide shot only while the same trip is active",async()=>{
+    vi.useFakeTimers();
+    vi.stubGlobal("window",globalThis);
+    const close=vi.fn();
+    vi.stubGlobal("fetch",vi.fn(async()=>({ok:true,blob:async()=>({})})));
+    vi.stubGlobal("createImageBitmap",async()=>({close}));
+    const detail=tailoring("harbor",new THREE.MeshStandardMaterial());
+    try{
+      detail.update(1600,.016,undefined,undefined,true);
+      expect(fetch).not.toHaveBeenCalled();
+      detail.update(5,.016);
+      await vi.advanceTimersByTimeAsync(0);
+      detail.update(5,.016);
+      const source=detail.uniforms.uFabricColor.value;
+      const total=fetch.mock.calls.length;
+      expect(total).toBeGreaterThan(2);
+      detail.update(1600,.016,undefined,undefined,true);
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(close).not.toHaveBeenCalled();
+      detail.update(4,.016);
+      expect(detail.uniforms.uFabricColor.value).toBe(source);
+      expect(fetch).toHaveBeenCalledTimes(total);
+      detail.update(1600,.016);
+      vi.advanceTimersByTime(4000);
+      expect(close).toHaveBeenCalledTimes(total);
+    }finally{
+      detail.dispose();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+  it("keeps colors with their request and releases every pending job if an image worker fails",async()=>{
+    vi.useFakeTimers();
+    vi.stubGlobal("window",globalThis);
+    let worker;
+    const stop=vi.fn(),requests=[];
+    vi.stubGlobal("OffscreenCanvas",class {});
+    vi.stubGlobal("Worker",class {
+      constructor(){worker=this}
+      postMessage(job){requests.push(job.id)}
+      terminate(){stop()}
+    });
+    try{
+      const one=opaquePlate(new Blob()),two=opaquePlate(new Blob()),three=opaquePlate(new Blob());
+      expect(requests).toHaveLength(3);
+      const pixels=new Uint8Array([70,90,95,255]);
+      worker.onmessage({data:{id:requests[1],pixels:pixels.buffer,width:1,height:1}});
+      const result=await two;
+      expect(result.image.data).toEqual(pixels);
+      expect(result.generateMipmaps).toBe(true);
+      expect(result.magFilter).toBe(THREE.LinearFilter);
+      worker.onerror();
+      expect(await one).toBeUndefined();
+      expect(await three).toBeUndefined();
+      expect(stop).toHaveBeenCalledTimes(1);
+      result.dispose();
+    }finally{
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }

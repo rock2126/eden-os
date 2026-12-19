@@ -1,3 +1,4 @@
+import {beforeCut} from "../ShotPreparation";
 import {memo,useEffect,useMemo} from "react";
 import * as THREE from "three";
 import {MeshBuilder,randomStream,TAU,type XYZ} from "../geometry";
@@ -172,7 +173,7 @@ export const Clubhouse=memo(function Clubhouse({distant=false}:{distant?:boolean
   useEffect(()=>()=>Object.values(m).forEach(material=>material.dispose()),[m]);
   const ground=useMemo(()=>new THREE.PlaneGeometry(side*2,baseline*2).rotateX(-PI/2),[]);
   return <>
-    <mesh geometry={ground} material={m.court} receiveShadow/>
+    <mesh geometry={ground} material={m.court} receiveShadow userData={beforeCut}/>
     <mesh geometry={g.frame} castShadow receiveShadow><Surface kind="steel" metalness={.48} roughness={.421}/></mesh>
     <mesh geometry={g.details} castShadow receiveShadow><Surface kind="enamel" metalness={.16} roughness={.49}/></mesh>
     <mesh geometry={g.wood} castShadow receiveShadow><Surface kind="oak" roughness={.636}/></mesh>

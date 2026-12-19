@@ -1,3 +1,4 @@
+import {beforeCut} from "./ShotPreparation";
 import { memo, useMemo } from "react";
 import * as THREE from "three";
 import { useCityTextures } from "./cityTextures";
@@ -90,7 +91,7 @@ export const Landscape = memo(function Landscape() {
   const east = useMemo(()=>landMesh(335,144,215.5,24,1.8,eastHeight),[]);
   const forest = useMemo(plantForest,[]);
   return (
-    <group>
+    <group userData={beforeCut}>
       <mesh geometry={north} receiveShadow>
         <meshStandardMaterial vertexColors map={tex.rock} roughness={.96} onBeforeCompile={projectCliffs} />
       </mesh>

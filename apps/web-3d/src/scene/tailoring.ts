@@ -1,3 +1,4 @@
+import {opaquePlate,uploadPlate} from "./plate";
 import {portraitTile} from "./faceMaterials";
 import type {Visitor} from "./coastMotion";
 import {hairStyle} from "./groom";
@@ -26,7 +27,14 @@ async function readPlate(path:string){
     try{
       const res=await fetch(path);
       if(!res.ok)return;
-      const bitmap=await createImageBitmap(await res.blob(),{colorSpaceConversion:"none",premultiplyAlpha:"none"});
+      const blob=await res.blob();
+      // Hair encodes strand coverage in alpha. An opaque canvas would
+      // discard its colour along the transparent edges.
+      if(!path.startsWith("/materials/hair/")){
+        const plate=await opaquePlate(blob);
+        if(plate)return plate;
+      }
+      const bitmap=await createImageBitmap(blob,{colorSpaceConversion:"none",premultiplyAlpha:"none"});
       const texture=new THREE.Texture(bitmap);
       texture.needsUpdate=true;
       texture.addEventListener("dispose",()=>bitmap.close());
@@ -77,20 +85,27 @@ function release(name:string,entry:Detail){
 // Never expose a batch of freshly decoded plates to a material on the
 // same frame. Their first use uploads the full mip pyramid. Limit that
 // work per WebGL context, including when several actors share a jacket.
-const uploads=new WeakMap<THREE.WebGLRenderer,{frame:number;ready:WeakSet<THREE.Texture>}>();
+const uploads=new WeakMap<THREE.WebGLRenderer,{frame:number;ready:WeakSet<THREE.Texture>;row:WeakMap<THREE.DataTexture,number>}>();
 export function readyForDraw(tex:THREE.Texture,renderer?:THREE.WebGLRenderer){
   if(!renderer)return true;
   let batch=uploads.get(renderer);
   if(!batch){
-    batch={frame:-1,ready:new WeakSet()};
+    batch={frame:-1,ready:new WeakSet(),row:new WeakMap()};
     uploads.set(renderer,batch);
   }
   if(batch.ready.has(tex))return true;
   const frame=renderer.info.render.frame;
   if(frame===batch.frame)return false;
-  renderer.initTexture(tex);
-  batch.ready.add(tex);
   batch.frame=frame;
+  if(tex instanceof THREE.DataTexture){
+    const row=uploadPlate(renderer,tex,batch.row.get(tex)??0);
+    if(row<tex.image.height){
+      batch.row.set(tex,row);
+      return false;
+    }
+    batch.row.delete(tex);
+  }else renderer.initTexture(tex);
+  batch.ready.add(tex);
   return true;
 }
 
@@ -122,7 +137,8 @@ export function tailoring(model:ResidentModel,material:THREE.MeshStandardMateria
     uniforms.uSeams.value=material.normalMap;
     factors.set(0,0);
   }
-  function update(d2:number,dt:number,cutName=clothes[model],renderer?:THREE.WebGLRenderer){
+  function update(d2:number,dt:number,cutName=clothes[model],renderer?:THREE.WebGLRenderer,hold=false){
+    if(hold&&d2>36)return;
     if(name!==cutName){
       if(current)release(name,current);
       name=cutName;

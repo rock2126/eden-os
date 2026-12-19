@@ -1,3 +1,4 @@
+import {beforeCut} from "./ShotPreparation";
 import { memo, useMemo } from "react";
 import * as THREE from "three";
 import { useAtmosphere } from "./Atmosphere";
@@ -75,7 +76,7 @@ export const GrandSuspensionBridge = memo(function GrandSuspensionBridge() {
   const deck = useMemo(()=>gradeDeck(ground(180,9.5,5,72)),[]);
   const slab = useMemo(()=>gradeDeck(new THREE.BoxGeometry(180,.6,9.5,72)),[]);
   return (
-    <group position={[-145,0,18]}>
+    <group position={[-145,0,18]} userData={beforeCut}>
       <mesh position={[0,2.64,0]} geometry={slab} receiveShadow>
         <meshStandardMaterial color="#50555c" />
       </mesh>

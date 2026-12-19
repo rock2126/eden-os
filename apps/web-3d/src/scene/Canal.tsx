@@ -1,3 +1,4 @@
+import {beforeCut} from "./ShotPreparation";
 import {conversation,type Seatmate} from "./eyeContact";
 import {canalAngle} from "./bayCamera";
 import {wheelFit} from "./steering";
@@ -28,15 +29,18 @@ function Guest({line,id,boat,seatmate}:{seatmate?:Seatmate;line:number;id:number
     footwell:id===0?launchDimensions.footwell:undefined,
   })}),[id,x,z]);
   const chat=id>1;
-  const prepare=useRef(false);
-  useFrame(({clock})=>{
+  const prepare=useMemo(()=>({current:false,holdPlates:false}),[]);
+  useFrame(({clock,size})=>{
     const t=clock.elapsedTime;
     const pose=body.current;
     // On the scheduled cuts only, load the next close-up while the
     // passengers are still small in the outgoing shot.
     const s=useEdenStore.getState();
     const next=!line&&s.cameraMode==="tour"&&s.scenicView==="canal"&&s.canalCamera==="auto"?
-      canalAngle(t+1.72-.126*id):"";
+      canalAngle(t+2.64-.287*id):"";
+    // The four passengers are the subjects of three successive cuts.
+    // Keep their detail on desktop through the intervening wide shots.
+    prepare.holdPlates=!!next&&size.width>960;
     prepare.current=next==="pilot"||next==="stern"||next==="bow";
     pose.steering=id===0?boat.helm:0;
     const glance=THREE.MathUtils.smoothstep(Math.sin(t*.457+line),-.39,.67);
@@ -50,7 +54,7 @@ function Guest({line,id,boat,seatmate}:{seatmate?:Seatmate;line:number;id:number
       pose.activity=glance>.15?"talk":"idle";
     }
   },-1.32);
-  return <group position={[x,launchDimensions.deck,z]} rotation={[0,chat?-Math.sign(x)*.337:0,0]}>
+  return <group userData={line?undefined:beforeCut} position={[x,launchDimensions.deck,z]} rotation={[0,chat?-Math.sign(x)*.337:0,0]}>
     <Resident seatmate={seatmate} duty={id===0?"skipper":id===3?"leisure":id===2?"office":"everyday"} walker={body} appearance={look} speed={speed} prepare={prepare} activity={id===0?"drive":"idle"}/>
   </group>;
 }

@@ -1,6 +1,7 @@
 import {RoomLighting} from "./RoomLighting";
 import {Screens} from "./Screens";
 import {Workbenches} from "./Workbenches";
+import {ShotPreparation} from "./ShotPreparation";
 import {PortraitTracker,portraitFrame} from "./portraitCamera";
 import {CinematicLens,opticalFocus} from "./CinematicLens";
 import {GRAVITY} from "./worldPhysics";
@@ -468,6 +469,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
 
       <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
       <FirstPersonController />
+      {westernTour&&<ShotPreparation/>}
       <FirstFrame onReady={onReady}/>
 
       </Atmosphere>

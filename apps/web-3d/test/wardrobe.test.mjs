@@ -1,3 +1,4 @@
+import {inDetailView} from "../src/scene/detailCone";
 import {clothTension} from "../src/scene/clothTension";
 import {fitGarment} from "../src/scene/garmentFit";
 import {clone} from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -791,6 +792,75 @@ describe("dressing and resting at home",()=>{
       }
     }
   });
+});
+
+it("defers details behind a turning camera without dropping a head or arm on screen",()=>{
+  const point=new THREE.Vector3();
+  for(const aspect of [1.77,1,.475]){
+    const cam=new THREE.PerspectiveCamera(43,aspect,.1,500);
+    for(const angle of [0,.62,1.79,3.5]){
+      cam.position.set(-409.65,1.397,82.553);
+      cam.rotation.set(-.12,angle,.034,"YXZ");
+      cam.updateMatrixWorld();
+      const at=(x,y,z)=>point.set(x,y,z).applyMatrix4(cam.matrixWorld);
+      expect(inDetailView(cam,at(0,.1,3))).toBe(false);
+      expect(inDetailView(cam,at(-4,0,-1))).toBe(false);
+      expect(inDetailView(cam,at(0,-1,-2))).toBe(true);
+      const a=new THREE.Vector3(),b=new THREE.Vector3();
+      for(let i=1;i<240;i++){
+        at(Math.sin(i*13)*4,Math.sin(i)*3-1,3*Math.cos(i*5)-1);
+        if(inDetailView(cam,point))continue;
+        for(const dx of [-.24,0,.24])for(const dz of [-.23,.23])for(const dy of [.03,.5,1,1.39,1.97]){
+          b.copy(point).add(a.set(dx,dy,dz)).project(cam);
+          expect(Math.max(Math.abs(b.x),Math.abs(b.y),Math.abs(b.z))).toBeGreaterThan(1);
+        }
+      }
+    }
+  }
+});
+
+it("reveals a large color map only after uploading every row and generating its mips",()=>{
+  for(const [width,height] of [[1536,1536],[1024,1024],[896,896],[1721,1079]]){
+    const original=new Uint8Array(4*width*height);
+    const target=new THREE.DataTexture(original,width,height);
+    target.generateMipmaps=true;
+    const renderer=()=>({
+      info:{render:{frame:0}},row:0,done:0,allocate:0,
+      initTexture(t){
+        expect(t).toBe(target);
+        expect(t.source.dataReady).toBe(false);
+        this.allocate++;
+      },
+      copyTextureToTexture(tile,t,_box,destination){
+        expect(destination.toArray()).toEqual([0,this.row]);
+        expect(t).toBe(target);
+        expect(tile.image.data.buffer).toBe(original.buffer);
+        expect(tile.image.width).toBe(width);
+        expect(tile.image.data.byteOffset).toBe(this.row*width*4);
+        expect(tile.image.data.byteLength).toBeLessThanOrEqual(1024*1024);
+        this.row+=tile.image.height;
+        if(t.generateMipmaps)this.done++;
+        expect(t.generateMipmaps).toBe(this.row===height);
+      },
+    });
+    const a=renderer(),b=renderer();
+    for(const context of [a,b]){
+      let previous=0;
+      while(!readyForDraw(target,context)){
+        expect(context.row).toBeGreaterThan(previous);
+        expect(context.done).toBe(0);
+        previous=context.row;
+        expect(readyForDraw(target,context)).toBe(false);
+        expect(context.row).toBe(previous);
+        expect(target.source.dataReady&&target.generateMipmaps).toBe(true);
+        context.info.render.frame++;
+      }
+      expect(context.row).toBe(height);
+      expect(context.done).toBe(1);
+      expect(context.allocate).toBe(1);
+    }
+    target.dispose();
+  }
 });
 
 it("spreads new plates across frames without delaying shared textures or a second WebGL context",()=>{

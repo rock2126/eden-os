@@ -1,3 +1,4 @@
+import {inDetailView} from "./detailCone";
 import {lidTravel,ocularCamera} from "./ocular";
 import {clothTension,loadDeclarations,looseHem,creaseDeclarations,clothRelief,inkPrint,tensionNormal} from "./clothTension";
 import {fitGarment} from "./garmentFit";
@@ -64,7 +65,7 @@ interface Props {
   task?:Task;
   watering?: boolean;
   headshot?:boolean;
-  prepare?:MutableRefObject<boolean>;
+  prepare?:MutableRefObject<boolean>&{holdPlates?:boolean};
   attention?: MutableRefObject<number|undefined>;
 }
 
@@ -352,7 +353,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
         ${occlusion}`);
   };
   material.customProgramCacheKey=()=>(inherited?"inherited-":"")+(locks.pony?"tied-":locks.fall?"loose-":"")+(athlete?"eden-tennis-v1":visitor?"eden-coast-v3":vest?"eden-port-v4":"eden-wardrobe-v8");
-  function dress(duty:Duty,d2:number,time:number,dt:number,selected:boolean,renderer?:THREE.WebGLRenderer){
+  function dress(duty:Duty,d2:number,time:number,dt:number,selected:boolean,renderer?:THREE.WebGLRenderer,holdPlates=false){
     const type=cutNumber[duty];
     const alt=change?.choose(type>0,d2,time);
     mesh.geometry=alt?.geo??(d2<484||selected&&d2<1600?full:coarse);
@@ -361,7 +362,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     cut.value=alt?type:0;
     apron?.update(duty,alt?.geo,d2);
     gear?.update(duty,d2);
-    cloth.update(d2,dt,alt?.cut,renderer);
+    cloth.update(d2,dt,alt?.cut,renderer,holdPlates);
   }
   return {root,mesh,cloth,pillow,dress,drape,street,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
     left:mesh.skeleton.getBoneByName("LeftHandMiddle1")!,right:mesh.skeleton.getBoneByName("RightHandMiddle1")!,
@@ -438,7 +439,8 @@ function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="every
     // against the real linear HDR target so the resulting shader variants
     // are also the ones the next shot will use.
     const distance=camera.position.distanceToSquared(position);
-    const d2=prepare?.current?Math.min(10.52,distance):distance;
+    const d2=prepare?.current?Math.min(10.52,distance):
+      distance<23&&!selected&&!inDetailView(camera,position)?24:distance;
     const since=previous.current<0?.35:time-previous.current;
     if(!selected && since < (d2>5000?.19:d2>1100?.08:d2>420?.042:0))return;
     previous.current=time;
@@ -448,7 +450,7 @@ function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="every
     const exterior=!(body?.indoors||body?.apartment||body?.inHall||body?.deck);
     streetProbe(rig.street,position.x,position.y+1.332-.427*(body?.sitting??0),position.z,exterior?lights:0);
     const reclining=body?.lying??0;
-    rig.dress(currentDress(duty,actual,body),d2,time,since,selected,renderer);
+    rig.dress(currentDress(duty,actual,body),d2,time,since,selected,renderer,prepare?.holdPlates);
     rig.mesh.castShadow=d2<2600;
 
     rig.lashes.visible=d2<11;
