@@ -88,9 +88,9 @@ describe("resident material and contact data",()=>{
       expect(await sharp(local("materials/hair/"+id+".webp")).metadata())
         .toMatchObject({width:1280,height:1280,channels:4});
     }
-    for(const [id,width,height] of [["textile",528,1584],["dermis",512,512]]){
+    for(const [id,width,height,channels] of [["textile",528,1584,3],["dermis",512,512,4]]){
       expect(await sharp(local("materials/"+id+".webp")).metadata())
-        .toMatchObject({width,height,channels:3});
+        .toMatchObject({width,height,channels});
     }
   });
 

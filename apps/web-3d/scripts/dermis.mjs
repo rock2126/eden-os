@@ -43,13 +43,35 @@ for(let i=0;i<14900;i++){
     pigment[at(x,y)]-=d*Math.exp(-.78*q)*.74;
   }
 }
-const rgb=new Uint8ClampedArray(size*3);
+// A fourth, independent channel shares the mip chain. Keep droplets and
+// freckles apart in value so a single read can drive both, even when wet.
+// Coordinates and radii are in texels at 0.16 mm per texel.
+const variation=new Float32Array(size);
+grain(variation,5,.039);
+grain(variation,11,.031);
+grain(variation,27,.027);
+for(let i=0;i<224;i++){
+  const water=i<136;
+  const fx=random()*n,fy=random()*n;
+  const rx=water?1.57+3.06*random()**2:.97+3.77*random()**2;
+  const ry=rx*(water?.92+.617*random():.77+.471*random());
+  const peak=water?.221+.286*random():-.103-.236*random();
+  const d=Math.ceil(Math.max(rx,ry)*1.51);
+  for(let j=-d;j<=d;j++)for(let k=-d;k<=d;k++){
+    const x=(fx|0)+k,y=(fy|0)+j;
+    const r=((x-fx)/rx)**2+((y-fy)/ry)**2;
+    const cap=water?Math.sqrt(Math.max(0,1-r))*(1-.435*r):Math.exp(-1.89*r);
+    variation[at(x,y)]+=peak*cap;
+  }
+}
+const pixels=new Uint8ClampedArray(size*4);
 for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const p=at(x,y)*3;
-  rgb[p]=128+214*(relief[at(x-1,y)]-relief[at(x+1,y)]);
-  rgb[p+1]=128+214*(relief[at(x,y-1)]-relief[at(x,y+1)]);
-  rgb[p+2]=132+137*pigment[at(x,y)];
+  const p=at(x,y)*4;
+  pixels[p]=128+214*(relief[at(x-1,y)]-relief[at(x+1,y)]);
+  pixels[p+1]=128+214*(relief[at(x,y-1)]-relief[at(x,y+1)]);
+  pixels[p+2]=132+137*pigment[at(x,y)];
+  pixels[p+3]=Math.max(32,123+255*variation[at(x,y)]);
 }
 // Keep independent channels at full resolution, including the fine pores.
-await sharp(Buffer.from(rgb.buffer),{raw:{width:n,height:n,channels:3}})
+await sharp(Buffer.from(pixels.buffer),{raw:{width:n,height:n,channels:4}})
   .webp({lossless:true,effort:5}).toFile(fileURLToPath(new URL("../public/materials/dermis.webp",import.meta.url)));

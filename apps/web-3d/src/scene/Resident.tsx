@@ -24,6 +24,8 @@ import {positionCup} from "./drink";
 import {attachButtons} from "./buttons";
 import {hairPigment,hairTone} from "./groom";
 import {attachLashes} from "./lashes";
+import {inRain,physicalLoad,skinLandmarks,skinResponse} from "./skinResponse";
+import {chestMotion,dampThreads} from "./perspiration";
 import {frameVertex,opticalNormal,anatomy,complexion,dermalNormal,tissueLighting,finishResponse,occlusion} from "./skinLight";
 import {tailoring,surfaceNormal,textileFinish,textileDeclarations,clothPattern} from "./tailoring";
 import {attachLocks} from "./hair";
@@ -84,6 +86,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const full=inheritFace(initial,a.geometry,b.geometry,look);
   const {frame,mouth}=faceOf(full);
   mesh.geometry=full;
+  const response=skinResponse(seed,!!athlete);
+  const joints=skinLandmarks(mesh);
   const emotions=expression(seed);
   emotions.update(0,1,"portrait",0);
   const blink=emotions.blink,speech={value:0};
@@ -135,7 +139,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const fill = {value:.06};
   const street=incidentAtFeet();
   material.onBeforeCompile=(shader)=>{
-    Object.assign(shader.uniforms,cloth.uniforms);
+    Object.assign(shader.uniforms,cloth.uniforms,joints);
+    shader.uniforms.uResponse={value:response.state};
     if(tension)Object.assign(shader.uniforms,tension.uniforms);
     if(athlete)shader.uniforms.uDrape={value:drape};
     if(locks.fall)Object.assign(shader.uniforms,locks.fall.uniforms);
@@ -191,7 +196,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.vertexShader=`${locks.pony?hairTie:locks.fall?fallShader:""}
       ${frameVertex}
       ${lidTravel}
-      ${resident||athlete?loadDeclarations+"uniform float uCut;":""}
+      ${resident||athlete?loadDeclarations+"uniform float uCut;":"uniform mat4 uCutBind;"}
+      uniform vec4 uResponse;
       varying vec3 vRest; varying vec3 vFace;
       ${athlete?"attribute vec4 _kit; varying vec4 vKit; uniform vec3 uDrape;":""}
       ${fabric?"uniform mat4 uBind;uniform vec3 uForm;uniform vec4 uLag;":""}
@@ -210,6 +216,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       ${locks.pony?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+swayTail(vFace)*uEyes.w;":
         locks.fall?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+drapeHair(vFace)*uEyes.w;":""}
       ${fabric?coastVertex:athlete?wind:""}
+      ${chestMotion}
     `).replace("#include <skinning_vertex>",`#include <skinning_vertex>
       ${resident?looseHem:""}
       // The trouser or skirt follows the bones until the fabric meets
@@ -230,7 +237,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       uniform float uVergence;
       ${textileDeclarations}
       ${athlete?sportswear:""}
-      ${tension?loadDeclarations+creaseDeclarations:""}
+      ${tension?loadDeclarations+creaseDeclarations:"uniform mat4 uCutBind;"}
       ${resident?"uniform float uCut;":"const float uCut=0.;"}
       uniform vec3 uOutfit, uHair, uAccent, uIris;
       ${vest?"uniform mat4 uBind; uniform vec2 uRig; uniform vec3 uVest;":""}
@@ -307,11 +314,13 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
             ${textileFinish}
             ${vest?jacket:""}
             ${tension?clothRelief:""}
+            ${dampThreads}
             ${visitor?"diffuseColor.rgb=mix(dye*(.51+lightness*1.08),diffuseColor.rgb,.24);":""}
 
           }
         } else if(vMapUv.x < 0.5) {
           ${hairTone}
+          diffuseColor.rgb*=1.-.232*uResponse.z-.112*uResponse.y;
         } else if(vMapUv.x<.75){
           diffuseColor.rgb*=vec3(.79)+uAccent*.28;
           ${athlete?`if(vKit.x>.5){
@@ -334,10 +343,10 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       `)
       .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
         if(vMapUv.y > .666667) {
-          roughnessFactor=vMapUv.x<.5?.682:(vMapUv.x<.75?.42:(vMapUv.x<.875&&vMapUv.y<.833?.22:.74));
+          roughnessFactor=vMapUv.x<.5?.682-.223*uResponse.z-.055*uResponse.y:(vMapUv.x<.75?.42:(vMapUv.x<.875&&vMapUv.y<.833?.22:.74));
         }else if(vMapUv.x<.5){
-          roughnessFactor=clamp(.588+.039*uVariation-.223*moisture+
-            .235*poreGain*(grain.b-.51),.302,.713);
+          roughnessFactor=clamp(.588+.039*uVariation-.223*moisture-.128*wetFilm-.237*bead+
+            .235*poreGain*(grain.b-.51),.302-.116*wetFilm,.713);
         }else{
           roughnessFactor=textileRoughness;
         }
@@ -364,7 +373,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     gear?.update(duty,d2);
     cloth.update(d2,dt,alt?.cut,renderer,holdPlates);
   }
-  return {root,mesh,cloth,pillow,dress,drape,street,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
+  return {root,mesh,cloth,pillow,dress,drape,response,street,locks,lashes,vision,teeth,speech,buttons,head,full,coarse,gait,fabric,fill,height,blink,emotions,headCentre,eyeY,hips:mesh.skeleton.getBoneByName("Hips")!,
     left:mesh.skeleton.getBoneByName("LeftHandMiddle1")!,right:mesh.skeleton.getBoneByName("RightHandMiddle1")!,
     dispose(){
       material.dispose();
@@ -390,7 +399,7 @@ function useBody(model:string,visitor?:Visitor) {
 }
 export function useResidentMaps(){
   const [detail,dermis,weave]=useLoader(THREE.TextureLoader,
-    ["/materials/faces.webp?v=2","/materials/dermis.webp","/materials/textile.webp?v=2"]);
+    ["/materials/faces.webp?v=2","/materials/dermis.webp?v=2","/materials/textile.webp?v=2"]);
   weave.flipY=false;
   weave.anisotropy=4;
   dermis.wrapS=dermis.wrapT=THREE.RepeatWrapping;
@@ -420,7 +429,7 @@ function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="every
     if (!citizen) return;
     return registerPortrait(appearance,()=>renderPortrait(renderer,appearance,()=>makeRig(scene,appearance,first,second,detail,undefined,undefined,dermis,weave)));
   },[citizen,renderer,appearance,scene,first,second,detail,dermis,weave]);
-  const {lights}=useAtmosphere();
+  const {lights,storm}=useAtmosphere();
   const gardenTool=useRef<THREE.Group>(null);
   const kit=fieldKit(duty);
   const device=useRef<THREE.Group>(null);
@@ -447,6 +456,7 @@ function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="every
     rig.fill.value=.072+.145*lights;
     const body=walker?.current;
     const actual=body?.activity??activity;
+    rig.response.update(since,physicalLoad(actual,speed.current,body),!headshot&&inRain(storm,position,body));
     const exterior=!(body?.indoors||body?.apartment||body?.inHall||body?.deck);
     streetProbe(rig.street,position.x,position.y+1.332-.427*(body?.sitting??0),position.z,exterior?lights:0);
     const reclining=body?.lying??0;

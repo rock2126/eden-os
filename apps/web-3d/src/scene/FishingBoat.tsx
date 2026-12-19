@@ -93,6 +93,7 @@ function Sailor({helm=false}:{helm?:boolean}){
   useFrame(({clock})=>{
     const b=gait.current,t=clock.elapsedTime;
     b.clock=t;
+    b.indoors=helm;
     b.activity=helm?"helm":boat.ops.rope>.079?"haul":boat.ops.down>.55?"signal":"idle";
     b.looking=helm?.317*Math.sin(t*.78):.239*Math.sin(t*1.22);
     b.mood=73;

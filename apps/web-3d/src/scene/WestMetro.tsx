@@ -62,6 +62,7 @@ function Passenger({service,id}:{service:Train;id:number}){
     actor.rotation.y=b.yaw;
     actor.visible=actor.position.distanceToSquared(camera.position)<96**2;
     b.dormant=!actor.visible;
+    b.indoors=true; // carriage, platform canopy and lift
   },-1.38);
   return <group ref={group} visible={false}>
     <Resident walker={body} appearance={look} speed={speed} activity={read?"read":"idle"}/>

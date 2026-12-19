@@ -1,3 +1,4 @@
+import {skinVessels} from "./perspiration";
 import {hairNormals} from "./groom";
 // Conformal lighting fields come from scripts/bake-shelter.mjs. All four
 // channels are attached to the animation mesh, including the distant LOD.
@@ -32,6 +33,9 @@ export const anatomy=/* glsl */`
   vec2 direction=vec2(.0);
   float fibreDetail=.0,fibreStrength=.0;
   uniform float uSeed;
+  uniform vec4 uResponse;
+  uniform vec3 uElbow,uWrist,uKnee,uThroat;
+  float wetFilm=0.,bead=0.;
   float eyeCover=1.,tearLine=0.,skinRelief=0.;
   vec3 surfaceGradient(vec3 pos,vec3 n,float height,float limit){
     vec3 du=dFdx(pos),dv=dFdy(pos);
@@ -107,6 +111,7 @@ export const complexion=/* glsl */`
   }
   // Vary the vascular tint on a longer scale than the pore normals.
   diffuseColor.rgb*=1.+vec3(.203,.258,.274)*(grain.b-.503)*poreGain;
+  ${skinVessels}
 `;
 
 export const dermalNormal=/* glsl */`
@@ -116,7 +121,7 @@ export const dermalNormal=/* glsl */`
       normal=normalize(normal+tbn*vec3(pores,0.));
     }
     if(skinLayer&&length(vViewPosition)<6.){
-      normal=surfaceGradient(-vViewPosition,normal,skinRelief,.224);
+      normal=surfaceGradient(-vViewPosition,normal,skinRelief,.224+.374*bead);
     }
     ${hairNormals}
   #endif
@@ -155,12 +160,12 @@ export const tissueLighting=/* glsl */`
 
 export const finishResponse=/* glsl */`
   if(skinLayer){
-    material.specularColor=vec3(mix(.026,.041,moisture));
+    material.specularColor=vec3(mix(.026,.041,moisture)+.031*bead);
   }else if(eyeLayer){
     material.roughness=clamp(.117+.26*geometryRoughness,.116,.261);
     material.specularColor=vec3(.022)*(.46+.54*eyeCover);
   }else if(hairLayer){
-    material.specularColor=vec3(uCoiled?.009:.015);
+    material.specularColor=vec3(uCoiled?.009:.015)*(1.+.54*uResponse.z);
   }
 `;
 
@@ -207,7 +212,9 @@ export const occlusion=/* glsl */`
       float fresnel=pow(1.-clamp(dot(normal,V),0.,1.),4.);
       if(skinLayer){
         float skinOpen=.67*bounce+.33*contact;
-        float reflected=(.013+.021*moisture+.118*fresnel)*(.52*lobe+.79*cheek);
+        float glisten=pow(max(0.,dot(R,skylobe)),22.)+.49*pow(max(0.,dot(R,horizon)),34.);
+        float reflected=(.013+.021*moisture+.118*fresnel)*(.52*lobe+.79*cheek)
+          +(.081*wetFilm+.476*bead)*glisten;
         reflectedLight.indirectSpecular+=vec3(.87,.93,1.)*reflected*skinOpen*exposure*(1.-lining);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*openSky*skylightColor*
           (.055+.196*broadSky+.071*dusk);
@@ -253,4 +260,3 @@ export const occlusion=/* glsl */`
     reflectedLight.indirectSpecular+=sqrt(max(vec3(.0),diffuseColor.rgb))*fuzz*amount*bounce*(1.-lining);
   }
 `;
-

@@ -36,7 +36,7 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
   const name=actors[id];
   const scene=useGLTF("/tennis/"+name+".glb",false,true).scene;
   const [detail,dermis,weave]=useResidentMaps();
-  const {lights}=useAtmosphere();
+  const {lights,storm}=useAtmosphere();
   const {rig,body,focus,position}=useMemo(()=>{
     const rig=makeRig(scene,lookFor(id),scene,scene,detail,undefined,undefined,dermis,weave,name);
     rig.root.scale.setScalar(1);
@@ -61,6 +61,10 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
     rig.root.rotation.y=yaw;
     rig.mesh.geometry=d2<751?rig.full:rig.coarse;
     rig.fill.value=.09+.138*lights;
+    const effort=(1-blend)*(1-smoothstep(Math.abs(p.phase),.066,.49));
+    // The back of the changeover bench is under the cantilevered canopy.
+    rig.response.update(dt,Math.min(1,.65*(1-blend)+.58*effort+.153*speed),
+      storm&&x>-7.019);
     rig.cloth.update(d2,dt);
     rig.lashes.visible=d2<12;
     rig.lashes.material.opacity=1-smoothstep(d2,3.78,12);
@@ -71,7 +75,6 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
     rig.locks.update(d2,dt,time,speed,rig.head.rotation.y);
     if(d2<530){
       rig.vision.update();
-      const effort=(1-blend)*(1-smoothstep(Math.abs(p.phase),.066,.49));
       const gaze=rig.vision.lookAt(toCity(focus.copy(body.eyes)));
       rig.emotions.update(time,dt,attention?"talk":"idle",speed,
         {effort:.606*effort,energy:75,mood:74+21*attention,speaking:voice,interest:attention*(id?1:.642)},undefined,gaze);
