@@ -308,7 +308,7 @@ export function CityHallModal({ open, onClose }: { open: boolean; onClose: () =>
         <div className="modal-two-col">
           <div className="hud-card" style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             <div style={{ fontSize: 13, fontWeight: 800, color: "#f472b6" }}>⚖️ 提起赛博民事诉讼</div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div className="responsive-two-col">
               <label style={{ fontSize: 11, color: "#94a3b8" }}>
                 原告
                 <select value={effectivePlaintiff} onChange={(e) => setPlaintiffId(e.target.value)} style={{ width: "100%", marginTop: 4 }}>
@@ -326,7 +326,7 @@ export function CityHallModal({ open, onClose }: { open: boolean; onClose: () =>
                 </select>
               </label>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div className="responsive-two-col">
               <select value={suitCategory} onChange={(e) => setSuitCategory(e.target.value as LawsuitRecord["category"])}>
                 <option value="contract_breach">合约违约纠纷</option>
                 <option value="ip_copy">代码/提示词抄袭</option>

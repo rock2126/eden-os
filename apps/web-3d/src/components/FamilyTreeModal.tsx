@@ -51,7 +51,7 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(215px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 215px), 1fr))",
                   gap: 10,
                 }}
               >

@@ -482,18 +482,8 @@ export function AgentInspector() {
     <aside className={`hud-glass-strong animate-in drawer-panel-right ${isFollowing?"following":""}`}>
       <div className="sheet-drag-handle" onClick={() => selectAgent(null, false)} />
       {/* Top Switcher & Camera Follow Bar */}
-      <div
-        style={{
-          padding: "8px 10px",
-          borderBottom: "1px solid rgba(255,255,255,0.08)",
-          background: "rgba(15, 23, 42, 0.6)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 6,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, flex: 1 }}>
+      <div className="inspector-toolbar">
+        <div className="inspector-picker-row">
           <button
             onClick={() => cycleAgent(-1)}
             title="上一位居民"
@@ -505,7 +495,7 @@ export function AgentInspector() {
           <select
             value={agent.id}
             onChange={(e) => selectAgent(e.target.value, isFollowing)}
-            style={{ flex: 1, fontSize: 11, fontWeight: 700, padding: "4px 8px", minWidth: 0 }}
+            style={{ flex: 1, fontSize: 12, fontWeight: 700, padding: "4px 8px", minWidth: 0 }}
           >
             {agents.map((a) => (
               <option key={a.id} value={a.id}>
@@ -524,7 +514,7 @@ export function AgentInspector() {
           </button>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+        <div className="inspector-actions-row">
           {agent.status !== "ascended" && (
             <>
               <button type="button" aria-pressed={portrait} aria-label="人物特写"

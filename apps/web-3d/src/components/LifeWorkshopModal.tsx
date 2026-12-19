@@ -192,9 +192,9 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
       title="城乡生活工坊"
       subtitle="种植、手作、建造，或和居民聊聊他们想做的事"
       headerRight={
-        <label style={{ fontSize: 11, color: "#cbd5e1", display: "flex", alignItems: "center", gap: 6, minWidth:0,whiteSpace:"nowrap" }}>
-          当前居民
-          <select aria-label="当前居民" value={workerId} onChange={(e) => setSelectedWorkerId(e.target.value)} style={{ fontSize: 11,minWidth:0,flex:1,maxWidth:"min(58vw,340px)" }}>
+        <label style={{ fontSize: 11, color: "#cbd5e1", display: "flex", alignItems: "center", gap: 6, minWidth: 0, width: "100%", maxWidth: 380 }}>
+          <span style={{ flexShrink: 0 }}>当前居民</span>
+          <select aria-label="当前居民" value={workerId} onChange={(e) => setSelectedWorkerId(e.target.value)} style={{ fontSize: 12, minWidth: 0, flex: 1, maxWidth: "100%" }}>
             {activeAgents.map((a) => {
               const c = careers.find((x) => x.agentId === a.id);
               const pm = getProfessionMeta(c?.profession,c?.service);
@@ -252,7 +252,7 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
             })}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 240px), 1fr))", gap: 10 }}>
             {farmPlots.map((p) => {
               const cm = p.cropType !== "empty" ? CROP_META[p.cropType] : null;
               const ripe = p.cropType !== "empty" && p.growthStage >= 3;
@@ -402,7 +402,7 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
               })}
             </select>
             <input value={buildName} onChange={(e) => setBuildName(e.target.value)} placeholder="给新建筑起个名字" />
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div className="responsive-two-col">
               <label style={{ fontSize: 11, color: "#94a3b8" }}>
                 房间数量 (1~8 室)
                 <input

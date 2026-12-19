@@ -735,7 +735,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
       </div>
 
       {/* 4 Hub Sub-Tabs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+      <div className="avatar-hub-tabs">
         {(
           [
             ["social", "社交互动", <MessageCircle size={13} key="s" />],
@@ -909,7 +909,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
           </div>
 
           {/* Right: Real-Time Conversation Feed */}
-          <div className="hud-card" style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 340 }}>
+          <div className="hud-card avatar-chat-card">
             <div style={{ fontSize: 12, fontWeight: 700, color: "#f472b6" }}>
               实时面对面对话记录（同步写入双方记忆与 3D 气泡）
             </div>
@@ -987,7 +987,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
             <div style={{ fontSize: 12, fontWeight: 700, color: "#34d399" }}>
               一键控制分身前往城市场景、可进入室内空间与新开拓板块
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(185px, 1fr))", gap: 7 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 160px), 1fr))", gap: 7 }}>
               {QUICK_PLACES.map((p) => (
                 <button
                   key={p.label}
@@ -1080,7 +1080,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
 
       {/* TAB 4: DO EVERYTHING IN THE WORLD AS YOUR AVATAR */}
       {hubTab === "life" && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 210px), 1fr))", gap: 10 }}>
           <button
             onClick={() => {useEdenStore.getState().selectAgent(myAvatar.id,false);setActiveModal("careers")}}
             className="hud-card hud-card-interactive"

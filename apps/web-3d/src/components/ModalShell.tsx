@@ -15,7 +15,7 @@ interface ModalShellProps {
 
 /**
  * Unified industrial-grade modal chrome used across all civilization panels.
- * Ensures consistent typography, glass elevation, borders, keyboard ESC hint, and scroll ergonomics.
+ * Responsive two-tier header prevents title/subtitle vertical squashing on narrow mobile viewports.
  */
 export function ModalShell({
   open,
@@ -51,53 +51,43 @@ export function ModalShell({
           }}
         />
 
-        {/* Modal Header */}
+        {/* Modal Header: Top row always gives title full width + anchored close button; headerRight wraps cleanly on mobile */}
         <div className="modal-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0, flex: 1 }}>
-            {icon && (
-              <div
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 10,
-                  background: `${accent}1f`,
-                  border: `1px solid ${accent}48`,
-                  display: "grid",
-                  placeItems: "center",
-                  color: accent,
-                  flexShrink: 0,
-                }}
-              >
-                {icon}
+          <div className="modal-header-row">
+            <div className="modal-header-title-wrap">
+              {icon && (
+                <div
+                  className="modal-header-icon"
+                  style={{
+                    background: `${accent}1f`,
+                    border: `1px solid ${accent}48`,
+                    color: accent,
+                  }}
+                >
+                  {icon}
+                </div>
+              )}
+              <div className="modal-header-text">
+                <h2 className="modal-header-title">{title}</h2>
+                {subtitle && <div className="modal-header-subtitle">{subtitle}</div>}
               </div>
-            )}
-            <div style={{ minWidth: 0 }}>
-              <h2 style={{ fontSize: 15, fontWeight: 800, color: "#f8fafc", letterSpacing: "-0.01em" }}>{title}</h2>
-              {subtitle && <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>{subtitle}</div>}
+            </div>
+
+            <div className="modal-header-controls">
+              {headerRight && <div className="modal-header-extra modal-header-extra-desktop">{headerRight}</div>}
+              <button
+                onClick={onClose}
+                title="关闭 (Esc)"
+                aria-label="关闭弹窗"
+                className="modal-close-btn"
+              >
+                <span className="kbd-hint">ESC</span>
+                <X size={15} />
+              </button>
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {headerRight}
-            <button
-              onClick={onClose}
-              title="关闭 (Esc)"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-                background: "rgba(255, 255, 255, 0.06)",
-                color: "#cbd5e1",
-                borderRadius: 9,
-                padding: "6px 9px",
-                border: "1px solid rgba(255, 255, 255, 0.1)",
-                fontSize: 11,
-              }}
-            >
-              <span className="kbd-hint">ESC</span>
-              <X size={14} />
-            </button>
-          </div>
+          {headerRight && <div className="modal-header-extra modal-header-extra-mobile">{headerRight}</div>}
         </div>
 
         {/* Scrollable Content */}
