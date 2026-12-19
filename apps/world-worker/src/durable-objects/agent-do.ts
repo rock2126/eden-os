@@ -57,6 +57,9 @@ export class AgentDO extends Agent<Env, AgentDOState> {
     if (!row) throw new Error(`Agent not found: ${agentId}`);
 
     const profile = rowToAgentProfile(row);
+    if (profile.status === "ascended") {
+      throw new Error(`${profile.name} 已数字飞升荣归先贤祠，无法接收实时传音`);
+    }
     const memory = new EdenMemoryService(this.env);
     const priorHumanMemories = await memory.recall(`human:${humanId}`, message, 4);
     const memoryHint =

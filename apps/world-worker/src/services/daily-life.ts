@@ -118,7 +118,7 @@ const effects:Record<RoutineKind,[number,number]>={
   sleep:[24,3],meal:[9,2],rest:[12,3],work:[-14,-2],read:[-3,1],tend:[-9,1],
   craft:[-10,1],shop:[-6,1],walk:[-5,2],jog:[-11,4],meet:[-4,4],drive:[-6,2],
 };
-const availableSql=`status NOT IN ('working','hibernated')
+const availableSql=`status NOT IN ('working','hibernated','ascended')
   AND (COALESCE(json_extract(traits_json,'$.isHumanAvatar'),0)=0
     OR json_extract(traits_json,'$.autoPilot')=1)`;
 

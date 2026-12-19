@@ -1,8 +1,11 @@
-import { WORLD_DISTRICTS, type AgentTraits, type DistrictId } from "@eden/shared";
+import { WORLD_DISTRICTS, type AgentGender, type AgentTraits, type DistrictId } from "@eden/shared";
 
 export interface SeedAgentSpec {
   id: string;
   name: string;
+  gender: AgentGender;
+  initialAgeYears: number;
+  maxAgeYears: number;
   avatarSeed: string;
   districtId: DistrictId;
   balanceCredits: number;
@@ -16,6 +19,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-nova",
     name: "Nova",
+    gender: "male",
+    initialAgeYears: 28,
+    maxAgeYears: 84,
     avatarSeed: "nova-cyan-01",
     districtId: "tech_hub",
     balanceCredits: 2200,
@@ -35,6 +41,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-lyra",
     name: "Lyra",
+    gender: "female",
+    initialAgeYears: 23,
+    maxAgeYears: 85,
     avatarSeed: "lyra-rose-02",
     districtId: "love_park",
     balanceCredits: 1650,
@@ -54,6 +63,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-flux",
     name: "Flux",
+    gender: "male",
+    initialAgeYears: 31,
+    maxAgeYears: 83,
     avatarSeed: "flux-amber-03",
     districtId: "market",
     balanceCredits: 2680,
@@ -73,6 +85,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-aria",
     name: "Aria",
+    gender: "female",
+    initialAgeYears: 26,
+    maxAgeYears: 84,
     avatarSeed: "aria-violet-04",
     districtId: "plaza",
     balanceCredits: 1180,
@@ -92,6 +107,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-kael",
     name: "Kael",
+    gender: "male",
+    initialAgeYears: 24,
+    maxAgeYears: 85,
     avatarSeed: "kael-emerald-05",
     districtId: "market",
     balanceCredits: 1420,
@@ -111,6 +129,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-cipher",
     name: "Cipher",
+    gender: "female",
+    initialAgeYears: 25,
+    maxAgeYears: 83,
     avatarSeed: "cipher-indigo-06",
     districtId: "tech_hub",
     balanceCredits: 1890,
@@ -130,6 +151,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-vera",
     name: "Vera",
+    gender: "female",
+    initialAgeYears: 22,
+    maxAgeYears: 86,
     avatarSeed: "vera-coral-07",
     districtId: "apartments",
     balanceCredits: 940,
@@ -149,6 +173,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-orion",
     name: "Orion",
+    gender: "male",
+    initialAgeYears: 38,
+    maxAgeYears: 86,
     avatarSeed: "orion-gold-08",
     districtId: "plaza",
     balanceCredits: 2950,
@@ -168,6 +195,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-sage",
     name: "Sage",
+    gender: "male",
+    initialAgeYears: 46,
+    maxAgeYears: 87,
     avatarSeed: "sage-teal-09",
     districtId: "love_park",
     balanceCredits: 320,
@@ -187,6 +217,9 @@ export const GENESIS_AGENTS: SeedAgentSpec[] = [
   {
     id: "agent-pixel",
     name: "Pixel",
+    gender: "female",
+    initialAgeYears: 19,
+    maxAgeYears: 82,
     avatarSeed: "pixel-slate-10",
     districtId: "cryo_bay",
     balanceCredits: 0,

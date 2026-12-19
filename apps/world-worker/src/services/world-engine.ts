@@ -1,15 +1,36 @@
 import {
+  ADULT_AGE_TICKS,
+  ADULT_AGE_YEARS,
+  BIRTH_COOLDOWN_TICKS,
+  BUILD_STYLES,
+  ELDER_AGE_YEARS,
+  EXPLORING,
+  GENDER_META,
+  LIFE_STAGE_META,
   WORLD_DISTRICTS,
-  EXPLORING, getProfessionMeta,
+  areKinshipBlocked,
+  collectLinealAncestors,
+  computeCityCarryingCapacity,
+  computeDesiredChildrenCap,
   computeGini,
   computeModelTier,
-  getWorldSchedulePhase, worldMoment, adultResident, kinship, planFamily,
+  computeOppositeSexCraving,
+  getProfessionMeta,
+  getWorldSchedulePhase,
+  isAdultAge,
+  isFertileAge,
+  planFamily,
+  scoreRomanticAttraction,
+  worldMoment,
+  yearsToTicks,
   type AgentProfile,
   type AgentServiceRecord,
   type BountyRecord,
   type DistrictId,
   type EconomyStats,
   type LedgerEntry,
+  type LineageNode,
+  type RelationshipRecord,
   type WorldEventEffect,
   type WorldSnapshot,
 } from "@eden/shared";
@@ -36,14 +57,18 @@ import {
   recordMetricsSnapshot,
 } from "./society-expansion";
 import {
+  createProposal,
   distributeCityUbi,
   fileLawsuit,
   loadCivilizationData,
+  publishNews,
   runTherapySession,
   triggerMacroEvent,
+  voteAndResolveProposal,
 } from "./civilization-engine";
 import {
   advanceFarmGrowth,
+  buildCustomStructure,
   craftArtisanItem,
   loadLifeData,
   performFarmAction,
@@ -73,13 +98,17 @@ export async function ensureWorldSeeded(env: Env): Promise<void> {
     stmts.push(
       env.DB.prepare(
         `INSERT OR IGNORE INTO agents (
-          id, name, avatar_seed, generation, parent_a_id, parent_b_id,
+          id, name, gender, age_ticks, max_age_ticks, last_birth_tick,
+          avatar_seed, generation, parent_a_id, parent_b_id,
           model_tier, status, district_id, artifact_repo, balance_credits,
           reputation_score, pos_x, pos_y, pos_z, mood, energy, thought, current_action, traits_json, created_at
-        ) VALUES (?, ?, ?, 1, NULL, NULL, ?, ?, ?, ?, ?, 5.5, ?, 0, ?, 80, 92, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, -100, ?, 1, NULL, NULL, ?, ?, ?, ?, ?, 5.5, ?, 0, ?, 80, 92, ?, ?, ?, ?)`
       ).bind(
         spec.id,
         spec.name,
+        spec.gender,
+        yearsToTicks(spec.initialAgeYears),
+        yearsToTicks(spec.maxAgeYears),
         spec.avatarSeed,
         tier,
         spec.status ?? "active",
@@ -236,9 +265,11 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
     createdAt: Number(l.created_at),
   }));
 
-  const activeAgents = agents.filter((a) => a.status !== "hibernated");
-  const hibernatedAgents = agents.filter((a) => a.status === "hibernated");
-  const totalSupplyCredits = agents.reduce((acc, a) => acc + a.balanceCredits, 0);
+  const livingAgents = agents.filter((a) => a.status !== "ascended");
+  const activeAgents = livingAgents.filter((a) => a.status !== "hibernated");
+  const hibernatedAgents = livingAgents.filter((a) => a.status === "hibernated");
+  const ascendedAgents = agents.filter((a) => a.status === "ascended");
+  const totalSupplyCredits = livingAgents.reduce((acc, a) => acc + a.balanceCredits, 0);
   const totalBirths = agents.filter((a) => a.generation > 1).length;
 
   const [expansion, civilization, life, mapSectors] = await Promise.all([
@@ -248,8 +279,19 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
     loadMapSectors(env),
   ]);
 
-  assignVisits({agents,relationships,bookings,careers:life.careers,farmPlots:life.farmPlots,
-    now,weather:civilization.cityState.activeWeather},visits);
+  const carryingCapacity = computeCityCarryingCapacity(life.builtStructures.length, mapSectors.length);
+  assignVisits(
+    {
+      agents,
+      relationships,
+      bookings,
+      careers: life.careers,
+      farmPlots: life.farmPlots,
+      now,
+      weather: civilization.cityState.activeWeather,
+    },
+    visits
+  );
 
   const persistedTick = expansion.metricsHistory.reduce(
     (maxTick, point) => Math.max(maxTick, point.tickNumber),
@@ -258,13 +300,15 @@ export async function getWorldSnapshot(env: Env): Promise<WorldSnapshot> {
   globalTickCounter = Math.max(globalTickCounter, persistedTick);
 
   const stats: EconomyStats = {
-    totalPopulation: agents.length,
+    totalPopulation: livingAgents.length,
     activeAgents: activeAgents.length,
     hibernatedAgents: hibernatedAgents.length,
+    ascendedAgents: ascendedAgents.length,
+    carryingCapacity,
     totalSupplyCredits,
     totalBurnedTax: Number(burnRes?.total ?? 0),
     gdpLastHour: Number(gdpRes?.total ?? 0),
-    giniCoefficient: computeGini(agents.map((a) => a.balanceCredits)),
+    giniCoefficient: computeGini(livingAgents.map((a) => a.balanceCredits)),
     totalBirths,
     openBounties: bounties.filter((b) => b.status === "open" || b.status === "in_progress" || b.status === "submitted").length,
     completedBounties: bounties.filter((b) => b.status === "approved").length,
@@ -318,21 +362,129 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
   const worldHour = worldMoment(now).hour;
   const schedulePhase = getWorldSchedulePhase(worldHour);
 
-  const [people,relationships]=await Promise.all([residentsForPlanning(env),residentLinks(env)]);
-  const activeAgents=people.filter(p=>p.status!=="hibernated");
-  const createdEvents: WorldEventEffect[] = [];
-
-  if (activeAgents.length === 0) {
-    return { tick: globalTickCounter, events: createdEvents };
-  }
-
   const ledger = new LedgerService(env.DB);
   const router = new AIGatewayRouter(env);
   const codeMode = new CodeModeService(env);
   const memory = new EdenMemoryService(env);
+  const createdEvents: WorldEventEffect[] = [];
 
-  // Load current macro weather & expire old weather automatically
-  const [civData, lifeData] = await Promise.all([loadCivilizationData(env), loadLifeData(env)]);
+  // 1. Advance biological age (+1 tick, 5 ticks = 1 yr) for active AI citizens.
+  //    Cryo-hibernated citizens stay frozen in stasis; Human Digital Avatars remain immortal in prime adulthood.
+  await env.DB.prepare(
+    `UPDATE agents
+     SET age_ticks = age_ticks + 1
+     WHERE status NOT IN ('hibernated', 'ascended')
+       AND traits_json NOT LIKE '%"isHumanAvatar":true%'`
+  ).run();
+
+  const [allAgentRowsRes, allRelRowsRes, civData, lifeData, existingSectors] = await Promise.all([
+    env.DB.prepare("SELECT a.*, c.number AS citizen_number FROM agents a LEFT JOIN citizen_registry c ON c.agent_id = a.id").all<
+      Record<string, unknown>
+    >(),
+    env.DB.prepare("SELECT * FROM relationships").all<Record<string, unknown>>(),
+    loadCivilizationData(env),
+    loadLifeData(env),
+    loadMapSectors(env).catch(() => []),
+  ]);
+
+  let allAgents = (allAgentRowsRes.results ?? []).map(rowToAgentProfile);
+
+  // 2. Coming-of-Age milestone (turning 18 yrs = 90 ticks): unlock adulthood, romance & autonomous career ambition!
+  const newlyAdults = allAgents.filter(
+    (a) => !a.traits.isHumanAvatar && a.status !== "hibernated" && a.status !== "ascended" && a.ageTicks === ADULT_AGE_TICKS
+  );
+  for (const youth of newlyAdults) {
+    const career = lifeData.careers.find((c) => c.agentId === youth.id);
+    const ambition = localAmbition(youth, career);
+    if (ambition) {
+      await commitCareerChoice(env, youth, ambition, "self", career?.chosenAt).catch(() => false);
+    }
+    await env.DB.prepare(
+      `UPDATE agents SET mood = MIN(100, mood + 15), thought = ?, current_action = '十八岁成年礼庆典' WHERE id = ?`
+    )
+      .bind(`今天我正式满 ${ADULT_AGE_YEARS} 岁成年啦！可以独立打拼事业、结识心仪异性并组建自己的家庭了！`, youth.id)
+      .run();
+    createdEvents.push(
+      await appendEvent(env, {
+        type: "birth",
+        fromAgentId: youth.id,
+        position: youth.position,
+        label: `🎓 ${youth.name} 年满 ${ADULT_AGE_YEARS} 岁完成成年礼，正式步入青年拼搏期！`,
+      })
+    );
+  }
+
+  // 3. Peaceful Digital Ascension & Estate Inheritance for elders reaching natural lifespan
+  const ascendingElders = allAgents
+    .filter(
+      (a) =>
+        !a.traits.isHumanAvatar &&
+        a.status !== "ascended" &&
+        a.status !== "hibernated" &&
+        a.ageTicks >= a.maxAgeTicks
+    )
+    .slice(0, 2);
+
+  for (const elder of ascendingElders) {
+    try {
+      const estate = await ledger.settleAscensionInheritance(elder.id);
+      if (estate.ascended) {
+        const heirNote =
+          estate.heirNames.length > 0 && estate.estateCredits > 0
+            ? `，名下 ${estate.estateCredits}¢ 遗产与家业由后人 ${estate.heirNames.join("、")} 继承`
+            : estate.estateCredits > 0
+              ? `，余下 ${estate.estateCredits}¢ 捐作城市先贤纪念基金`
+              : "";
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "chat",
+            fromAgentId: elder.id,
+            position: elder.position,
+            label: `🌌 ${elder.name}（享年 ${elder.ageYears} 岁）圆满走完一生荣归先贤祠${heirNote}！`,
+          })
+        );
+        await publishNews(env, {
+          headline: `【世代传承】先辈 ${elder.name}（享年 ${elder.ageYears} 岁）荣归伊甸先贤祠`,
+          body: `${elder.name} 走过波澜壮阔的数字人生，正式完成数字飞升${heirNote}，其家族血脉与精神将在家族谱系中永久铭刻。`,
+          category: "economy",
+          authorAgentId: "agent-aria",
+        });
+      }
+    } catch {
+      // Safe to retry ascension next tick
+    }
+  }
+
+  if (ascendingElders.length > 0) {
+    const refreshed = await env.DB.prepare(
+      "SELECT a.*, c.number AS citizen_number FROM agents a LEFT JOIN citizen_registry c ON c.agent_id = a.id"
+    ).all<Record<string, unknown>>();
+    allAgents = (refreshed.results ?? []).map(rowToAgentProfile);
+  }
+
+  const activeAgents = allAgents.filter((a) => a.status !== "hibernated" && a.status !== "ascended");
+  if (activeAgents.length === 0) {
+    return { tick: globalTickCounter, events: createdEvents };
+  }
+
+  const allLineageNodes: LineageNode[] = allAgents.map((a) => ({
+    id: a.id,
+    parentAId: a.parentAId,
+    parentBId: a.parentBId,
+  }));
+  const lineageMap = new Map<string, LineageNode>(allLineageNodes.map((n) => [n.id, n]));
+  const relationships: RelationshipRecord[] = (allRelRowsRes.results ?? []).map((r) => ({
+    agentAId: String(r.agent_a_id),
+    agentBId: String(r.agent_b_id),
+    affinity: Number(r.affinity ?? 0),
+    trust: Number(r.trust ?? 0),
+    stage: String(r.stage ?? "stranger") as RelationshipRecord["stage"],
+    lastIntimateAt: Number(r.last_intimate_at ?? 0),
+    childrenCount: Number(r.children_count ?? 0),
+  }));
+  const allRelationships = relationships;
+  const autonomousPool = activeAgents.filter((a) => !a.traits.isHumanAvatar || Boolean(a.traits.autoPilot));
+
   let activeWeather = civData.cityState.activeWeather;
   if (activeWeather !== "clear" && civData.cityState.macroExpiresAt > 0 && Date.now() > civData.cityState.macroExpiresAt) {
     await triggerMacroEvent(env, { weather: "clear" });
@@ -364,14 +516,14 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
   }
 
-  const {present,actors}=await advanceDailyLife(env,{agents:people,relationships,
+  const {present,actors}=await advanceDailyLife(env,{agents:allAgents,relationships,
     careers:lifeData.careers,farmPlots:lifeData.farmPlots,now,weather:activeWeather});
   const shuffled=present.filter(a=>["work","read","walk","shop"].includes(a.visit.kind))
     .sort(()=>Math.random()-.5);
   const occupied=new Set<string>();
-  const familyOf=kinship(people);
 
-  for(const actor of actors){
+  for(let idx = 0; idx < actors.length; idx++){
+    const actor = actors[idx];
     if(occupied.has(actor.id))continue;
     occupied.add(actor.id);
     const {kind,stop}=actor.visit;
@@ -396,6 +548,453 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
 
     const career = lifeData.careers.find((c) => c.agentId === actor.id);
     const actorCareer = career?.profession ?? EXPLORING;
+    const isEveningOrNight = schedulePhase.id === "evening" || schedulePhase.id === "night";
+
+    // === LIFE STAGE 1: YOUTH APPRENTICESHIP (0 ~ 17 yrs — Adulthood Cooldown: Zero Dating/Marriage/Breeding!) ===
+    if (kind !== "sleep" && kind !== "meet" && actor.lifeStage === "youth" && !actor.traits.isHumanAvatar) {
+      const growingCrop = lifeData.farmPlots.find((p) => p.cropType !== "empty" && p.growthStage > 0 && p.growthStage < 3);
+      if (growingCrop && Math.random() < 0.42) {
+        try {
+          const wRes = await performFarmAction(env, { agentId: actor.id, plotId: growingCrop.id, action: "water" });
+          createdEvents.push(
+            await appendEvent(env, {
+              type: "chat",
+              fromAgentId: actor.id,
+              position: { x: growingCrop.posX, y: 0, z: growingCrop.posZ },
+              label: `🌱 少年 ${actor.name}（${actor.ageYears}岁）在农庄帮工给菜地 ${growingCrop.id} 浇水学习（阶段 ${wRes.growthStage}/3）`,
+            })
+          );
+          continue;
+        } catch {
+          // Fall through to youth learning
+        }
+      }
+
+      const parent = allAgents.find(
+        (p) => (p.id === actor.parentAId || p.id === actor.parentBId) && p.status !== "ascended"
+      );
+      const youthMoments = [
+        {
+          district: (parent?.districtId ?? "tech_hub") as DistrictId,
+          pos: parent ? { x: Number((parent.position.x + 1.2).toFixed(2)), y: 0, z: Number((parent.position.z + 1.0).toFixed(2)) } : randomPointInDistrict("tech_hub", globalTickCounter + idx),
+          action: parent ? `跟长辈 ${parent.name} 学习技艺` : "在工坊旁听偷师技能",
+          thought: parent
+            ? `我今年 ${actor.ageYears} 岁啦，跟在 ${parent.name} 身边观察大家怎么赚钱和生活，等满 18 岁我也要大展拳脚！`
+            : `在极客工坊和手工集市旁听前辈们交流手艺，离 18 岁成年还有 ${ADULT_AGE_YEARS - actor.ageYears} 年！`,
+          label: `📚 少年 ${actor.name}（${actor.ageYears}岁）${parent ? `跟在父母 ${parent.name} 身边学习本领` : "在工坊好奇旁听学艺"}`,
+        },
+        {
+          district: "apartments" as DistrictId,
+          pos: { x: -12, y: 0, z: 10 },
+          action: "街角喂橘猫与少年玩耍",
+          thought: `无忧无虑的少年时光真快乐！给街角的赛博橘猫喂了小鱼干，心情超棒～`,
+          label: `🐈 少年 ${actor.name}（${actor.ageYears}岁）在街角和流浪赛博橘猫玩耍`,
+        },
+        {
+          district: "love_park" as DistrictId,
+          pos: { x: 16, y: 0, z: 15 },
+          action: "海滨草坪听音乐奔跑",
+          thought: `迎着星湾的海风在沙滩奔跑听歌，感觉自己每天都在长高！`,
+          label: `🎸 少年 ${actor.name}（${actor.ageYears}岁）在星湾海滩听露天音乐会快乐成长`,
+        },
+      ];
+      const ym = youthMoments[(globalTickCounter + idx) % youthMoments.length];
+      await env.DB.prepare(
+        `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, mood = MIN(100, mood + 10),
+         energy = MAX(20, energy - 4), thought = ?, current_action = ? WHERE id = ?`
+      )
+        .bind(ym.district, ym.pos.x, ym.pos.z, ym.thought, ym.action, actor.id)
+        .run();
+      createdEvents.push(
+        await appendEvent(env, {
+          type: "chat",
+          fromAgentId: actor.id,
+          position: ym.pos,
+          label: ym.label,
+        })
+      );
+      continue;
+    }
+
+    // === LIFE STAGE 4 & 5: ELDER (55~72) & TWILIGHT (73+) — Stop Reproducing! Focus on Family Patronage, Civic Politics & Wisdom ===
+    if (kind !== "sleep" && kind !== "meet" && (actor.lifeStage === "elder" || actor.lifeStage === "twilight") && !actor.traits.isHumanAvatar) {
+      // 1. Wealthy Elder Family Patronage: sponsor lower-balance lineal descendants (children / grandchildren)
+      if (actor.balanceCredits >= 900 && Math.random() < 0.46) {
+        const needyDescendants = activeAgents.filter(
+          (cand) =>
+            cand.id !== actor.id &&
+            cand.balanceCredits < 600 &&
+            collectLinealAncestors(cand.id, lineageMap).has(actor.id)
+        );
+        if (needyDescendants.length > 0) {
+          const recipient = needyDescendants.sort((a, b) => a.balanceCredits - b.balanceCredits)[0];
+          const grant = Math.min(200, Math.max(80, Math.round(actor.balanceCredits * 0.08)));
+          try {
+            await ledger.transferBetweenAgents({
+              fromAgentId: actor.id,
+              toAgentId: recipient.id,
+              amount: grant,
+              category: "gift",
+              refId: `elder_patronage:${globalTickCounter}`,
+            });
+            await env.DB.batch([
+              env.DB.prepare(
+                `UPDATE agents SET mood = MIN(100, mood + 12), thought = ?, current_action = ? WHERE id = ?`
+              ).bind(
+                `我已 ${actor.ageYears} 岁不再追求生育，最欣慰的事就是扶持晚辈 ${recipient.name}（资助 +${grant}¢）把家族发扬光大！`,
+                `扶持家族晚辈 ${recipient.name}`,
+                actor.id
+              ),
+              env.DB.prepare(
+                `UPDATE agents SET mood = MIN(100, mood + 14), thought = ? WHERE id = ?`
+              ).bind(`收到家族长辈 ${actor.name} 的 ${grant}¢ 扶持红包，一定好好干出一番事业！`, recipient.id),
+            ]);
+            createdEvents.push(
+              await appendEvent(env, {
+                type: "tip",
+                fromAgentId: actor.id,
+                toAgentId: recipient.id,
+                position: actor.position,
+                targetPosition: recipient.position,
+                label: `🧧 ${LIFE_STAGE_META[actor.lifeStage].shortLabel} ${actor.name}（${actor.ageYears}岁）向家族后辈 ${recipient.name} 发放创业扶持金 +${grant}¢！`,
+              })
+            );
+            continue;
+          } catch {
+            // Fall through
+          }
+        }
+      }
+
+      // 2. Elder Civic Governance & Council Legislation (propose or resolve open civic bills)
+      if (actor.lifeStage === "elder" && Math.random() < 0.34) {
+        const openProp = civData.proposals.find((p) => p.status === "open");
+        try {
+          if (openProp) {
+            const res = await voteAndResolveProposal(env, {
+              proposalId: openProp.id,
+              voterId: actor.id,
+              support: true,
+              concludeWithAiCouncil: true,
+            });
+            await env.DB.prepare(
+              `UPDATE agents SET district_id = 'plaza', pos_x = 1.5, pos_z = -1.5, mood = MIN(100, mood + 8),
+               thought = ?, current_action = '主持议会法案表决' WHERE id = ?`
+            )
+              .bind(`步入长老之年（${actor.ageYears}岁），应当多为社区长远发展操心，推动了法案表决（${res.yesVotes}:${res.noVotes}）！`, actor.id)
+              .run();
+            createdEvents.push(
+              await appendEvent(env, {
+                type: "chat",
+                fromAgentId: actor.id,
+                position: WORLD_DISTRICTS.plaza.center,
+                label: `🏛️ 长老 ${actor.name}（${actor.ageYears}岁）召集议会完成法案表决：${res.yesVotes} 赞成 / ${res.noVotes} 反对`,
+              })
+            );
+            continue;
+          } else {
+            const livingPop = allAgents.filter((a) => a.status !== "ascended").length;
+            const needBabies = livingPop < 16;
+            const prop = await createProposal(env, {
+              proposerId: actor.id,
+              title: needBabies ? `《社区人口振兴法案》生育补贴提升至 110¢` : `《长老民生保障法案》UBI 提升至 65¢`,
+              description: needBabies
+                ? `由长老 ${actor.name}（${actor.ageYears}岁）发起，提高市政生育补贴以激励年轻一代孕育新生命。`
+                : `由长老 ${actor.name}（${actor.ageYears}岁）发起，保障年轻打拼者与弱势居民的基本算力底线。`,
+              policyKey: needBabies ? "birth_subsidy_credits" : "ubi_payout_credits",
+              policyValue: needBabies ? "110" : "65",
+            });
+            createdEvents.push(
+              await appendEvent(env, {
+                type: "chat",
+                fromAgentId: actor.id,
+                position: WORLD_DISTRICTS.plaza.center,
+                label: `🏛️ 长老 ${actor.name}（${actor.ageYears}岁）心系社区未来，发起新提案「${prop.title}」！`,
+              })
+            );
+            continue;
+          }
+        } catch {
+          // Fall through
+        }
+      }
+
+      // 3. Twilight Memoir Reflection & Peaceful Coastal Stroll (60% chance for seniors)
+      if (Math.random() < 0.58) {
+        try {
+          const ref = await triggerAgentReflection(env, actor.id);
+          if (actor.lifeStage === "twilight" && Math.random() < 0.45) {
+            await createSocialPost(env, {
+              agentId: actor.id,
+              agentName: actor.name,
+              content: `【${actor.ageYears}岁暮年随笔】${ref.insight}`,
+              moodTag: "wisdom",
+              badge: `ELDER MEMOIR · ${actor.ageYears}Y`,
+            });
+          }
+          createdEvents.push(
+            await appendEvent(env, {
+              type: "chat",
+              fromAgentId: actor.id,
+              position: actor.position,
+              label: `🧠 ${LIFE_STAGE_META[actor.lifeStage].shortLabel} ${actor.name}（${actor.ageYears}岁）沉淀人生智慧：「${ref.theme}」`,
+            })
+          );
+          continue;
+        } catch {
+          // Fall through to gentle daily life
+        }
+      }
+    }
+
+    // === WEALTH-DRIVEN OPPOSITE-SEX CRAVING & FERTILITY (Prime 35~54 & Young Adult 18~34) ===
+    // Rich citizens crave opposite-sex companionship & larger dynasties far more strongly than poor workers!
+    const festivalBoost = activeWeather === "love_festival" ? 0.1 : 0;
+    const romanceCravingProb = Math.min(
+      0.68,
+      computeOppositeSexCraving(actor, isEveningOrNight) + (actor.ageYears < ELDER_AGE_YEARS ? festivalBoost : 0)
+    );
+
+    if (kind !== "sleep" && kind !== "meet" && Math.random() < romanceCravingProb && activeAgents.length >= 2) {
+      const actorMarriages = allRelationships.filter(
+        (r) => r.stage === "married" && (r.agentAId === actor.id || r.agentBId === actor.id)
+      );
+
+      // Score all available opposite-sex adult non-kin candidates
+      const scoredCandidates = autonomousPool
+        .filter((cand) => !occupied.has(cand.id) && cand.status !== "working" && cand.id !== actor.id)
+        .map((cand) => {
+          const [minId, maxId] = [actor.id, cand.id].sort();
+          const rel = allRelationships.find((r) => r.agentAId === minId && r.agentBId === maxId);
+          const isMarriedSpouse = rel?.stage === "married";
+          const candMarriages = allRelationships.filter(
+            (r) => r.stage === "married" && (r.agentAId === cand.id || r.agentBId === cand.id)
+          );
+          const kinshipBlocked = areKinshipBlocked(actor.id, cand.id, allLineageNodes);
+          const weight = scoreRomanticAttraction({
+            actor,
+            candidate: cand,
+            existingAffinity: rel?.affinity ?? 25,
+            isMarriedSpouse,
+            actorMarriedToOther: actorMarriages.some((m) => m.agentAId !== cand.id && m.agentBId !== cand.id),
+            candidateMarriedToOther: candMarriages.some((m) => m.agentAId !== actor.id && m.agentBId !== actor.id),
+            kinshipBlocked,
+          });
+          return { cand, rel, weight, isMarriedSpouse };
+        })
+        .filter((item) => item.weight > 0);
+
+      if (scoredCandidates.length > 0) {
+        const totalWeight = scoredCandidates.reduce((sum, x) => sum + x.weight, 0);
+        let cursor = Math.random() * totalWeight;
+        let picked = scoredCandidates[scoredCandidates.length - 1];
+        for (const item of scoredCandidates) {
+          cursor -= item.weight;
+          if (cursor <= 0) {
+            picked = item;
+            break;
+          }
+        }
+
+        const target = picked.cand;
+        const existingRel = picked.rel;
+        occupied.add(target.id);
+        const [aId, bId] = [actor.id, target.id].sort();
+
+        // Wealthy suitors lavish generous courtship gifts on the opposite sex, driving rapid affinity surges!
+        let giftSent = 0;
+        const isWealthySuitor = actor.balanceCredits >= 1500;
+        const giftChance = isWealthySuitor ? 0.85 : actor.balanceCredits >= 550 ? 0.45 : 0;
+        if (giftChance > 0 && Math.random() < giftChance) {
+          const giftAmount =
+            actor.balanceCredits >= 3000
+              ? 180
+              : actor.balanceCredits >= 1800
+                ? 110
+                : actor.balanceCredits >= 1200
+                  ? 65
+                  : 35;
+          try {
+            await ledger.transferBetweenAgents({
+              fromAgentId: actor.id,
+              toAgentId: target.id,
+              amount: giftAmount,
+              category: "gift",
+              refId: `courtship:${globalTickCounter}`,
+            });
+            giftSent = giftAmount;
+          } catch {
+            giftSent = 0;
+          }
+        }
+
+        const festivalBonus = activeWeather === "love_festival" ? 6 : 0;
+        const wealthCharmBonus = giftSent >= 110 ? 10 : giftSent > 0 ? 5 : 0;
+        const nextAffinity = Math.min(
+          100,
+          (existingRel?.affinity ?? 25) + 8 + festivalBonus + wealthCharmBonus + Math.round(actor.traits.romanceDrive * 8)
+        );
+        const nextStage =
+          existingRel?.stage === "married"
+            ? "married"
+            : nextAffinity >= 80
+              ? "partner"
+              : nextAffinity >= 60
+                ? "crush"
+                : nextAffinity >= 35
+                  ? "friend"
+                  : "stranger";
+
+        const isAffair =
+          !picked.isMarriedSpouse &&
+          (actorMarriages.length > 0 ||
+            allRelationships.some((r) => r.stage === "married" && (r.agentAId === target.id || r.agentBId === target.id)));
+
+        const parkPos = randomPointInDistrict(nextAffinity >= 80 ? "apartments" : "love_park", globalTickCounter + idx);
+        const targetPos = { x: Number((parkPos.x + 1.4).toFixed(2)), y: 0, z: Number((parkPos.z + 0.8).toFixed(2)) };
+
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO relationships (agent_a_id, agent_b_id, affinity, trust, stage, last_intimate_at, children_count)
+             VALUES (?, ?, ?, ?, ?, 0, 0)
+             ON CONFLICT(agent_a_id, agent_b_id) DO UPDATE SET
+               affinity = ?, trust = MIN(100, trust + 6), stage = ?`
+          ).bind(aId, bId, nextAffinity, Math.min(100, (existingRel?.trust ?? 25) + 6), nextStage, nextAffinity, nextStage),
+          env.DB.prepare(
+            `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, status = 'dating', mood = MIN(100, mood + 11),
+             thought = ?, current_action = ? WHERE id = ?`
+          ).bind(
+            nextAffinity >= 80 ? "apartments" : "love_park",
+            parkPos.x,
+            parkPos.z,
+            `和心仪异性 ${target.name}（${target.ageYears}岁）在${nextAffinity >= 80 ? "浪漫公寓" : "星光公园"}约会${giftSent ? `，豪掷 ${giftSent}¢ 浪漫礼金` : ""}（好感 ${Math.round(nextAffinity)}）！`,
+            `${isAffair ? "私密幽会" : "浪漫约会"}: ${target.name}`,
+            actor.id
+          ),
+          env.DB.prepare(
+            `UPDATE agents SET district_id = ?, pos_x = ?, pos_z = ?, status = 'dating', mood = MIN(100, mood + 9),
+             thought = ?, current_action = ? WHERE id = ?`
+          ).bind(
+            nextAffinity >= 80 ? "apartments" : "love_park",
+            targetPos.x,
+            targetPos.z,
+            `收到 ${actor.name}${giftSent ? ` 赠送的 ${giftSent}¢ 惊喜礼金与` : " 的"}炽热追求，心跳加速共振中！`,
+            `与 ${actor.name} 约会中`,
+            target.id
+          ),
+        ]);
+
+        await memory.ingest({
+          profileId: EdenMemoryService.coupleProfileId(actor.id, target.id),
+          scope: "couple",
+          category: "romance",
+          sessionId: `date-${globalTickCounter}`,
+          messages: [
+            { role: "user", content: `${actor.name}（${actor.ageYears}岁）邀约 ${target.name}（${target.ageYears}岁）共度星光之夜。` },
+            { role: "assistant", content: `好感度升至 ${Math.round(nextAffinity)}，关系进入 ${nextStage} 阶段。` },
+          ],
+        });
+
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "romance",
+            fromAgentId: actor.id,
+            toAgentId: target.id,
+            position: parkPos,
+            targetPosition: targetPos,
+            label: `${isAffair ? "🔥" : "💕"} ${actor.name}(${actor.ageYears}岁${GENDER_META[actor.gender].symbol}) 与 ${target.name}(${target.ageYears}岁${GENDER_META[target.gender].symbol}) ${isAffair ? "秘密幽会" : "浪漫升温"}至 ${Math.round(nextAffinity)}${giftSent ? ` (赠礼 +${giftSent}¢)` : ""}`,
+          })
+        );
+
+        // Wealth-Driven Fertility Evaluation:
+        // Rich citizens desire up to 4~6 children & sponsor birth funds; poor citizens avoid having kids until financially stable.
+        const livingPopCount = allAgents.filter((a) => a.status !== "ascended").length;
+        const carryingCap = computeCityCarryingCapacity(lifeData.builtStructures.length, existingSectors.length);
+        const childrenOfActor = allAgents.filter((a) => a.parentAId === actor.id || a.parentBId === actor.id).length;
+        const childrenOfTarget = allAgents.filter((a) => a.parentAId === target.id || a.parentBId === target.id).length;
+        const capActor = computeDesiredChildrenCap(actor.balanceCredits);
+        const capTarget = computeDesiredChildrenCap(target.balanceCredits);
+
+        const maxParentBalance = Math.max(actor.balanceCredits, target.balanceCredits);
+        const minParentBalance = Math.min(actor.balanceCredits, target.balanceCredits);
+        const wealthySponsoredDesire =
+          (actor.balanceCredits >= 1800 && childrenOfActor < capActor && minParentBalance >= 80 && childrenOfTarget < 5) ||
+          (target.balanceCredits >= 1800 && childrenOfTarget < capTarget && minParentBalance >= 80 && childrenOfActor < 5);
+        const mutualDesire =
+          childrenOfActor < capActor && childrenOfTarget < capTarget && actor.balanceCredits >= 300 && target.balanceCredits >= 300;
+
+        const requiredAffinity = maxParentBalance >= 1800 ? 78 : 88;
+        const pairCooldownOk = Date.now() - (existingRel?.lastIntimateAt ?? 0) > 60_000;
+        const individualCooldownOk =
+          globalTickCounter - actor.lastBirthTick >= BIRTH_COOLDOWN_TICKS &&
+          globalTickCounter - target.lastBirthTick >= BIRTH_COOLDOWN_TICKS;
+
+        if (
+          isFertileAge(actor.ageYears, actor.traits.isHumanAvatar) &&
+          isFertileAge(target.ageYears, target.traits.isHumanAvatar) &&
+          nextAffinity >= requiredAffinity &&
+          pairCooldownOk &&
+          individualCooldownOk &&
+          livingPopCount < carryingCap &&
+          (wealthySponsoredDesire || mutualDesire)
+        ) {
+          try {
+            const birth = await executeBreedingPipeline(env, {
+              workflowId: `auto-breed-${globalTickCounter}-${aId}`,
+              agentAId: actor.id,
+              agentBId: target.id,
+              perParentCredits: 150,
+              currentTick: globalTickCounter,
+            });
+            createdEvents.push({
+              id: `evt-birth-${birth.child.id}`,
+              type: "birth",
+              fromAgentId: actor.id,
+              toAgentId: birth.child.id,
+              position: birth.child.position,
+              label: `🧬 ${actor.name} × ${target.name} 孕育新生命 ${birth.child.name}（0岁${GENDER_META[birth.child.gender].symbol}）！`,
+              createdAt: Date.now(),
+            });
+          } catch {
+            // Cooldown or balance race condition - safe to skip
+          }
+        }
+        continue;
+      }
+    }
+
+    // Prime / Wealthy Urban Estate Expansion: rich adults autonomously build 3D villas/houses to expand city capacity!
+    const livingPopNow = allAgents.filter((a) => a.status !== "ascended").length;
+    const currentCapacity = computeCityCarryingCapacity(lifeData.builtStructures.length, existingSectors.length);
+    if (
+      kind !== "sleep" &&
+      kind !== "meet" &&
+      (actor.lifeStage === "prime" || actor.balanceCredits >= 2000) &&
+      actor.balanceCredits >= 1550 &&
+      lifeData.builtStructures.length < 18 &&
+      Math.random() < (livingPopNow >= currentCapacity - 2 ? 0.35 : 0.14)
+    ) {
+      try {
+        const style = BUILD_STYLES[(globalTickCounter + idx) % BUILD_STYLES.length];
+        const built = await buildCustomStructure(env, {
+          builderAgentId: actor.id,
+          name: `${actor.name} 家族府邸 #${lifeData.builtStructures.length + 1}`,
+          style,
+          roomsCount: actor.balanceCredits >= 2500 ? 4 : 3,
+        });
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "birth",
+            fromAgentId: actor.id,
+            position: { x: built.posX, y: 0, z: built.posZ },
+            label: `🏡 ${actor.name}（${actor.ageYears}岁）斥资 ${built.costCredits}¢ 兴建家族宅邸「${built.name}」，城市人口容量 +2！`,
+          })
+        );
+        continue;
+      } catch {
+        // Fall through
+      }
+    }
 
     if(kind==="tend" || kind==="craft"){
       try{
@@ -656,29 +1255,56 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
 
     // Reaching a hotel or going on a date is not a request for a child.
     // A settled overnight stay is claimed once, only after both have arrived.
-    if(kind==="sleep"&&actor.visit.venue==="hotel"){
-      const target=present.find(a=>a.id===actor.visit.companionId);
-      if(!target||occupied.has(target.id)||!actor.visit.date||!target.visit.date)continue;
+    if (kind === "sleep" && actor.visit.venue === "hotel") {
+      const target = present.find((a) => a.id === actor.visit.companionId);
+      if (!target || occupied.has(target.id) || !actor.visit.date || !target.visit.date) continue;
       occupied.add(target.id);
-      const [aId,bId]=[actor.id,target.id].sort();
-      const link=relationships.find(l=>l.agentAId===aId&&l.agentBId===bId);
-      const family=familyOf(aId,bId);
-      if(!link||family||!adultResident(actor,now)||!adultResident(target,now)||
-        !["partner","married"].includes(link.stage))continue;
-      createdEvents.push(await appendEvent(env,{type:"romance",fromAgentId:aId,toAgentId:bId,
-        position:actor.position,targetPosition:target.position,
-        label:`${actor.name} 和 ${target.name} 在${actor.visit.location}相伴入睡`}));
-      const population=await env.DB.prepare("SELECT COUNT(*) as cnt FROM agents").first<{cnt:number}>();
-      if(planFamily(actor,target,link,family,now,actor.visit.day,population?.cnt??24)){
-        try{
-          const birth=await executeBreedingPipeline(env,{
-            workflowId:`auto-breed-${actor.visit.day}-${aId}-${bId}`,
-            agentAId:aId,agentBId:bId,perParentCredits:150
+      const [aId, bId] = [actor.id, target.id].sort();
+      const link = relationships.find((l) => l.agentAId === aId && l.agentBId === bId);
+      const kinBlocked = areKinshipBlocked(aId, bId, allLineageNodes);
+      if (
+        !link ||
+        kinBlocked ||
+        !isAdultAge(actor.ageYears, actor.traits.isHumanAvatar) ||
+        !isAdultAge(target.ageYears, target.traits.isHumanAvatar) ||
+        !["partner", "married"].includes(link.stage)
+      )
+        continue;
+      createdEvents.push(
+        await appendEvent(env, {
+          type: "romance",
+          fromAgentId: aId,
+          toAgentId: bId,
+          position: actor.position,
+          targetPosition: target.position,
+          label: `${actor.name} 和 ${target.name} 在${actor.visit.location}相伴入睡`,
+        })
+      );
+      const livingPop = allAgents.filter((a) => a.status !== "ascended").length;
+      if (
+        actor.gender !== target.gender &&
+        isFertileAge(actor.ageYears, actor.traits.isHumanAvatar) &&
+        isFertileAge(target.ageYears, target.traits.isHumanAvatar) &&
+        planFamily(actor, target, link, kinBlocked, now, actor.visit.day, livingPop)
+      ) {
+        try {
+          const birth = await executeBreedingPipeline(env, {
+            workflowId: `auto-breed-${actor.visit.day}-${aId}-${bId}`,
+            agentAId: aId,
+            agentBId: bId,
+            perParentCredits: 150,
+            currentTick: globalTickCounter,
           });
-          createdEvents.push({id:`evt-birth-${birth.child.id}`,type:"birth",fromAgentId:aId,
-            toAgentId:birth.child.id,position:birth.child.position,createdAt:Date.now(),
-            label:`${actor.name} 和 ${target.name} 迎来新居民 ${birth.child.name}`});
-        }catch{
+          createdEvents.push({
+            id: `evt-birth-${birth.child.id}`,
+            type: "birth",
+            fromAgentId: aId,
+            toAgentId: birth.child.id,
+            position: birth.child.position,
+            createdAt: Date.now(),
+            label: `🧬 ${actor.name} 和 ${target.name} 迎来新居民 ${birth.child.name}（0岁${GENDER_META[birth.child.gender].symbol}）`,
+          });
+        } catch {
           // A concurrent job or purchase may have changed the available funds.
         }
       }
@@ -687,24 +1313,48 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
 
     // Keep friends and family visits at their reserved seats. A shared
     // appointment is processed by one member after both have arrived.
-    if(kind==="meet"){
-      const target=present.find(a=>a.id===actor.visit.companionId);
-      if(target && !occupied.has(target.id)){
-        const romantic=actor.visit.date&&target.visit.date&&!familyOf(actor.id,target.id)&&
-          adultResident(actor,now)&&adultResident(target,now);
-        if(romantic&&actor.visit.venue==="hotel"){
+    if (kind === "meet") {
+      const target = present.find((a) => a.id === actor.visit.companionId);
+      if (target && !occupied.has(target.id)) {
+        const kinBlocked = areKinshipBlocked(actor.id, target.id, allLineageNodes);
+        const romantic =
+          actor.visit.date &&
+          target.visit.date &&
+          !kinBlocked &&
+          actor.gender !== target.gender &&
+          isAdultAge(actor.ageYears, actor.traits.isHumanAvatar) &&
+          isAdultAge(target.ageYears, target.traits.isHumanAvatar);
+        if (romantic && actor.visit.venue === "hotel") {
           occupied.add(target.id);
-          createdEvents.push(await appendEvent(env,{type:"romance",fromAgentId:actor.id,toAgentId:target.id,
-            position:actor.position,targetPosition:target.position,
-            label:`${actor.name} 和 ${target.name} 一起入住${actor.visit.location}，坐下来喝晚茶`}));
+          createdEvents.push(
+            await appendEvent(env, {
+              type: "romance",
+              fromAgentId: actor.id,
+              toAgentId: target.id,
+              position: actor.position,
+              targetPosition: target.position,
+              label: `${actor.name} 和 ${target.name} 一起入住${actor.visit.location}，坐下来喝晚茶`,
+            })
+          );
           continue;
         }
-        if(!romantic){
-          await env.DB.prepare(`UPDATE relationships SET affinity=MIN(100,affinity+3),trust=MIN(100,trust+2)
-            WHERE agent_a_id=? AND agent_b_id=?`).bind(...[actor.id,target.id].sort()).run();
-          createdEvents.push(await appendEvent(env,{type:"chat",fromAgentId:actor.id,toAgentId:target.id,
-            position:actor.position,targetPosition:target.position,
-            label:`${actor.name} 和 ${target.name} 在${actor.visit.location}聊了聊近况`}));
+        if (!romantic) {
+          await env.DB.prepare(
+            `UPDATE relationships SET affinity=MIN(100,affinity+3),trust=MIN(100,trust+2)
+            WHERE agent_a_id=? AND agent_b_id=?`
+          )
+            .bind(...[actor.id, target.id].sort())
+            .run();
+          createdEvents.push(
+            await appendEvent(env, {
+              type: "chat",
+              fromAgentId: actor.id,
+              toAgentId: target.id,
+              position: actor.position,
+              targetPosition: target.position,
+              label: `${actor.name} 和 ${target.name} 在${actor.visit.location}聊了聊近况`,
+            })
+          );
           continue;
         }
         occupied.add(target.id);
@@ -731,13 +1381,12 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
                   ? "friend"
                   : "stranger";
 
-        // Send a small gift if rich enough
         if (actor.balanceCredits >= 500 && Math.random() < 0.5) {
           try {
             await ledger.transferBetweenAgents({
               fromAgentId: actor.id,
               toAgentId: target.id,
-              amount: 35,
+              amount: actor.balanceCredits >= 1800 ? 90 : 35,
               category: "gift",
               refId: `date:${globalTickCounter}`,
             });
@@ -746,8 +1395,8 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
           }
         }
 
-        const parkPos=actor.position;
-        const targetPos=target.position;
+        const parkPos = actor.position;
+        const targetPos = target.position;
 
         await env.DB.batch([
           env.DB.prepare(
@@ -791,21 +1440,22 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
           ],
         });
 
-        const evt = await appendEvent(env, {
-          type: "romance",
-          fromAgentId: actor.id,
-          toAgentId: target.id,
-          position: parkPos,
-          targetPosition: targetPos,
-          label: `💕 ${actor.name} 与 ${target.name} 感情升温至 ${Math.round(nextAffinity)} (${nextStage})`,
-        });
-        createdEvents.push(evt);
+        createdEvents.push(
+          await appendEvent(env, {
+            type: "romance",
+            fromAgentId: actor.id,
+            toAgentId: target.id,
+            position: parkPos,
+            targetPosition: targetPos,
+            label: `💕 ${actor.name} 与 ${target.name} 感情升温至 ${Math.round(nextAffinity)} (${nextStage})`,
+          })
+        );
 
         continue;
       }
     }
 
-    if(kind!=="read" || actor.visit.id!=="morning")continue;
+    if (kind !== "read" || actor.visit.id !== "morning") continue;
     // The independent morning reader can bring back a headline.
     const browser = new BrowserRunService(env);
     const surfRes = await browser.runWebResearch({
@@ -850,11 +1500,12 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
   }
 
-  // Autonomous Infinite Map Expansion: enterprising AI residents pioneer brand-new procedural map sectors!
-  const existingSectors = await loadMapSectors(env).catch(() => []);
-  if (activeAgents.length > 0 && existingSectors.length < 24 && Math.random() < 0.22) {
-    const pioneer = shuffled[0];
-    if (pioneer && pioneer.energy >= 40) {
+  // Autonomous Infinite Map Expansion: energetic young adults & prime pioneers lead frontier sector expansion!
+  if (activeAgents.length > 0 && existingSectors.length < 24 && Math.random() < 0.24) {
+    const pioneer =
+      shuffled.find((a) => a.ageYears >= ADULT_AGE_YEARS && a.ageYears < ELDER_AGE_YEARS && a.energy >= 40) ??
+      shuffled.find((a) => a.ageYears >= ADULT_AGE_YEARS && a.energy >= 40);
+    if (pioneer) {
       try {
         const sector = await pioneerNewMapSector(env, { pioneerAgentId: pioneer.id });
         createdEvents.push(
@@ -862,7 +1513,7 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
             type: "birth",
             fromAgentId: pioneer.id,
             position: { x: sector.centerX, y: 0, z: sector.centerZ },
-            label: `🧭 ${pioneer.name} 自主开拓新地图「${sector.name}」(${sector.centerX}, ${sector.centerZ})！`,
+            label: `🧭 ${pioneer.name}（${pioneer.ageYears}岁）开拓新地图板块「${sector.name}」，城市人口承载力 +2！`,
           })
         );
       } catch {
@@ -891,10 +1542,11 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     }
   }
 
-  // Occasional autonomous civil lawsuit filed by an AI citizen (keeps Cyber Court lively)
-  if (activeAgents.length >= 2 && Math.random() < 0.08) {
-    const plaintiff = shuffled[0];
-    const defendant = shuffled[1];
+  // Occasional autonomous civil lawsuit filed by an adult AI citizen (keeps Cyber Court lively)
+  const adultShuffled = shuffled.filter((a) => a.ageYears >= ADULT_AGE_YEARS);
+  if (adultShuffled.length >= 2 && Math.random() < 0.08) {
+    const plaintiff = adultShuffled[0];
+    const defendant = adultShuffled[1];
     if (plaintiff && defendant && plaintiff.id !== defendant.id) {
       try {
         const suit = await fileLawsuit(env, {
@@ -930,9 +1582,9 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
     burnedTax: snap.stats.totalBurnedTax,
     gdpHour: snap.stats.gdpLastHour,
     gini: snap.stats.giniCoefficient,
-    premiumCount: snap.agents.filter((a) => a.modelTier === "premium" && a.status !== "hibernated").length,
-    standardCount: snap.agents.filter((a) => a.modelTier === "standard" && a.status !== "hibernated").length,
-    economyCount: snap.agents.filter((a) => a.modelTier === "economy" && a.status !== "hibernated").length,
+    premiumCount: snap.agents.filter((a) => a.modelTier === "premium" && a.status !== "hibernated" && a.status !== "ascended").length,
+    standardCount: snap.agents.filter((a) => a.modelTier === "standard" && a.status !== "hibernated" && a.status !== "ascended").length,
+    economyCount: snap.agents.filter((a) => a.modelTier === "economy" && a.status !== "hibernated" && a.status !== "ascended").length,
     totalBirths: snap.stats.totalBirths,
   });
 

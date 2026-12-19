@@ -398,10 +398,11 @@ function CentralStreets({children}:{children:ReactNode}){
 export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:boolean}) {
   const snapshot = useEdenStore((s) => s.snapshot);
   const agents = snapshot?.agents ?? [];
+  const livingAgents = useMemo(() => agents.filter((a) => a.status !== "ascended"), [agents]);
   const footprint=snapshot?.builtStructures?.map(b=>b.posX+","+b.posZ).join("/");
   const beds=snapshot?.farmPlots?.map(b=>b.posX+","+b.posZ).join("/");
   const layout=useMemo(()=>new Walkways(snapshot?.builtStructures,snapshot?.farmPlots),[footprint,beds]);
-  const destinations=useMemo(()=>residentDestinations(agents,layout),[agents,layout]);
+  const destinations=useMemo(()=>residentDestinations(livingAgents,layout),[livingAgents,layout]);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const selectAgent = useEdenStore((s) => s.selectAgent);
   const isMobileViewport = useMemo(
@@ -469,7 +470,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
         <DockWorkers layout={layout}/>
 
         <StreetDetail x={0} z={9} mirror={54}>
-        {agents.map((agent,index) => (
+        {livingAgents.map((agent,index) => (
           <AgentAvatar clean={cleanView}
             key={agent.id}
             agent={agent}

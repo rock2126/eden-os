@@ -117,7 +117,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
 
   const worldHour = snapshot?.stats.worldTimeHour ?? 18;
   const phase = getWorldSchedulePhase(worldHour);
-  const activeAgents = (snapshot?.agents ?? []).filter((a) => a.status !== "hibernated");
+  const activeAgents = (snapshot?.agents ?? []).filter((a) => a.status !== "hibernated" && a.status !== "ascended");
   const featuredAgents = activeAgents.slice(0, 3);
   const careerMap = new Map((snapshot?.careers ?? []).map((c) => [c.agentId, c]));
 

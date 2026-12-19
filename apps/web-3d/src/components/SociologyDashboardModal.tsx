@@ -45,7 +45,8 @@ export function SociologyDashboardModal({ open, onClose }: SociologyDashboardMod
   if (!snapshot) return null;
 
   const history = snapshot.metricsHistory ?? [];
-  const agents = snapshot.agents;
+  const agents = snapshot.agents.filter((a) => a.status !== "ascended");
+  const ascendedCount = snapshot.agents.length - agents.length;
   const total = Math.max(1, agents.length);
   const premiumCount = agents.filter((a) => a.modelTier === "premium" && a.status !== "hibernated").length;
   const standardCount = agents.filter((a) => a.modelTier === "standard" && a.status !== "hibernated").length;
@@ -97,6 +98,8 @@ export function SociologyDashboardModal({ open, onClose }: SociologyDashboardMod
           <span>⚡ 标准脑: {standardCount}</span>
           <span>🔋 省电脑: {economyCount}</span>
           <span>❄️ 休眠舱: {cryoCount}</span>
+          <span>🌌 先贤祠: {ascendedCount}</span>
+          <span>🏠 城市人口承载上限: {snapshot.stats.carryingCapacity ?? 24}</span>
         </div>
       </div>
 

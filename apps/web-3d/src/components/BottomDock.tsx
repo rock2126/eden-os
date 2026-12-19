@@ -39,9 +39,10 @@ export function BottomDock() {
     (snapshot?.lawsuits ?? []).filter((l) => l.status === "open").length;
   const openBounties = snapshot?.stats.openBounties ?? 0;
   const agents = snapshot?.agents ?? [];
-  const myAvatar = myAvatarId ? agents.find((a) => a.id === myAvatarId) ?? null : null;
-  const quickPortraits = agents.slice(0, 5);
-  const extraCount = Math.max(0, agents.length - quickPortraits.length);
+  const livingAgents = agents.filter((a) => a.status !== "ascended");
+  const myAvatar = myAvatarId ? livingAgents.find((a) => a.id === myAvatarId) ?? null : null;
+  const quickPortraits = livingAgents.slice(0, 5);
+  const extraCount = Math.max(0, livingAgents.length - quickPortraits.length);
 
   const toggleDrawerGroup = (primaryTab: LeftTab, matchTabs: LeftTab[]) => {
     if (leftDrawerOpen && matchTabs.includes(leftTab)) {
@@ -82,7 +83,7 @@ export function BottomDock() {
         className={`dock-item dock-citizens-compact ${leftDrawerOpen && leftTab === "citizens" ? "active" : ""}`}
       >
         <Users size={16} color="#a78bfa" />
-        <span>居民 ({agents.length})</span>
+        <span>居民 ({livingAgents.length})</span>
       </button>
 
       {/* World Feed & Social */}

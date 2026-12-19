@@ -132,7 +132,7 @@ export async function pioneerNewMapSector(
   }
   if (!pioneerRow) {
     pioneerRow = await env.DB.prepare(
-      `SELECT id, name FROM agents WHERE status != 'hibernated' ORDER BY RANDOM() LIMIT 1`
+      `SELECT id, name FROM agents WHERE status NOT IN ('hibernated', 'ascended') AND age_ticks >= 90 ORDER BY RANDOM() LIMIT 1`
     ).first<{ id: string; name: string }>();
   }
 

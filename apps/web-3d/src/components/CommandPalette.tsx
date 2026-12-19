@@ -186,7 +186,7 @@ export function CommandPalette() {
         icon: <User size={14} color={a.traits.primaryColor} />,
         run: () => {
           setOpen(false);
-          selectAgent(a.id, true);
+          selectAgent(a.id, a.status !== "ascended");
         },
       });
     }
