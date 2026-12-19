@@ -7,7 +7,7 @@ const fitted=new WeakSet<BufferGeometry>();
 // Vertices hidden under a crew neck are part of the continuous skin
 // mesh. Tuck only the overlap under the collar as the head bends forward.
 function crewNeck(geometry:BufferGeometry,bind:Matrix4,neck:Vector3){
-  const {position,uv}=geometry.attributes;
+  const {position,uv,_shelter}=geometry.attributes;
   const p=new Vector3(),delta=new Vector3(),local=bind.clone().invert();
   const scale=neck.y/.503;
   for(let i=0;i<position.count;i++){
@@ -18,12 +18,21 @@ function crewNeck(geometry:BufferGeometry,bind:Matrix4,neck:Vector3){
     if(y<-.112||y>.052||Math.abs(x)>.143)continue;
     const overlap=(1-smoothstep(Math.abs(x),.086,.143))*smoothstep(y,-.112,-.046)*
       (1-smoothstep(y+.27*z,-.009,.043));
+    // The original bake treats vertices just beneath the old neckline
+    // as fully enclosed. Limit that contact term where the new opening
+    // exposes them. Preserve the green channel (optical thickness).
+    const edge=1-smoothstep(y+.35*z,-.017,.038);
+    const region=(1-smoothstep(y,.015,.046))*(1-smoothstep(Math.abs(x),.088,.14));
+    const contact=.036+.228*edge+.88*(1-region);
+    _shelter.setX(i,Math.min(_shelter.getX(i),contact));
+    _shelter.setZ(i,Math.min(_shelter.getZ(i),contact*.61));
+    _shelter.setW(i,Math.min(_shelter.getW(i),contact*1.3));
     p.addScaledVector(delta,-scale*.099*overlap);
     p.y-=.005*scale*overlap;
     p.applyMatrix4(local);
     position.setXYZ(i,p.x,p.y,p.z);
   }
-  position.needsUpdate=true;
+  _shelter.needsUpdate=position.needsUpdate=true;
 }
 
 // Two sizes of the same athletic cut. Set the waistband above the hip
@@ -116,9 +125,30 @@ export function fitGarment(mesh:SkinnedMesh,model:ResidentModel){
     if(skinIndex.getX(i)===left.fore){long=true;break;}
   }
   if(model==="runner"||model==="ochre")runningKit(geometry,bind,hips,left.at.y/.44);
-  else if(!long)crewNeck(geometry,bind,datum(joint("Neck")));
+  else if(!long||model==="fern")crewNeck(geometry,bind,datum(joint("Neck")));
 
   const p=new Vector3(),radial=new Vector3();
+  if(!long){
+    // A small ease allowance around the upper arm. Release the skin
+    // immediately below the cuff, without touching the elbow or wrist.
+    const local=bind.clone().invert(),axis=new Vector3();
+    for(let i=0;i<position.count;i++){
+      if(uv.getY(i)>2/3)continue;
+      p.fromBufferAttribute(position,i).applyMatrix4(bind);
+      const {at,elbow}=p.x>0?left:right;
+      if(Math.abs(p.x)<Math.abs(at.x)-.008||p.y<elbow.y-.02||p.y>at.y+.024)continue;
+      axis.subVectors(elbow,at);
+      const a=radial.subVectors(p,at).dot(axis)/axis.lengthSq();
+      if(a<=.051||a>=.72)continue;
+      radial.addScaledVector(axis,-a);
+      const w=smoothstep(a,.051,.281)*(1-smoothstep(a,.43,.72))*
+        (1-smoothstep(radial.length(),.068,.095));
+      p.addScaledVector(radial,w*(uv.getX(i)<.5?-.194:.047));
+      p.applyMatrix4(local);
+      position.setXYZ(i,p.x,p.y,p.z);
+    }
+    position.needsUpdate=true;
+  }
   const temp=new Float32Array(skeleton.bones.length);
   const candidates:number[]=[];
   const add=(id:number,value:number)=>{

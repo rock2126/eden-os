@@ -1,3 +1,4 @@
+import {clothTension,loadDeclarations,looseHem,creaseDeclarations,clothRelief,inkPrint,tensionNormal} from "./clothTension";
 import {fitGarment} from "./garmentFit";
 import {streetProbe,incidentAtFeet,streetSource,streetLight} from "./streetLight";
 import {ContactShade} from "./ContactShade";
@@ -14,7 +15,7 @@ import {pillowContact} from "./pillowContact";
 import {createChange} from "./secondCut";
 import {secondFabric} from "./cotton";
 import {type Duty,cutNumber,currentDress} from "./duty";
-import {sportswear,wind,jersey,tensionNormal} from "./tennis/kit";
+import {sportswear,wind,jersey} from "./tennis/kit";
 import {hairTie} from "./ponytail";
 import {attachTeeth} from "./enamel";
 import {positionCup} from "./drink";
@@ -120,6 +121,8 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const material = mesh.material = mesh.material.clone();
   material.normalMap??=neutralNormal;
   const cloth=tailoring(look.model,material,visitor,look.blend>0?look.skin:[look.skin[0]],athlete);
+  const tension=visitor||athlete?undefined:clothTension(mesh,look.model);
+  if(tension)mesh.onBeforeRender=tension.update;
   const drape=new THREE.Vector3(0,0,athlete==="shawn"?1:0);
   const {hue,average,coiled}=hairPigment(look,visitor);
   if(athlete)hue.set(look.hair);
@@ -127,6 +130,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const street=incidentAtFeet();
   material.onBeforeCompile=(shader)=>{
     Object.assign(shader.uniforms,cloth.uniforms);
+    if(tension)Object.assign(shader.uniforms,tension.uniforms);
     if(athlete)shader.uniforms.uDrape={value:drape};
     if(locks.fall)Object.assign(shader.uniforms,locks.fall.uniforms);
     if(locks.pony)shader.uniforms.uTail={value:locks.pony.bend};
@@ -177,6 +181,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     )};
     shader.vertexShader=`${locks.pony?hairTie:locks.fall?fallShader:""}
       ${frameVertex}
+      ${resident?loadDeclarations+"uniform float uCut;":""}
       varying vec3 vRest; varying vec3 vFace;
       ${athlete?"attribute vec4 _kit; varying vec4 vKit; uniform vec3 uDrape;":""}
       ${fabric?"uniform mat4 uBind;uniform vec3 uForm;uniform vec4 uLag;":""}
@@ -196,6 +201,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
         locks.fall?"if(uv.x<.5 && uv.y>.666667)transformed=uEyes.xyz+drapeHair(vFace)*uEyes.w;":""}
       ${fabric?coastVertex:athlete?wind:""}
     `).replace("#include <skinning_vertex>",`#include <skinning_vertex>
+      ${resident?looseHem:""}
       // The trouser or skirt follows the bones until the fabric meets
       // the chair; the forward edge releases progressively over the knee.
       if(uSeat.y>0. && transformed.y<uSeat.x+.016){
@@ -209,8 +215,9 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.fragmentShader=`${anatomy}
       ${streetSource}
       ${textileDeclarations}
-      ${athlete?sportswear+"float jerseyHeight=0.;":""}
-      ${resident?"uniform float uCut; uniform mat4 uCutBind;":"const float uCut=0.;"}
+      ${athlete?sportswear+"float foldHeight=0.;":""}
+      ${tension?loadDeclarations+creaseDeclarations:""}
+      ${resident?"uniform float uCut;":"const float uCut=0.;"}
       uniform vec3 uOutfit, uHair, uAccent, uIris;
       ${vest?"uniform mat4 uBind; uniform vec2 uRig; uniform vec3 uVest;":""}
       uniform float uVariation, uFill, uPattern;
@@ -282,8 +289,10 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(collar),.138)/(1.+.32*collar);
             ${athlete?jersey:""}
             ${resident?`if(uCut>.5){${secondFabric}}`:""}
+            ${resident?inkPrint:""}
             ${textileFinish}
             ${vest?jacket:""}
+            ${tension?clothRelief:""}
             ${visitor?"diffuseColor.rgb=mix(dye*(.51+lightness*1.08),diffuseColor.rgb,.24);":""}
 
           }
@@ -319,7 +328,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
           roughnessFactor=textileRoughness;
         }
       `)
-      .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>\n${surfaceNormal}\n${athlete?tensionNormal:""}\n${dermalNormal}`)
+      .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>\n${surfaceNormal}\n${visitor?"":tensionNormal}\n${dermalNormal}`)
       .replace("#include <lights_physical_pars_fragment>",`#include <lights_physical_pars_fragment>
         ${tissueLighting}`)
       .replace("#include <lights_physical_fragment>",`#include <lights_physical_fragment>
@@ -329,7 +338,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       .replace("#include <aomap_fragment>",`#include <aomap_fragment>
         ${occlusion}`);
   };
-  material.customProgramCacheKey=()=>(inherited?"inherited-":"")+(locks.pony?"tied-":locks.fall?"loose-":"")+(athlete?"eden-tennis-v1":visitor?"eden-coast-v3":vest?"eden-port-v3":"eden-wardrobe-v7");
+  material.customProgramCacheKey=()=>(inherited?"inherited-":"")+(locks.pony?"tied-":locks.fall?"loose-":"")+(athlete?"eden-tennis-v1":visitor?"eden-coast-v3":vest?"eden-port-v4":"eden-wardrobe-v8");
   function dress(duty:Duty,d2:number,time:number,dt:number,selected:boolean,renderer?:THREE.WebGLRenderer){
     const type=cutNumber[duty];
     const alt=change?.choose(type>0,d2,time);
@@ -366,7 +375,7 @@ function useBody(model:string,visitor?:Visitor) {
 }
 export function useResidentMaps(){
   const [detail,dermis,weave]=useLoader(THREE.TextureLoader,
-    ["/materials/faces.webp?v=2","/materials/dermis.webp","/materials/textile.webp"]);
+    ["/materials/faces.webp?v=2","/materials/dermis.webp","/materials/textile.webp?v=2"]);
   weave.flipY=false;
   weave.anisotropy=4;
   dermis.wrapS=dermis.wrapT=THREE.RepeatWrapping;

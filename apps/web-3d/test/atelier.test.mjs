@@ -86,10 +86,32 @@ describe("resident material and contact data",()=>{
       expect(await sharp(local("materials/hair/"+id+".webp")).metadata())
         .toMatchObject({width:1280,height:1280,channels:4});
     }
-    for(const [id,n] of [["textile",528],["dermis",512]]){
+    for(const [id,width,height] of [["textile",528,1584],["dermis",512,512]]){
       expect(await sharp(local("materials/"+id+".webp")).metadata())
-        .toMatchObject({width:n,height:n,channels:3});
+        .toMatchObject({width,height,channels:3});
     }
+  });
+
+  it("packs eight different print masks below the four unlit fabric tiles",async()=>{
+    const plates=sharp(local("materials/textile.webp"));
+    const designs=new Set();
+    for(let i=0;i<8;i++){
+      const tile=await plates.clone().extract({
+        left:i%2*264,top:528+264*Math.floor(i/2),width:264,height:264
+      }).raw().toBuffer();
+      let ink=0,border=0;
+      for(let j=0;j<tile.length;j+=3){
+        const x=j/3%264,y=Math.floor(j/792);
+        if(tile[j]+tile[j+1]+tile[j+2]>0){
+          ink++;
+          if(x<3||y<3||x>260||y>260)border++;
+        }
+      }
+      expect(border).toBe(0);
+      expect(ink).toBeGreaterThan(1400);
+      designs.add(ink);
+    }
+    expect(designs.size).toBe(8);
   });
 
   it("tracks the other moving seat without passing local boat positions into street traffic",()=>{

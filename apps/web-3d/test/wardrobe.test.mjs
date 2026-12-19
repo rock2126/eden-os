@@ -1,3 +1,4 @@
+import {clothTension} from "../src/scene/clothTension";
 import {fitGarment} from "../src/scene/garmentFit";
 import {clone} from "three/examples/jsm/utils/SkeletonUtils.js";
 import {projectedShadows} from "../src/scene/lampShadows";
@@ -111,6 +112,31 @@ describe("dressing and resting at home",()=>{
       }
     }
     expect(total).toBeLessThan(.016);
+  });
+
+  it("drives clothing compression from the solved joints, even for the same activity",()=>{
+    for(const [model,source] of models){
+      const mesh=clone(source).getObjectByName("Citizen");
+      const gait=createGait(mesh,456,{value:0});
+      const {uniforms,update}=clothTension(mesh,model);
+      const {uBends,uLoad,uTorso,uSleeve,uTrouser}=uniforms;
+      const samples=[];
+      for(const kind of ["idle","computer","read","idle"]){
+        const body={x:0,y:0,z:0,yaw:0,sitting:kind==="idle"?0:1,seatHeight:.451};
+        for(let j=0;j<8;j++)gait(2.6,.35,0,kind,false,undefined,body);
+        update();
+        samples.push([uBends.value.clone(),uLoad.value.clone(),uTorso.value.clone()]);
+      }
+      const [[neutral],[typing,reach,bend],[reading],[again]]=samples;
+      expect(uSleeve.value.x).toBeLessThan(uSleeve.value.z);
+      expect(uTrouser.value.y).toBeLessThan(-.25);
+      expect(typing.x,model).toBeGreaterThan(neutral.x+.12);
+      expect(typing.y,model).toBeGreaterThan(neutral.y+.4);
+      expect(reach.x,model).toBeGreaterThan(.37);
+      expect(bend.x,model).toBeGreaterThan(.19);
+      expect(reading.z,model).toBeGreaterThan(neutral.z+.7);
+      expect(again.sub(neutral).lengthSq()).toBeLessThan(.001);
+    }
   });
 
   it("fits each second outfit to the same face and skeleton, with complete triangle and weight streams",()=>{

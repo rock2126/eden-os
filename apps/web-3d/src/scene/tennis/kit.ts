@@ -70,17 +70,7 @@ export const jersey=/* glsl */`
   diffuseColor.rgb=mix(diffuseColor.rgb,sqrt(max(dyeBody,vec3(.003))),.601*mark);
   float damp=smoothstep(.355,.588,Y)*ridge(X,.114)*(1.-shorts)*(.61+.39*front);
   diffuseColor.rgb*=1.-damp*.104;
-  jerseyHeight=(.00385*folds+.00123*binding-.00065*ridgeLine+.00048*stitch+
+  foldHeight=(.00385*folds+.00123*binding-.00065*ridgeLine+.00048*stitch+
     .00095*rib+.00032*mark)*(1.-smoothstep(3.36,8.,length(vViewPosition)));
-  }
-`;
-
-export const tensionNormal=/* glsl */`
-  if(clothLayer){
-    vec3 du=dFdx(-vViewPosition),dv=dFdy(-vViewPosition);
-    vec3 across=cross(dv,normal),along=cross(normal,du);
-    float det=dot(du,across);
-    vec3 grad=sign(det)*(dFdx(jerseyHeight)*across+dFdy(jerseyHeight)*along)/max(1.e-10,abs(det));
-    normal=normalize(normal-grad*min(1.,.48/max(1.e-6,length(grad))));
   }
 `;

@@ -1,5 +1,6 @@
 // Analytic thread crossings in an unlit tile. RG contains the two
 // derivatives of the thread height; B contains local dye uptake.
+import {printPlates} from "./prints.mjs";
 import sharp from "sharp";
 import {fileURLToPath} from "node:url";
 const n=256,margin=4,tile=n+2*margin,side=2*tile;
@@ -51,5 +52,12 @@ for(let kind=0;kind<4;kind++){
     rgb[i+2]=120+104*dye[pix(x,y)];
   }
 }
-await sharp(Buffer.from(rgb.buffer),{raw:{width:side,height:side,channels:3}})
+// Share a single sampler between the weave tiles and the eight prints.
+// Keep two full rows of unlit fibre data above four rows of ink masks.
+const panels=await printPlates(tile);
+await sharp({create:{width:side,height:3*side,channels:3,background:"#000"}})
+  .composite([
+    {input:Buffer.from(rgb.buffer),raw:{width:side,height:side,channels:3},left:0,top:0},
+    ...panels.map(p=>({...p,top:p.top+side}))
+  ]).removeAlpha()
   .webp({lossless:true,effort:6}).toFile(fileURLToPath(new URL("../public/materials/textile.webp",import.meta.url)));

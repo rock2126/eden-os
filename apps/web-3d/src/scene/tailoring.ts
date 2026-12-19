@@ -211,10 +211,11 @@ export const textileFinish=/* glsl */`
   float dyeStep=.0;
   if(level>.0){
     vec2 fabricUV=plateOrigin+(.00757576+.484848*fract(repeats));
-    vec3 weave=textureGrad(uWeave,fabricUV,dx,dy).rgb;
+    const vec2 threads=vec2(1.,1./3.);
+    vec3 weave=textureGrad(uWeave,fabricUV*threads,dx*threads,dy*threads).rgb;
     // A second, much broader scale breaks up the perfectly uniform dye.
     vec2 m=vec2(.69*repeats.x-.12*repeats.y,.12*repeats.x+.69*repeats.y)*.176;
-    vec3 slub=textureGrad(uWeave,plateOrigin+.00757576+.484848*fract(m),dx*.123,dy*.123).rgb;
+    vec3 slub=textureGrad(uWeave,(plateOrigin+.00757576+.484848*fract(m))*threads,dx*.123*threads,dy*.123*threads).rgb;
     dyeStep=(weave.b-.49)*(.45+.25*twill)+(slub.b-.49)*.17;
     diffuseColor.rgb*=1.+dyeStep*level;
     yarnBump=((weave.xy-.502)*.82+(slub.xy-.502)*.23)*level;

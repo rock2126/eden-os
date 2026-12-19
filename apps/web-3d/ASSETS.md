@@ -85,6 +85,8 @@ The locomotion samples are derived from [CMU Graphics Lab](https://mocap.cs.cmu.
 
 ### Resident materials and portraits
 
+The first two rows of `public/materials/textile.webp` store four woven or knit surfaces. The next four rows contain eight original three-ink designs from `scripts/prints.mjs`. Both are built with `node scripts/weave.mjs`. Each resident's appearance seed determines the print, size and dyes on casual tops. The rig adjusts sleeve and collar binding at load time. The shader reads arm, knee and spine angles after posing to shade local compression folds and ease a loose hem over a raised leg. The folds use a surface gradient and a limited hem adjustment, without a cloth solver.
+
 The first seven original AI-generated reference sheets in `scripts/materials/skin-studio-*.png` show 28 fictional adults. Sheet 7 adds the two athletes. The offline baker registers brows, nose, lip contours and skin detail to the CC0 MakeHuman maps in `scripts/face-sources.json`. It removes the eye openings from the texture. The live eye meshes, lid fringe and jaw respond to gaze, blinking, speech and the position of a cup. The fitted dental arch and skin and cloth relief are procedural. No reference sheet is fetched by the application.
 
 To rebuild from `apps/web-3d`, set `MH_ASSETS` to the local MakeHuman assets folder containing `hair`, `skins` and `clothes`. Run these after fitting the GLBs. Rebuilding the face atlas regenerates the individual tiles before packing the lower-resolution copy.
