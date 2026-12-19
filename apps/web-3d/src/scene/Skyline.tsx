@@ -1,3 +1,5 @@
+import {Rooftop} from "./Rooftop";
+import {loggias,roofGarden,officeFront,lantern,crown} from "./facadeDetails";
 import { memo, useMemo } from "react";
 import * as THREE from "three";
 import { useAtmosphere } from "./Atmosphere";
@@ -19,7 +21,7 @@ function footprint(x: number, z: number, w: number, d: number, cut: number) {
   return (i: number, height: number): XYZ => [x+coords[i%8][0],height,z+coords[i%8][1]];
 }
 
-const glassColors = ["#7096a9","#527282","#97a5ae","#618997","#586581","#948579","#577886","#8290a0"];
+const glassColors = ["#64988f","#3e647f","#a29a89","#427478","#3f5064","#978277","#406271","#9aabbb"];
 const metals = ["#c5c1b9", "#494e58", "#7e888c", "#b29d7f", "#5d676e"];
 const distantTowers = () => {
   const rand = randomStream(1984);
@@ -29,23 +31,27 @@ const distantTowers = () => {
       const x = (i - 16.5)*13.5;
       const z = -62-j*14;
       if (Math.abs(x)<8 || (Math.abs(x)<102 && z < -66) || rand() < .19) continue;
-      const h = (9 + Math.pow(rand(), 2)*54) * (j===0 ? .54 : 1);
+      const h = (7 + Math.pow(rand(), 2.18)*55) * (j===0 ? .51 : 1);
       towers.push({ x, z, w: 6+rand()*6, d: 6+rand()*6, h, neon: "#ffd59a", hasHelipad: false });
     }
   }
   return towers;
 };
 
-function buildSkyline(distant: boolean) {
+export function buildSkyline(distant: boolean) {
   const towers = distant ? distantTowers() : SKYLINE_BUILDINGS;
   const glass = new MeshBuilder(), steel = new MeshBuilder(), strips = new MeshBuilder(), roofs = new MeshBuilder();
+  const parts={roofs,steel,strips,glass:new MeshBuilder()};
   const facade: number[] = [];
   const rand = randomStream(distant ? 2730 : 904);
   towers.forEach(({x,z,h,w,d,neon,hasHelipad}, k) => {
+    const local=distant?undefined:SKYLINE_BUILDINGS[k];
     const main = !distant && x === 0;
     const hotel = !distant && z>0;
     const frame = metals[k%metals.length];
-    const tint = glassColors[(k*3)%glassColors.length];
+    const stone=local?.theme==="amber";
+    const tint=stone?["#625040","#755e44","#836956"][k%3]:
+      hotel?(x>0?"#3e746e":"#867666"):glassColors[(k*3)%glassColors.length];
     const cut = Math.min(w,d)*(main?.22:k%4===0?.16:.044);
     const warm = hotel || k%3===0 ? "#ffd6a0" : "#b0dcf8";
     const base = distant ? 0 : 3.7;
@@ -54,10 +60,14 @@ function buildSkyline(distant: boolean) {
       glassPodium(x,z,w,d,frame,steel,strips);
     }
     let start = base;
-    const levels = main ? [0.55,.82,.95,1] : hotel ? [.87,1] : k%3===0 ? [.7,.94,1] : [1];
+    const levels = main ? [.48,.77,.91,1] : hotel ? [.84,1] :
+      stone&&!hasHelipad ? [.57,.85,1] :
+      k%3===0 ? [.69,.916,1] : k%4===1&&h>26 ? [.74,1] : [1];
+    let topW=w,topD=d;
     levels.forEach((f,level) => {
       const end = base + (h-base)*f;
-      const tw = w*(1-level*.115), td = d*(1-level*.125);
+      const setback=stone?.16:.113;
+      const tw=topW=w*(1-level*setback),td=topD=d*(1-level*setback);
       const p = footprint(x,z,tw,td,cut);
       const floors = Math.max(1, Math.round((end-start)/(hotel?2.16:1.65+(k%4)*.13)));
       for (let i=0;i<8;i++) {
@@ -71,7 +81,7 @@ function buildSkyline(distant: boolean) {
         if ((i%2===1 && (k%3===0 || main)) || (level===levels.length-1 && k%4===2)) {
           strips.beam(a,e,.035,main?warm:neon,true);
         }
-        if (i%2===0 && (main || k%3===1)) {
+        if (i%2===0 && (main || k%3===1&&!stone&&!hotel)) {
           for (let j=1;j<columns;j++) {
             const cx = a[0]+(b[0]-a[0])*j/columns;
             const cz = a[2]+(b[2]-a[2])*j/columns;
@@ -83,14 +93,16 @@ function buildSkyline(distant: boolean) {
           steel.beam(b,e,.094,"#b7bfbd",true);
         }
       }
-      const step = hotel ? 1 : k%2 ? 4 : 6;
-      for (let j=step; !distant && j<floors; j+=step) {
+      if(local&&hotel){
+        loggias(parts,local,tw,td,start,end,floors,k);
+        start=end;
+        return;
+      }
+      if(local&&!main)officeFront(parts,local,tw,td,start,end,k,level);
+      const step=k%2?4:6;
+      for (let j=step; !distant&&!stone && j<floors; j+=step) {
         const y = start+(end-start)*j/floors;
         steel.box([x,y,z],[tw+.3,.135,td+.3],frame);
-        if(hotel) {
-          steel.box([x,y+.54,z],[tw+.28,.055,td+.28],"#484949");
-          strips.box([x,y-.073,z],[tw+.19,.023,td+.19],warm);
-        }
       }
       roofs.box([x,end,z],[tw+.13,.23,td+.13],frame);
       if (!distant || k%4===0) strips.box([x,end-.14,z],[tw+.16,.064,td+.16],main?"#ffe0a1":warm);
@@ -98,11 +110,19 @@ function buildSkyline(distant: boolean) {
     });
 
     // Parapets, mechanical plant, antennae and obstruction lights.
+    if(local&&hotel){
+      roofGarden(parts,local,topW,topD);
+      return;
+    }
     const cap = h*.043 + .45;
     roofs.box([x,h+cap/2,z],[w*.52,cap,d*.5],frame);
     if (distant) {
       if (k%3===0) steel.box([x,h+cap+1.5,z],[.16,3,.16],"#626874");
       return;
+    }
+    if(local){
+      if(main)lantern(parts,local,topW,topD);
+      else crown(parts,local,topW,topD,cap);
     }
     for(let i=0;i<5;i++) {
       steel.box([x,h+.25+i*.26,z],[w*.55,.08,d*.53],"#424950");
@@ -128,7 +148,7 @@ function buildSkyline(distant: boolean) {
   });
   const walls = glass.build();
   walls.setAttribute("facade",new THREE.Float32BufferAttribute(facade,1));
-  return { walls, steel:steel.build(), strips:strips.build(), roofs:roofs.build() };
+  return { walls, steel:steel.build(), strips:strips.build(), roofs:roofs.build(), guards:distant?null:parts.glass.build() };
 }
 
 function glassPodium(x:number,z:number,w:number,d:number,frame:string,steel:MeshBuilder,strips:MeshBuilder) {
@@ -156,7 +176,8 @@ export const Skyline = memo(function Skyline({ distant = false }: { distant?: bo
   const { lights } = useAtmosphere();
   glass.lights.value = lights;
   return (
-    <group>
+    <group name={distant?"远郊塔群":"滨海天际线"}>
+      {!distant&&<Rooftop/>}
       <mesh geometry={maps.walls} material={glass.material} castShadow={!distant} receiveShadow={!distant} />
       <mesh geometry={maps.steel} castShadow={!distant} receiveShadow={!distant}>
         <Surface kind="steel" roughness={.39} metalness={.5} />
@@ -164,6 +185,10 @@ export const Skyline = memo(function Skyline({ distant = false }: { distant?: bo
       <mesh geometry={maps.roofs} castShadow={!distant} receiveShadow={!distant}>
         <Surface kind="cement" roughness={.74} metalness={.12} />
       </mesh>
+      {maps.guards&&<mesh geometry={maps.guards}>
+        <meshStandardMaterial vertexColors roughness={.114} metalness={.482} side={THREE.DoubleSide}
+          forceSinglePass transparent opacity={.244} depthWrite={false}/>
+      </mesh>}
       <mesh geometry={maps.strips}>
         <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.42+lights*2.45)} />
       </mesh>

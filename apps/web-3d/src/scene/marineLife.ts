@@ -161,7 +161,7 @@ export function marineLife(atlas:THREE.Texture,ripples:THREE.Texture,small:boole
     }else if(above&&camera.layers.mask===1<<layer)camera.layers.mask=savedMask;
     sky.visible=silt.visible=!above;
     const {x,y,z}=camera.position;
-    coral.visible=(x+11.9)**2+(y+3)**2+(z-63)**2<32**2;
+    coral.visible=(x+11.92)**2+(y+3)**2+(z-63.17)**2<(above?21:32)**2;
     let water=fish.advance(t,camera.position)||coral.visible;
     for(const w of pod)water=w.advance(t,camera,light)||water;
     refract=above&&water;

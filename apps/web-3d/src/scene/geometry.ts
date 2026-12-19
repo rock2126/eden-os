@@ -124,6 +124,16 @@ export class MeshBuilder {
     return this.append(square ? box : rod, color);
   }
 
+  triangle(a:XYZ,b:XYZ,c:XYZ,color:THREE.ColorRepresentation){
+    const base=this.vertexCount;
+    this.positions.push(...a,...b,...c);
+    this.tint.set(color);
+    for(let i=0;i<3;i++)this.colors.push(this.tint.r,this.tint.g,this.tint.b);
+    this.uvs.push(0,0,1,0,0,1);
+    this.indices.push(base,base+1,base+2);
+    return this;
+  }
+
   quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, color: THREE.ColorRepresentation, u = 1, v = 1, u0=0,v0=0) {
     const base = this.positions.length / 3;
     this.positions.push(...a, ...b, ...c, ...d);

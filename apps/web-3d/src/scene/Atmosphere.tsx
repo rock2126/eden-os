@@ -1,4 +1,5 @@
 import { createContext, memo, useContext, useMemo, useRef, type ReactNode } from "react";
+import {terrace,terraceY} from "./terraceRoute";
 import { Environment } from "@react-three/drei";
 import { useFrame,useLoader } from "@react-three/fiber";
 import type { MacroWeather } from "@eden/shared";
@@ -95,7 +96,10 @@ function Sunlight({light,small}:{light:Lighting;small:boolean}){
     if(!key)return;
     const {shadow}=key;
     const ortho=shadow.camera;
-    const height=Math.max(0,camera.position.y);
+    const eye=camera.position;
+    const above=eye.y-terraceY;
+    const onDeck=above>0&&above<5&&Math.abs(eye.x-terrace.x)<5&&Math.abs(eye.z-terrace.z)<6;
+    const height=Math.max(0,onDeck?above:eye.y);
     const span=Math.min(175,Math.max(17,Math.ceil((height*2.28+14)/4)*4));
     const texel=2*span/pixels;
     if(span!==ortho.right){

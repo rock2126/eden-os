@@ -1,3 +1,4 @@
+import {StreetDetail} from "./StreetDetail";
 import {beforeCut} from "./ShotPreparation";
 import { memo, useMemo } from "react";
 import * as THREE from "three";
@@ -91,15 +92,15 @@ export const Landscape = memo(function Landscape() {
   const east = useMemo(()=>landMesh(335,144,215.5,24,1.8,eastHeight),[]);
   const forest = useMemo(plantForest,[]);
   return (
-    <group userData={beforeCut}>
+    <group name="山林" userData={beforeCut}>
       <mesh geometry={north} receiveShadow>
         <meshStandardMaterial vertexColors map={tex.rock} roughness={.96} onBeforeCompile={projectCliffs} />
       </mesh>
       <mesh geometry={east} receiveShadow>
         <meshStandardMaterial vertexColors map={tex.rock} roughness={.93} />
       </mesh>
-      <Trees type="pine" trees={forest.north} />
-      <Trees type="pine" trees={forest.east} />
+      <StreetDetail x={0} z={-210} mirror={185}><Trees type="pine" trees={forest.north} /></StreetDetail>
+      <StreetDetail x={206} z={24} mirror={172}><Trees type="pine" trees={forest.east} /></StreetDetail>
       <Trees type="palm" trees={forest.palms} />
     </group>
   );

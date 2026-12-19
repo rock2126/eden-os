@@ -1,0 +1,55 @@
+import {it,expect} from "vitest";
+import {Scene,Group,PerspectiveCamera,Vector3} from "three";
+import {ReflectionSchedule,registerReflection,restrictReflection,restoreReflection} from "../src/scene/reflection";
+
+it("refreshes water immediately at camera cuts, projection changes and origin shifts",()=>{
+  const c=new PerspectiveCamera(44,1.6,.12,2000),p=new Vector3(8,-.7,96);
+  const s=new ReflectionSchedule();
+  const next=()=>{c.updateMatrixWorld();return s.due(c,p,false)};
+  c.position.set(2,18,96);
+  expect(next()).toBe(true);
+  c.position.x+=.04;
+  expect(next()).toBe(false);
+  c.position.x+=.04;
+  expect(next()).toBe(false);
+  expect(next()).toBe(true);
+  c.position.x+=1;
+  expect(next()).toBe(true);
+  c.rotation.y+=.53;
+  expect(next()).toBe(true);
+  c.fov=58;
+  c.updateProjectionMatrix();
+  expect(next()).toBe(true);
+  p.y=.03;
+  expect(next()).toBe(true);
+  p.z-=8;
+  expect(next()).toBe(true);
+  c.position.y=1.8;
+  expect(next()).toBe(true);
+  c.position.z+=.009;
+  expect(next()).toBe(true);
+});
+
+it("isolates water visibility by scene and restores only previously visible objects",()=>{
+  const a=new Scene(),b=new Scene(),c=new PerspectiveCamera();
+  const dock=new Group(),studio=new Group(),asleep=new Group(),other=new Group();
+  asleep.visible=false;
+  const remove=registerReflection(a,studio,0,0,25);
+  registerReflection(a,dock,-40,43,52);
+  registerReflection(a,asleep,-12,12,1);
+  registerReflection(b,other,0,0,12);
+  const hidden=[];
+  c.position.set(-31,8,59);
+  restrictReflection(a,c,hidden);
+  expect(hidden).toEqual([studio]);
+  expect(dock.visible).toBe(true);
+  expect(studio.visible).toBe(false);
+  expect(other.visible).toBe(true);
+  restoreReflection(hidden);
+  expect(studio.visible).toBe(true);
+  expect(asleep.visible).toBe(false);
+  expect(hidden).toHaveLength(0);
+  remove();
+  restrictReflection(a,c,hidden);
+  expect(hidden).toHaveLength(0);
+});

@@ -40,7 +40,7 @@ const fishFragment=seaLight+/* glsl */`
   varying vec3 vNormal,vWorld,vBody;
   varying vec4 vData;
   varying float tint;
-  uniform float species;
+  uniform float species,sight;
   float band(float d,float halfWidth){
     return 1.-smoothstep(halfWidth,halfWidth+.015,abs(d));
   }
@@ -126,7 +126,7 @@ const fishFragment=seaLight+/* glsl */`
     color+=vec3(.108,.218,.31)*gloss*rim;
     color*=.914+.143*max(0.,n.y);
     color+=vec3(.052,.103,.147)*smoothstep(2.,7.,distance(cameraPosition,vWorld))*uDay;
-    gl_FragColor=vec4(color,1.);
+    gl_FragColor=vec4(color,sight);
   }
 `;
 
@@ -251,7 +251,7 @@ export function schools(uniforms:SeaUniforms,small:boolean){
     const swim=new THREE.InstancedBufferAttribute(new Float32Array(3*count),3).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("swim",swim);
     const material=new THREE.ShaderMaterial({
-      uniforms:{...uniforms,species:{value:s.species}},
+      uniforms:{...uniforms,species:{value:s.species},sight:{value:1}},
       vertexShader:fishVertex,fragmentShader:fishFragment,
     });
     const mesh=new THREE.InstancedMesh(geo,material,count);
@@ -263,7 +263,9 @@ export function schools(uniforms:SeaUniforms,small:boolean){
     let previous=0;
     return (time:number,eye:THREE.Vector3)=>{
       const d2=(eye.x-s.x)**2+(eye.z-s.z)**2+(eye.y-s.y)**2;
-      mesh.visible=d2<39**2;
+      const above=eye.y>=-.31;
+      mesh.visible=d2<(above?22:39)**2;
+      material.uniforms.sight.value=above?1-THREE.MathUtils.smoothstep(d2,11**2,22**2):1;
       if(!mesh.visible)return false;
       if(!flock||time-previous>.57||time<previous){
         flock=new Shoal(s,count,time);

@@ -1,3 +1,5 @@
+import {beforeCut} from "./ShotPreparation";
+import {ReflectionSchedule,restrictReflection,restoreReflection} from "./reflection";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -141,11 +143,11 @@ export function WaterfrontSurfaces({west=false}:{west?:boolean}) {
   const sea=useMemo(()=>marineLife(atlas,rippleMap,small,maps),[atlas,rippleMap,small,maps]);
   useEffect(()=>()=>sea.dispose(camera),[sea,camera]);
   const surface = useMemo(() => {
-    const n = small ? 168 : 296;
+    const n = small ? 136 : 204;
     const geometry = new THREE.PlaneGeometry(2, 2, n, n);
     const v = geometry.attributes.position;
     // Retain fine waves around the coast and a continuous plane to the horizon.
-    const expand = (x: number) => 180*x + 1420*x**9;
+    const expand = (x: number) => 102*x + 188*x**5 + 1310*x**17;
     for (let i=0; i<v.count; i++) v.setXY(i,expand(v.getX(i)),expand(v.getY(i)));
     const mirror = new Reflector(geometry, {
       textureWidth: small ? 384 : 896, textureHeight: small ? 448 : 512,
@@ -161,8 +163,8 @@ export function WaterfrontSurfaces({west=false}:{west?:boolean}) {
     mirror.renderOrder = -2;
     mirror.raycast = () => {};
     const drawMirror = mirror.onBeforeRender;
-    const last = new THREE.Matrix4();
-    let frame = 0;
+    const schedule=new ReflectionSchedule();
+    const hidden:THREE.Object3D[]=[];
     // Wet streets need this frame's planar texture before opaque geometry
     // is drawn. The water itself blends over the sand later. A zero-count
     // child keeps the same single reflection pass and hides with its parent.
@@ -174,15 +176,18 @@ export function WaterfrontSurfaces({west=false}:{west?:boolean}) {
     mirror.onBeforeRender=()=>{};
     hook.onBeforeRender = function (renderer, scene, camera, _g, _m, group) {
       sea.draw(renderer,camera);
-      // Still camera reflections need only track moving ships and lights.
-      if (last.equals(camera.matrixWorld) && ++frame % (small ? 5 : 3) !== 0) return;
-      last.copy(camera.matrixWorld);
-      // These near-coplanar materials sample the mirror themselves.
-      if (surfaces.current) surfaces.current.visible = false;
+      if(!schedule.due(camera,mirror.position,small))return;
+      // The boulevards sample this texture themselves. In particular,
+      // never turn them on when the street layer was already hidden.
+      const streets=surfaces.current;
+      const shown=streets?.visible;
+      if(streets)streets.visible=false;
       try {
+        restrictReflection(scene,camera,hidden);
         drawMirror.call(mirror, renderer, scene, camera, geometry, material, group);
       } finally {
-        if (surfaces.current) surfaces.current.visible = true;
+        restoreReflection(hidden);
+        if(streets)streets.visible=!!shown;
       }
     };
     const dispose=mirror.dispose.bind(mirror);
@@ -233,7 +238,7 @@ export function WaterfrontSurfaces({west=false}:{west?:boolean}) {
   }), [surface,u]);
   return (
     <>
-      <primitive object={sea.group} />
+      <primitive object={sea.group} userData={beforeCut}/>
       <primitive object={surface} />
       <group visible={!west}><Boulevards mirror={mirror} surfaces={surfaces} /></group>
     </>

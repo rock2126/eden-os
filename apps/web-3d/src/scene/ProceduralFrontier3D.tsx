@@ -1,3 +1,4 @@
+import {StreetDetail} from "./StreetDetail";
 import { useMemo, useRef } from "react";
 import { Html } from "@react-three/drei";
 import { CuboidCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
@@ -178,7 +179,7 @@ function ProceduralSectorIsland({
           {central && biome==="coastal_archipelago" && <HarborLight/>}
           {central && biome==="eco_valley" && <GardenPool/>}
           {central && biome==="cyber_district" && <FrontierTower width={3.4} height={6.4} seed={sector.seed}/>}
-          {wooded && <Trees type={biome==="coastal_archipelago"?"palm":"oak"} trees={grove}/>}
+          {wooded && <StreetDetail x={centerX} z={centerZ} mirror={92}><Trees type={biome==="coastal_archipelago"?"palm":"oak"} trees={grove}/></StreetDetail>}
           {biome==="cyber_district" && features.map((f,idx)=>(
             <group key={idx} position={[f.x,0,f.z]} rotation={[0,f.rot,0]}>
               <FrontierTower width={f.w} height={f.h} seed={sector.seed+idx}/>

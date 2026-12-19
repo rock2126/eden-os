@@ -12,9 +12,20 @@ export type Tree = [x: number, y: number, z: number, scale: number];
 type Species = "pine" | "oak" | "palm" | "bush";
 
 
-function makePine() {
+function makePine(far=false) {
   const batch = new MeshBuilder();
   const rand = randomStream(740);
+  if(far){
+    // Three irregular cones retain a volumetric silhouette in side light.
+    // Individual branch fans and trunks cover less than a pixel here.
+    for(let j=0;j<3;j++){
+      const y=.83+j*1.13,r=1.34-j*.266;
+      const point=(i:number):XYZ=>[r*Math.sin(i*TAU/6+j),y-.09*(i%2),r*Math.cos(i*TAU/6+j)];
+      for(let i=0;i<6;i++)batch.triangle(point(i),point(i+1),[0,y+2.18,0],
+        ["#2a4325","#304625","#375430","#2f4527"][Math.floor(rand()*4)]);
+    }
+    return batch.build();
+  }
   batch.beam([0,0,0],[0,4.1,0],.093,"#604832",true);
   for (let ring=0;ring<7;ring++) {
     const y = 1+ring*.51;
@@ -121,9 +132,20 @@ function LeafyTrees({type,trees}:{type:Leafy;trees:Tree[]}) {
   </>;
 }
 
-let pine: THREE.BufferGeometry | undefined;
+let pine:THREE.BufferGeometry|undefined,canopy:THREE.BufferGeometry|undefined;
 function Pines({trees}:{trees:Tree[]}) {
   const ref = useInstances(trees);
+  const bounds=useMemo(()=>{
+    const box=new THREE.Box3(),point=new THREE.Vector3();
+    for(const [x,y,z] of trees)box.expandByPoint(point.set(x,y,z));
+    return box;
+  },[trees]);
+  useFrame(({camera})=>{
+    const batch=ref.current;
+    if(!batch)return;
+    const radius=batch.geometry===pine?114:103;
+    batch.geometry=bounds.distanceToPoint(camera.position)>radius?(canopy??=makePine(true)):pine!;
+  });
   return <instancedMesh ref={ref} args={[pine ??= makePine(),undefined,trees.length]} receiveShadow>
     <meshStandardMaterial vertexColors roughness={.87} side={THREE.DoubleSide} />
   </instancedMesh>;

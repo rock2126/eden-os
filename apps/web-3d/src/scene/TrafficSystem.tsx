@@ -3,52 +3,53 @@ import {useFrame} from "@react-three/fiber";
 import {CuboidCollider,RigidBody,type RapierRigidBody} from "@react-three/rapier";
 import * as THREE from "three";
 import {useEdenStore} from "../store";
-import {vehicles,type VehicleSpec} from "./routes";
-import {Vehicle} from "./Vehicles";
+import {vehicles} from "./routes";
+import {FleetDisplay} from "./FleetDisplay";
 import {LIVE_VEHICLES} from "./worldPhysics";
-import {drive,motor,motorHeight,roadster,updateTour} from "./driving";
+import {drive,motor,motorHeight,roadster,updateTour,type Motor} from "./driving";
 import {Roadster} from "./Roadster";
 
-function Motorist({id,spec}:{id:string;spec?:VehicleSpec}){
+function Motorist({car}:{car:Motor}){
+  const {id}=car;
+  const touring=car===roadster.car;
   const node=useRef<THREE.Group>(null);
   const rigid=useRef<RapierRigidBody>(null);
-  const car=useMemo(()=>spec?motor(id,spec):roadster.car,[id,spec]);
   useEffect(()=>{
     LIVE_VEHICLES.set(id,car.pose);
     return ()=>{
       if(LIVE_VEHICLES.get(id)===car.pose)LIVE_VEHICLES.delete(id);
-      if(!spec)roadster.release();
+      if(touring)roadster.release();
     };
-  },[id,car,spec]);
+  },[id,car,touring]);
   useFrame(({clock},delta)=>{
-    const root=node.current;
-    if(!root)return;
     const state=useEdenStore.getState();
     const wet=state.snapshot?.cityState.activeWeather==="typhoon";
     const dt=THREE.MathUtils.clamp(delta,.0001,.066);
     const player=state.cameraMode==="first_person"?state.playerPose:undefined;
-    if(spec)drive(car,dt,clock.elapsedTime,wet,player);
+    if(!touring)drive(car,dt,clock.elapsedTime,wet,player);
     else updateTour(roadster,dt,clock.elapsedTime,wet,player);
     const {x,z,yaw}=car.pose;
-    root.position.set(x,motorHeight(x,z),z);
-    root.rotation.y=yaw??0;
+    const root=node.current;
+    if(root){
+      root.position.set(x,motorHeight(x,z),z);
+      root.rotation.y=yaw??0;
+    }
     rigid.current?.setNextKinematicTranslation({x,y:.66,z});
-    rigid.current?.setNextKinematicRotation(root.quaternion);
+    rigid.current?.setNextKinematicRotation({x:0,y:Math.sin((yaw??0)*.5),z:0,w:Math.cos((yaw??0)*.5)});
   },-2);
   return <>
     <RigidBody ref={rigid} type="kinematicPosition" colliders={false} position={[0,-10,0]}>
       <CuboidCollider args={[.88,.56,car.length*.49]}/>
     </RigidBody>
-    <group ref={node}>
-      {spec?<Vehicle type={spec.type} color={spec.paint} motion={car.motion}/>:<Roadster/>}
-    </group>
+    {touring&&<group ref={node}><Roadster/></group>}
   </>;
 }
 
 export function TrafficSystem(){
+  const cars=useMemo(()=>vehicles.map((spec,i)=>({...motor("car-"+i,spec),spec})),[]);
   return <group name="City traffic">
-    {vehicles.map((spec,index)=><Motorist key={index} id={"car-"+index} spec={spec}/>)}
-    <Motorist id={roadster.car.id}/>
+    {cars.map(car=><Motorist key={car.id} car={car}/>)}
+    <Motorist car={roadster.car}/>
+    <FleetDisplay cars={cars}/>
   </group>;
 }
-

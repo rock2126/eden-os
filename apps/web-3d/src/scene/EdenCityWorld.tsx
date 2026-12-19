@@ -1,3 +1,4 @@
+import {StreetDetail} from "./StreetDetail";
 import {Html} from "@react-three/drei";
 import {TrafficLights} from "./TrafficLights";
 import {PublicSquare,DistrictLandmarks} from "./PublicSquare";
@@ -74,7 +75,7 @@ export function EdenCityWorld() {
 
 
   return (
-    <group>
+    <group name="城市主岛">
       {showLabels && (Object.keys(WORLD_DISTRICTS) as DistrictId[]).map((id) => {
         const z = WORLD_DISTRICTS[id];
         return (
@@ -101,7 +102,7 @@ export function EdenCityWorld() {
         );
       })}
 
-      <BayHouse/>
+      <StreetDetail x={-29} z={12} mirror={40}><BayHouse/></StreetDetail>
       <ShoreHotels/>
       <Beachgoers/>
 
@@ -111,9 +112,11 @@ export function EdenCityWorld() {
       <Marina />
       <Port />
       <PublicSquare/>
-      <TrafficLights/>
-      <Storefronts/>
-      <DistrictLandmarks />
+      <StreetDetail x={0} z={0} mirror={38}>
+        <TrafficLights/>
+        <Storefronts/>
+        <DistrictLandmarks />
+      </StreetDetail>
       {showLabels&& <PropertySignposts showLabels={showLabels} />}
     </group>
   );

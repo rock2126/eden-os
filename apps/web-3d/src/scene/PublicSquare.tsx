@@ -1,3 +1,4 @@
+import {StreetDetail} from "./StreetDetail";
 import {Surface} from "./Surface";
 import { memo, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -63,7 +64,8 @@ export const PublicSquare=memo(function PublicSquare(){
   const rotor=useRef<THREE.Group>(null);
   useFrame(({clock})=>{if(rotor.current)rotor.current.rotation.y=clock.elapsedTime*.074});
   const glow=new THREE.Color().setScalar(.78+lights*2.23);
-  return <group>
+  return <>
+    <StreetDetail x={0} z={0} mirror={38}>
     <mesh position={[0,.139,0]} receiveShadow>
       <cylinderGeometry args={[6.26,6.6,.325,96]}/>
       <Surface kind="rock" vertexColors={false} color="#424648" roughness={.61}/>
@@ -87,11 +89,13 @@ export const PublicSquare=memo(function PublicSquare(){
       <mesh geometry={art.gold} castShadow><meshStandardMaterial vertexColors metalness={.82} roughness={.21} envMapIntensity={2}/></mesh>
       <mesh geometry={art.light}><meshBasicMaterial vertexColors color={glow}/></mesh>
     </group>
+    </StreetDetail>
     <pointLight position={[0,3.6,0]} color="#ffe0b5" intensity={15+lights*25} distance={9.8} decay={2}/>
-  </group>;
+  </>;
 });
 
 function streetShops(){
+  const produce=new MeshBuilder();
   const wood=new MeshBuilder(),stone=new MeshBuilder(),metal=new MeshBuilder(),lit=new MeshBuilder(),fabric=new MeshBuilder();
   const rng=randomStream(191);
   const dark="#313d3e",oak="#c18c5a",cream="#f3e5c9";
@@ -119,7 +123,7 @@ function streetShops(){
         wood.box([cx,1.203,z+.34+side*.33],[.798,.139,.039],oak);
         wood.box([cx+side*.38,1.203,z+.34],[.032,.159,.64],cream);
       }
-      for(let j=0;j<22;j++)fabric.ellipsoid([cx+(j%5-2)*.144,1.24+.076*rng(),z+.1+Math.floor(j/5)*.132],
+      for(let j=0;j<22;j++)produce.ellipsoid([cx+(j%5-2)*.144,1.24+.076*rng(),z+.1+Math.floor(j/5)*.132],
         [.078,.075,.078],fruit[index+bin+1]);
     }
   });
@@ -140,13 +144,16 @@ function streetShops(){
     lit.box([x,2.66,z+.993],[1.9,.061,.078],"#bdede1");
     lit.box([x+.68,1.58,z+1.017],[.116,.174,.074],"#cce6b9");
   }
-  return {wood:wood.build(),stone:stone.build(),metal:metal.build(),fabric:fabric.build(),lit:lit.build()};
+  return {wood:wood.build(),stone:stone.build(),metal:metal.build(),fabric:fabric.build(),lit:lit.build(),produce:produce.build()};
 }
 
 export const DistrictLandmarks=memo(function DistrictLandmarks(){
   const {lights}=useAtmosphere();
   const model=useMemo(streetShops,[]);
   return <group>
+    <StreetDetail x={marketStalls[1][0]} z={marketStalls[1][1]} range={37}>
+      <mesh geometry={model.produce} castShadow receiveShadow><Surface kind="enamel" roughness={.516}/></mesh>
+    </StreetDetail>
     <mesh geometry={model.wood} castShadow receiveShadow><Surface kind="walnut" roughness={.74} color="#c9a883"/></mesh>
     <mesh geometry={model.metal} castShadow receiveShadow><Surface kind="steel" metalness={.53} roughness={.26}/></mesh>
     <mesh geometry={model.stone} castShadow receiveShadow><Surface kind="cement" /></mesh>

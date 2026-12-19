@@ -98,7 +98,9 @@ const benthicFragment=seaLight+/* glsl */`
     }
     vec3 c=litInWater(albedo*shelter(p,n),p,n,.063);
     float edge=length(vPos.xz-vec2(-11.92,63.17));
-    gl_FragColor=vec4(c,cameraPosition.y>-.31?1.-smoothstep(5.5,11.,edge):1.);
+    // Grazing views lose the small-scale reef in the scattering column.
+    float transmission=1.-smoothstep(11.,21.,length(cameraPosition-vec3(-11.92,-3.,63.17)));
+    gl_FragColor=vec4(c,cameraPosition.y>-.31?(1.-smoothstep(5.5,11.,edge))*transmission:1.);
   }
 `;
 

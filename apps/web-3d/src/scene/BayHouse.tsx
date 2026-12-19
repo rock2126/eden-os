@@ -1,3 +1,4 @@
+import {beforeCut} from "./ShotPreparation";
 import {Desks} from "./Desks";
 import {Pillows} from "./Pillows";
 import {beachHeight} from "./terrain";
@@ -242,7 +243,7 @@ export const BayHouse=memo(function BayHouse(){
   const g=useMemo(()=>furnishings(floors),[floors]);
   const photographs=useLoader(THREE.TextureLoader,["/views/quay.webp","/views/reef.webp","/views/fishing.webp","/views/whales.webp"]);
   for(const map of photographs){map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4}
-  return <group name="Bay House" onClick={e=>{
+  return <group userData={beforeCut} name="Bay House" onClick={e=>{
     const s=useEdenStore.getState();
     if(s.gamePhase==="playing"&&s.cameraMode!=="first_person"&&e.point.y<3.7&&
       Math.abs(e.point.x-A.x)<4&&Math.abs(e.point.z-A.z)<4.37){

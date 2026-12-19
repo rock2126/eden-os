@@ -93,6 +93,10 @@ export const WestBay=memo(function WestBay(){
   street.uRain.value=storm?1:night?.195:.015;
   const tex=useCityTextures();
   const trees=useMemo(()=>westTrees.map(([x,z,s]):Tree=>[x,walkTop,z,s]),[]);
+  const foliage=useRef<THREE.Group>(null);
+  useFrame(({camera})=>{
+    if(foliage.current)foliage.current.visible=camera.position.x< -126;
+  });
   glass.lights.value=lights;
   return <group name="西湾港城">
     <mesh geometry={land} receiveShadow><Surface street={street} kind="cement"/></mesh>
@@ -117,6 +121,6 @@ export const WestBay=memo(function WestBay(){
     <Canal/>
     <WestMetro/>
     <WestFleet/>
-    <Trees type="oak" trees={trees}/>
+    <group ref={foliage}><Trees type="oak" trees={trees}/></group>
   </group>;
 });

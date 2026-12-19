@@ -1,3 +1,4 @@
+import {terrace,terraceY} from "./terraceRoute";
 import {opticalFocus} from "./CinematicLens";
 import {platform,serviceAt,trackSpacing} from "./metro";
 import {metroZ,railStations} from "./westBay";
@@ -55,6 +56,21 @@ export const RoomLighting=memo(function RoomLighting(){
     // bed from the optical centre, even before the fly-to has settled.
     const actor=selectedAgentId&&cameraMode==="follow"?livePedestrians.get(selectedAgentId):undefined;
     const at=actor&&Math.hypot(actor.x-p.x,actor.z-p.z)<4.7?actor:p;
+    const skyline=cameraMode==="tour"&&useEdenStore.getState().scenicView==="city";
+    if(Math.abs(p.x-terrace.x)<6.4&&Math.abs(p.z-terrace.z)<9.65&&Math.abs(p.y-terraceY-1.074)<4.228){
+      const {x,z,tableZ}=terrace;
+      const y=terraceY;
+      main.visible=true;
+      main.position.set(x,y+2.09,z+tableZ+.068);
+      target.position.set(x,y+.377,z+tableZ);
+      main.color.set(night?"#ffb76c":"#ffe1be");
+      main.intensity=night?3.44:lights>.4?4.936:1.382;
+      bounce.position.set(x,y+1.102,z+tableZ+.707);
+      bounce.color.set(night?"#ffbd91":"#ffdbbc");
+      bounce.intensity=night?.986:1.047;
+      target.updateMatrixWorld();
+      return;
+    }
     const hotel=hotels.find(h=>Math.abs(h.x-at.x)<4.83&&Math.abs(h.z-at.z)<5&&p.y<4.33);
     const dx=at.x-home.x,dz=at.z-home.z;
     const floor=Math.floor((p.y-home.lobbyHeight)/home.floor);
@@ -63,7 +79,7 @@ export const RoomLighting=memo(function RoomLighting(){
     const inside=!!hotel||publicRoom||Math.abs(dx)<4.64&&Math.abs(dz)<4.67&&floor>=0;
     // Hold the shader's light count steady during rapid cuts between
     // a coach and the viaduct. Do not render an unused shadow map.
-    main.visible=inside||riding;
+    main.visible=inside||riding||skyline;
     main.shadow.autoUpdate=inside;
     if(!inside){
       main.intensity=0;

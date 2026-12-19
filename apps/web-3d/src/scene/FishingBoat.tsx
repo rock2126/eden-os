@@ -1,3 +1,4 @@
+import {beforeCut} from "./ShotPreparation";
 import {Surface} from "./Surface";
 import {memo,useEffect,useMemo,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
@@ -249,7 +250,7 @@ export const FishingBoat=memo(function FishingBoat(){
     }
   },-2);
   return <>
-    <group ref={node} name="星湾渔 0716">
+    <group ref={node} userData={beforeCut} name="星湾渔 0716">
       <mesh geometry={hulls} castShadow receiveShadow>
         <Surface kind="enamel" roughness={.472} metalness={.175} side={THREE.DoubleSide} contrast={.33}/>
       </mesh>

@@ -1,3 +1,4 @@
+import {StreetDetail} from "./StreetDetail";
 import {RoomLighting} from "./RoomLighting";
 import {Screens} from "./Screens";
 import {Workbenches} from "./Workbenches";
@@ -50,6 +51,12 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
   const riding=useEdenStore(s=>s.canalCamera);
   const tennisCamera=useEdenStore(s=>s.tennisCamera);
   const lens=useRef(resetLens());
+  const cityView=cameraMode==="tour"&&scenicView==="city";
+  useEffect(()=>{
+    if(!cityView)return;
+    const initial=camera.zoom;
+    return ()=>{camera.zoom=initial;camera.updateProjectionMatrix()};
+  },[cityView,camera]);
   const railView=cameraMode==="tour"&&scenicView==="metro";
   const bayView=cameraMode==="tour"&&(scenicView==="canal"||scenicView==="west");
   useEffect(()=>{
@@ -229,8 +236,13 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     if(cameraMode==="tour"){
       isFlying.current=false;
       tourFrame(scenicView,clock.elapsedTime,snapshot?.cityState.activeWeather??"clear",isPortrait,desiredCam,desiredTarget,lens.current,size.width/size.height);
-      const cut=scenicView==="tennis"||bayView?scenicView+lens.current.shot:scenicView;
-      const alpha=lastTour.current!==cut||scenicView==="metro"||bayView?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
+      if(cityView){
+        const shot=lens.current.shot;
+        const zoom=isPortrait?1:shot==="view"?.702:shot==="east"||shot==="west"?1.17:1;
+        if(camera.zoom!==zoom){camera.zoom=zoom;camera.updateProjectionMatrix()}
+      }
+      const cut=scenicView==="tennis"||cityView||bayView?scenicView+lens.current.shot:scenicView;
+      const alpha=lastTour.current!==cut||scenicView==="metro"||cityView||bayView?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
       camera.position.lerp(desiredCam,alpha);
       lookAtVec.lerp(desiredTarget,alpha);
       camera.lookAt(lookAtVec);
@@ -394,6 +406,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
     []
   );
   const westernTour=useEdenStore(s=>s.cameraMode==="tour"&&(s.scenicView==="metro"||s.scenicView==="west"||s.scenicView==="canal"));
+  const cityTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="city");
   const courtTour=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="tennis");
   const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const [renderScale, setRenderScale] = useState(isMobileViewport ? 1.35 : 1.5);
@@ -437,20 +450,21 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       <CentralStreets>
         <EdenCityWorld />
         <WalkableInteriors />
-        <Workbenches/>
-        <EcoFarmAndBuilds3D />
+        <StreetDetail x={0} z={0} mirror={21}><Workbenches/></StreetDetail>
+        <StreetDetail x={37} z={13} mirror={44}><EcoFarmAndBuilds3D /></StreetDetail>
         <Suspense fallback={null}>
           <Physics gravity={[0, GRAVITY, 0]}>
             <PhysicsWorldProps />
             <ProceduralFrontier3D />
-            <TrafficSystem />
+            <StreetDetail x={0} z={0} mirror={47}><TrafficSystem /></StreetDetail>
           </Physics>
         </Suspense>
         <EventBeams />
         <ParticleEffects />
-        <AmbientCitizenSystem layout={layout}/>
+        <StreetDetail x={0} z={7} mirror={51}><AmbientCitizenSystem layout={layout}/></StreetDetail>
         <DockWorkers layout={layout}/>
 
+        <StreetDetail x={0} z={9} mirror={54}>
         {agents.map((agent,index) => (
           <AgentAvatar clean={cleanView}
             key={agent.id}
@@ -464,12 +478,13 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
             }}
           />
         ))}
+        </StreetDetail>
       </CentralStreets>
       </Screens>
 
       <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
       <FirstPersonController />
-      {westernTour&&<ShotPreparation/>}
+      {(westernTour||cityTour)&&<ShotPreparation/>}
       <FirstFrame onReady={onReady}/>
 
       </Atmosphere>
@@ -477,7 +492,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
 
       <EffectComposer multisampling={0}>
         {isMobileViewport ? <></> : <N8AO halfRes quality="low" aoRadius={1.35} intensity={1.65} distanceFalloff={1.2} />}
-        {courtTour||westernTour||portrait?<CinematicLens mobile={isMobileViewport}/>:<></>}
+        {courtTour||westernTour||cityTour||portrait?<CinematicLens mobile={isMobileViewport}/>:<></>}
         <Bloom blendFunction={BlendFunction.ADD} mipmapBlur intensity={0.085} luminanceThreshold={1.28} luminanceSmoothing={0.54} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <SMAA preset={isMobileViewport ? SMAAPreset.LOW : SMAAPreset.MEDIUM} />

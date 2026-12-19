@@ -1,3 +1,4 @@
+import {StreetDetail} from "./StreetDetail";
 import {publicSeatHeight} from "@eden/shared";
 import {cafeBase,studioRest} from "./seating";
 import {Workstations} from "./Screens";
@@ -227,6 +228,7 @@ const Interior=memo(function Interior({room}:{room:Room}){
       visitRoom(room);
     }
   }}>
+    <StreetDetail x={room.cx} z={room.cz} mirror={23}>
     <mesh geometry={g.oak} castShadow receiveShadow><Surface kind="oak" roughness={.66} color="#bd9b7c"/></mesh>
     <mesh geometry={g.wall} castShadow receiveShadow><Surface kind="plaster" roughness={.86} color="#d6cfc7"/></mesh>
     <mesh geometry={g.steel} castShadow receiveShadow><Surface kind="steel" roughness={.48} metalness={.27}/></mesh>
@@ -241,6 +243,7 @@ const Interior=memo(function Interior({room}:{room:Room}){
         <RoundedBox radius={.098} args={[.942,.799,.267]} position={[0,.873,-.385]} rotation={[-.15,0,0]}><Surface kind="leather" vertexColors={false} color="#758b79" roughness={.94}/></RoundedBox>
       </group>)}
     </>}
+    </StreetDetail>
     <pointLight color={lab?"#e5f4ff":"#ffe1ba"} intensity={(lab?10.5:15.7)+3.64*lights} distance={5.7} decay={2} position={[0,room.h-.83,.51]}/>
     {showLabels&&<Html center position={[0,room.h+.85,d]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}><div className="agent-tag">{room.zhName} · 可步入</div></Html>}
   </group>;

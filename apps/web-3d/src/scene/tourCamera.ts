@@ -1,3 +1,4 @@
+import {cityCamera,constrainCity} from "./terraceRoute";
 import {westCamera,canalCamera,constrainBay,type WestShot,type RidingShot} from "./bayCamera";
 import {constrainMetro,metroCamera} from "./metroCamera";
 import {courtCamera,type TennisLens} from "./tennis/broadcast";
@@ -22,6 +23,8 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
   position:THREE.Vector3,aim:THREE.Vector3,lens:Lens,aspect=1.6){
   if(id==="tennis"){
     courtCamera(t,portrait,aspect,position,aim,lens);
+  }else if(id==="city"){
+    cityCamera(t,portrait,aspect,weather,position,aim,lens);
   }else if(id==="west"){
     westCamera(t,portrait,aspect,position,aim,lens);
   }else if(id==="canal"){
@@ -98,6 +101,7 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
   position.add(aim);
   if(id==="tennis")position.y=Math.max(1.018,position.y);
   else if(id==="west"||id==="canal")constrainBay(position,aim,lens,id==="west");
+  else if(id==="city")constrainCity(position,lens);
   else if(id==="metro")constrainMetro(position,aim,lens);
   else if(id==="reef")position.y=clamp(position.y,reefFloor(position.x,position.z)+.436,-1.253);
   else if(id==="deep")position.y=Math.min(-1.371,position.y);

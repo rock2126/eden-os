@@ -88,25 +88,36 @@ export function Pillows({room,floors=1}:{room?:string;floors?:number}){
   },[room,floors]);
   const profile=useMemo(()=>new THREE.Mesh(makePillow()),[]);
   const mesh=useRef<THREE.InstancedMesh>(null);
-  const weights=useMemo(()=>new Float32Array(pillows.length),[pillows]);
+  const rows=useMemo(()=>pillows.map(({at,yaw})=>new THREE.Matrix4().makeRotationY(yaw).setPosition(at)),[pillows]);
+  const cache=useMemo(()=>({
+    local:new THREE.Vector3(),indices:new Int32Array(pillows.length),weights:new Float32Array(pillows.length),
+  }),[pillows]);
   useLayoutEffect(()=>{
     const batch=mesh.current!;
-    const matrix=new THREE.Matrix4();
-    pillows.forEach(({at,yaw},i)=>{
-      batch.setMatrixAt(i,matrix.makeRotationY(yaw).setPosition(at));
+    batch.count=pillows.length;
+    rows.forEach((matrix,i)=>{
+      batch.setMatrixAt(i,matrix);
       profile.morphTargetInfluences![0]=0;
       batch.setMorphAt(i,profile);
     });
     batch.computeBoundingSphere();
     batch.instanceMatrix.needsUpdate=true;
     batch.morphTexture!.needsUpdate=true;
-    weights.fill(0);
-  },[pillows,weights,profile]);
-  useFrame(()=>{
+    cache.indices.fill(-1);
+    cache.weights.fill(0);
+  },[rows,cache,profile]);
+  useFrame(({camera})=>{
     const batch=mesh.current;
     if(!batch)return;
+    const {local,indices,weights}=cache;
+    batch.worldToLocal(local.copy(camera.position));
+    // Keep a conservative bound covering every bed. Compact the live rows
+    // together with their morph weights so changing floors cannot transfer
+    // someone's head imprint to the next apartment.
+    let count=0,swapped=false,changed=false;
     for(let i=0;i<pillows.length;i++){
-      const {id}=pillows[i];
+      const {id,at}=pillows[i];
+      if(local.distanceToSquared(at)>24*24)continue;
       let weight=0;
       for(const p of livePedestrians.values()){
         if(p.lying&&(room?p.seatId===id:p.apartment===id)){
@@ -114,12 +125,22 @@ export function Pillows({room,floors=1}:{room?:string;floors?:number}){
           break;
         }
       }
-      if(weight===weights[i])continue;
-      weights[i]=weight;
+      const slot=count++;
+      if(indices[slot]!==i){
+        batch.setMatrixAt(slot,rows[i]);
+        indices[slot]=i;
+        swapped=true;
+      }
+      if(weight===weights[slot])continue;
+      weights[slot]=weight;
       profile.morphTargetInfluences![0]=weight;
-      batch.setMorphAt(i,profile);
-      batch.morphTexture!.needsUpdate=true;
+      batch.setMorphAt(slot,profile);
+      changed=true;
     }
+    batch.visible=count>0;
+    batch.count=count;
+    if(swapped)batch.instanceMatrix.needsUpdate=true;
+    if(changed)batch.morphTexture!.needsUpdate=true;
   });
   return <instancedMesh ref={mesh} args={[profile.geometry,undefined,pillows.length]} castShadow receiveShadow>
     <Surface kind="cotton" roughness={.92} bevel={0} span={.253} relief={.51} side={THREE.DoubleSide}/>
