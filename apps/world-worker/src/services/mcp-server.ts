@@ -5,6 +5,7 @@ import { buildCustomStructure, craftArtisanItem, performFarmAction } from "./lif
 import { LedgerService } from "./ledger";
 import { investInAgent, possessAgentAvatar } from "./society-expansion";
 import { getWorldSnapshot } from "./world-engine";
+import { SystemOnePipeline, type DecisionModelProfile } from "./system-one-pipeline";
 import { executeBountyWork } from "../workflows/bounty-settlement-workflow";
 import { executeBreedingPipeline } from "../workflows/breeding-workflow";
 
@@ -148,6 +149,21 @@ const MCP_TOOLS = [
       required: ["builderAgentId", "name", "style"],
     },
   },
+  {
+    name: "eden_system_one_triage",
+    description:
+      "Run EdenOS 3-layer System One + System Two pipeline (Clairic extract/compress -> Clef/Decision 2/Jev decision -> optional 1-shot LLM).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        rawInput: { type: "string" },
+        taskType: { type: "string", enum: ["court_verdict", "log_incident", "waf_semantic_audit"] },
+        profile: { type: "string", enum: ["clef-flash", "clef", "clef-2", "gemini-decision-2", "jev"] },
+        invokeSystemTwoLlm: { type: "boolean" },
+      },
+      required: ["rawInput"],
+    },
+  },
 ];
 
 /**
@@ -169,6 +185,26 @@ export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<
   }
 
   if (body.method === "tools/list") {
+    const query = typeof body.params?.query === "string" ? body.params.query.trim() : "";
+    const topK = typeof body.params?.topK === "number" ? Math.max(1, Math.min(MCP_TOOLS.length, Math.round(body.params.topK))) : 5;
+    if (query) {
+      const sysOne = new SystemOnePipeline(env);
+      const routed = await sysOne.routeTools(query, MCP_TOOLS, topK);
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          tools: routed.selectedTools,
+          systemOneRouting: {
+            provider: routed.provider,
+            model: routed.model,
+            latencyMs: routed.latencyMs,
+            reducedFrom: routed.reducedFrom,
+            selectedCount: routed.selectedTools.length,
+          },
+        },
+      };
+    }
     return {
       jsonrpc: "2.0",
       id,
@@ -292,6 +328,14 @@ export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<
           name: String(args.name),
           style: (args.style as BuildStyle) ?? "cozy_cabin",
           roomsCount: args.roomsCount ? Number(args.roomsCount) : 2,
+        });
+      } else if (toolName === "eden_system_one_triage") {
+        const sysOne = new SystemOnePipeline(env);
+        result = await sysOne.runHybridTriagePipeline({
+          rawInput: String(args.rawInput ?? ""),
+          taskType: (args.taskType as "court_verdict" | "log_incident" | "waf_semantic_audit") ?? "log_incident",
+          profile: (args.profile as DecisionModelProfile | undefined) ?? "clef-flash",
+          invokeSystemTwoLlm: Boolean(args.invokeSystemTwoLlm),
         });
       } else {
         return {

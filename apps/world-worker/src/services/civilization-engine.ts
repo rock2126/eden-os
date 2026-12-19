@@ -11,6 +11,7 @@ import type { Env } from "../env";
 import { AIGatewayRouter } from "./ai-gateway";
 import { EdenMemoryService } from "./agent-memory";
 import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "./ledger";
+import { SystemOnePipeline } from "./system-one-pipeline";
 import { createSocialPost, recordSoulCommit } from "./society-expansion";
 
 const WEATHER_DEFAULTS: Record<MacroWeather, { title: string; headline: string; body: string }> = {
@@ -198,7 +199,24 @@ export async function voteAndResolveProposal(
   if (params.concludeWithAiCouncil) {
     const rows = await env.DB.prepare("SELECT * FROM agents WHERE status != 'hibernated'").all<Record<string, unknown>>();
     const citizens = (rows.results ?? []).map(rowToAgentProfile);
+    // System One Batch Council Vote (Clef-flash single forward pass with deterministic fallback!)
+    const sysOne = new SystemOnePipeline(env);
+    const batchResult = await sysOne.evaluateCouncilBatchVotes({
+      proposalTitle: String(prop.title),
+      proposalDescription: String(prop.description),
+      policyKey,
+      policyValue,
+      citizens,
+      heuristicVoter: (citizen) => evaluateAgentPolicyVote(citizen, policyKey, policyValue),
+    });
+    const votedIds = new Set<string>();
+    for (const v of batchResult.votes) {
+      votedIds.add(v.agentId);
+      if (v.support) yes += 1;
+      else no += 1;
+    }
     for (const citizen of citizens) {
+      if (votedIds.has(citizen.id)) continue;
       if (evaluateAgentPolicyVote(citizen, policyKey, policyValue)) yes += 1;
       else no += 1;
     }
@@ -349,23 +367,26 @@ export async function judgeLawsuit(
   let juryNotes = params.reason ?? "由人类大法官当庭落槌宣判。";
 
   if (params.ruling === "ai_jury") {
-    const router = new AIGatewayRouter(env);
-    const aiVerdict = await router.generate({
-      tier: "premium",
-      systemPrompt:
-        "你是 EdenOS 赛博最高法院的三人 AI 陪审团主席。请基于案情给出一句简短、犀利、有法理感与赛博幽默感的中文判词（50字以内），明确支持原告或驳回诉讼。",
-      userPrompt: `原告 ${plaintiffId} 起诉被告 ${defendantId}，索赔 ${claimCredits} 算力币，案情：${claimSummary}`,
-      fallbackText:
-        finalRuling === "plaintiff_won"
-          ? `陪审团 2:1 认定被告违约事实成立，判令即时划转赔偿金 ${claimCredits} 算力币！`
-          : `陪审团 2:1 认为原告证据链不足，驳回索赔请求，维护市场创新自由。`,
+    // Full 3-Layer System One + System Two Court Verdict:
+    // 1. Clairic extracts disputed facts & credit claim -> 2. Clef decides verdict -> 3. LLM writes 1-shot ruling!
+    const sysOne = new SystemOnePipeline(env);
+    const hybrid = await sysOne.runHybridTriagePipeline({
+      rawInput: `案号 ${params.lawsuitId}：原告 ${plaintiffId} 起诉被告 ${defendantId}，索赔 ${claimCredits}¢，案情陈述：${claimSummary}`,
+      taskType: "court_verdict",
+      profile: "clef-flash",
+      invokeSystemTwoLlm: true,
     });
-    juryNotes = `[AI 陪审团 · ${aiVerdict.model}] ${aiVerdict.text}`;
-    if (aiVerdict.text.includes("驳回") || aiVerdict.text.includes("不支持") || aiVerdict.text.includes("被告胜")) {
+    if (hybrid.stage2Decision.chosenAction === "defendant_won") {
       finalRuling = "defendant_won";
-    } else if (aiVerdict.text.includes("赔偿") || aiVerdict.text.includes("原告胜") || aiVerdict.text.includes("成立")) {
+    } else if (hybrid.stage2Decision.chosenAction === "plaintiff_won") {
       finalRuling = "plaintiff_won";
     }
+    const llmText =
+      hybrid.stage3SystemTwoLlm?.text ??
+      (finalRuling === "plaintiff_won"
+        ? `陪审团认定被告违约事实成立，判令即时划转赔偿金 ${claimCredits} 算力币！`
+        : `陪审团认为原告证据链不足，驳回索赔请求，维护市场创新自由。`);
+    juryNotes = `[System One (${hybrid.stage2Decision.model}) → Two] ${llmText}`;
   }
 
   let transferred = 0;

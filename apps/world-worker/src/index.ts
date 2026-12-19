@@ -77,6 +77,7 @@ import {
   postAsHumanAvatar,
 } from "./services/human-avatar-engine";
 import { getWafProgramStatus, securityHeadersMiddleware, wafGuardMiddleware } from "./services/waf-guard";
+import { SystemOnePipeline, getSystemOneStatus, type DecisionModelProfile } from "./services/system-one-pipeline";
 import { appendEvent, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "./services/world-engine";
 import { BountySettlementWorkflow, executeBountyWork, settleBountyReview } from "./workflows/bounty-settlement-workflow";
 import { BreedingWorkflow, executeBreedingPipeline } from "./workflows/breeding-workflow";
@@ -128,6 +129,43 @@ app.get("/api/health", (c) =>
 );
 
 app.get("/api/security/waf-status", (c) => c.json(getWafProgramStatus(c.env)));
+
+app.get("/api/ai/system-one/status", (c) => c.json(getSystemOneStatus()));
+
+app.post("/api/ai/system-one/pipeline", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    mode?: "hybrid" | "route_tools";
+    rawInput?: string;
+    taskType?: "court_verdict" | "log_incident" | "waf_semantic_audit";
+    profile?: DecisionModelProfile;
+    invokeSystemTwoLlm?: boolean;
+    query?: string;
+    topK?: number;
+  };
+  const sysOne = new SystemOnePipeline(c.env);
+
+  if (body.mode === "route_tools") {
+    const query = String(body.query ?? body.rawInput ?? "").trim();
+    if (!query) return c.json({ error: "Missing query for route_tools" }, 400);
+    const mcpList = (await handleMcpJsonRpc(c.env, {
+      jsonrpc: "2.0",
+      id: "sys1-route",
+      method: "tools/list",
+      params: { query, topK: body.topK ?? 4 },
+    })) as { result?: unknown };
+    return c.json({ ok: true, mode: "route_tools", ...(mcpList.result as Record<string, unknown>) });
+  }
+
+  const rawInput = String(body.rawInput ?? "").trim();
+  if (!rawInput) return c.json({ error: "Missing rawInput" }, 400);
+  const result = await sysOne.runHybridTriagePipeline({
+    rawInput,
+    taskType: body.taskType ?? "log_incident",
+    profile: body.profile ?? "clef-flash",
+    invokeSystemTwoLlm: Boolean(body.invokeSystemTwoLlm),
+  });
+  return c.json(result);
+});
 
 app.get("/api/health/ai", async (c) => {
   if (!c.env.AI) return c.json({ ok: false, reason: "AI binding missing" });
@@ -237,6 +275,26 @@ app.post("/api/human-avatar/post", async (c) => {
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
   await ensureWorldSeeded(c.env);
   try {
+    // System One Semantic WAF Audit on free-text social posts (Clairic -> Clef calibrated threshold)
+    const wafMode = c.env.EDEN_WAF_MODE ?? "enforce";
+    if (wafMode !== "off") {
+      const audit = await new SystemOnePipeline(c.env).runHybridTriagePipeline({
+        rawInput: parsed.data.content,
+        taskType: "waf_semantic_audit",
+        profile: "clef-flash",
+        invokeSystemTwoLlm: false,
+      });
+      if (audit.stage2Decision.calibratedVerdict === "auto_block" && wafMode === "enforce") {
+        return c.json(
+          {
+            error: "Blocked by System One Semantic WAF (high-confidence abusive or injection payload)",
+            ruleId: "VP-006-SEMANTIC-DECISION-BLOCK",
+            riskProbability: audit.stage2Decision.riskProbability,
+          },
+          403
+        );
+      }
+    }
     const post = await postAsHumanAvatar(c.env, parsed.data);
     const snapshot = await getWorldSnapshot(c.env);
     await broadcastWorld(c.env);

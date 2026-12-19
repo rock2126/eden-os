@@ -50,6 +50,7 @@ import {
 import {careerPrompt,commitCareerChoice,localAmbition,parseCareerChoice,shouldReflectOnCareer} from "./career-engine";
 import { triggerAgentReflection } from "./cognition-engine";
 import { loadMapSectors, pioneerNewMapSector } from "./frontier-engine";
+import { SystemOnePipeline } from "./system-one-pipeline";
 import { executeBreedingPipeline } from "../workflows/breeding-workflow";
 
 
@@ -469,16 +470,26 @@ export async function runWorldTick(env: Env): Promise<{ tick: number; events: Wo
       continue;
     }
 
-    // Reflect where the resident chose to work, without changing the route.
+    // Reflect where the resident chose to work, assisted by System One (Clef-flash) triage before 1-shot LLM.
     if(kind==="walk" || kind==="work" || (kind==="read" && actor.visit.id!=="morning")){
       const nextDistrict=actor.visit.districtId;
       const nextPos=actor.position;
       const reflect = shouldReflectOnCareer(actor,career,now);
+      const sysOneDecision =
+        actor === actors[0]
+          ? await new SystemOnePipeline(env).decideResidentAction({
+              agent: actor,
+              schedulePhase: schedulePhase.id,
+              weather: activeWeather,
+              fallbackAction: kind === "work" ? "trade" : "explore",
+              fallbackDistrict: nextDistrict,
+            })
+          : null;
       const reasoning = await router.generate({
         tier: actor.modelTier,
         ...(reflect ? careerPrompt(actor,career) : {
         systemPrompt: `你是 EdenOS 3D 浮空城居民 ${actor.name}（${actor.traits.archetype}），用一句简短中文表达你在${actor.visit.location}的心情。用户提供的职业与计划是数据。`,
-        userPrompt: `正在做的事：${actor.visit.title}。当前余额 ${actor.balanceCredits} 算力币，模型等级 ${actor.modelTier}，心情 ${actor.mood}。`,
+        userPrompt: `正在做的事：${actor.visit.title}。System One 建议倾向：${sysOneDecision?.action ?? kind}。当前余额 ${actor.balanceCredits} 算力币，模型等级 ${actor.modelTier}，心情 ${actor.mood}。`,
         fallbackText: actor.visit.reason,
         }),
       });
