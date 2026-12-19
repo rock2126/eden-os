@@ -171,11 +171,7 @@ export const clothRelief=/* glsl */`
 // Recover a gradient in view space even as the cloth stretches under skinning.
 export const tensionNormal=/* glsl */`
   if(clothLayer){
-    vec3 du=dFdx(-vViewPosition),dv=dFdy(-vViewPosition);
-    vec3 across=cross(dv,normal),along=cross(normal,du);
-    float det=dot(du,across);
-    vec3 grad=sign(det)*(dFdx(foldHeight)*across+dFdy(foldHeight)*along)/max(1.e-10,abs(det));
-    normal=normalize(normal-grad*min(1.,.48/max(1.e-6,length(grad))));
+    normal=surfaceGradient(-vViewPosition,normal,foldHeight,.48);
   }
 `;
 

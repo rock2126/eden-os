@@ -167,11 +167,24 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     moveRight(pose,other,chest);
     // Leave real closures between syllables. Lip rounding leads the
     // vowel, while the jaw follows its amplitude. A drink interrupts both.
-    const syllable=16.6*t+.67*Math.sin(5.1*t);
-    const jaw=.4+.268*Math.sin(syllable)+.194*Math.cos(26.2*t)+.115*Math.cos(8.1*t);
+    // Vary the pace within a phrase, keep pauses between phrases and
+    // shape an upcoming rounded vowel a little before the jaw opens.
+    const beat=3.18*t+.111*Math.sin(5.1*t)+.177*Math.sin(2.31*t);
+    const syllable=Math.floor(beat),phaseOfWord=beat-syllable;
+    const shape=Math.sin(syllable*2.912+2.38*Math.sin(syllable*1.31));
+    const timeToPeak=.476+.136*shape;
+    const phaseIn=phaseOfWord/timeToPeak;
+    const phaseOut=(phaseOfWord-timeToPeak)/(1-timeToPeak);
+    const peak=smoothstep(phaseIn,0,1)*(1-smoothstep(phaseOut,0,1));
+    const aperture=.664+.336*Math.cos(syllable*2.49+.13);
+    const rest=.19*smoothstep(Math.sin(2.16*beat+.31),-.12,.73);
+    const breathGap=1-smoothstep(Math.cos(.71*beat+.2),.836,.977);
+    const jaw=breathGap*lerp(rest,aperture,peak);
+    const round=smoothstep(Math.sin(2.36*(beat+.143)+.513*Math.sin(beat)),.02,.989);
     const atRim=smoothstep(sip*meal,.68,.993);
-    speech.value=(1-atRim)*talk*smoothstep(jaw,.16,.95);
-    articulation.set((1-atRim)*talk*smoothstep(Math.sin(syllable*.633+.76),-.15,.97),atRim);
+    const voiceWeight=(1-atRim)*talk;
+    speech.value=voiceWeight*smoothstep(jaw,.055,.992);
+    articulation.set(voiceWeight*breathGap*(.21+.62*peak)*round,atRim);
     return read;
   }
   return Object.assign(gait,{articulation,pose,seat,patches:[...left.patches,...right.patches]});

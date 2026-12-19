@@ -32,6 +32,17 @@ export const anatomy=/* glsl */`
   vec2 direction=vec2(.0);
   float fibreDetail=.0,fibreStrength=.0;
   uniform float uSeed;
+  float eyeCover=1.,tearLine=0.,skinRelief=0.;
+  vec3 surfaceGradient(vec3 pos,vec3 n,float height,float limit){
+    vec3 du=dFdx(pos),dv=dFdy(pos);
+    vec3 across=cross(dv,n),along=cross(n,du);
+    float det=dot(du,across);
+    vec3 grad=sign(det)*(dFdx(height)*across+dFdy(height)*along)/max(1.e-10,abs(det));
+    return normalize(n-grad*min(1.,limit/max(1.e-6,length(grad))));
+  }
+  float furrow(float d){
+    return exp(-d*d)-.364*exp(-.69*(d-1.41)*(d-1.41));
+  }
   bool skinLayer=false,eyeLayer=false,hairLayer=false,clothLayer=false;
   float moisture=.0,lip=.0,poreGain=.0,translucent=.0;
   vec3 grain=vec3(.5),hairAxis=vec3(0.,1.,0.);
@@ -72,6 +83,28 @@ export const complexion=/* glsl */`
   float base=exp(-.183*lowerLine*lowerLine);
   diffuseColor.rgb*=1.-lashMask*edgeFade*(top*.764+base*.236);
   moisture=max(moisture,base*lashMask*.84);
+  // Soft tissue gathers beside the mouth and at the outer eye when
+  // the cheek rises. These are relief heights in metres, evaluated on
+  // the undeformed face to keep them registered while talking.
+  if(edgeFade>.0&&front>.0&&abs(p.x)<1.265&&abs(p.y)<1.76){
+    float ax=abs(p.x),lift=max(0.,uFeeling.x);
+    float incline=(p.y-uMouth)*2.26;
+    float line=.455+.051*lift-.093*incline-.128*incline*incline;
+    float path=(ax-line)*24.6;
+    float side=smoothstep(-.273,.017,incline)*(1.-smoothstep(.68,1.028,incline));
+    float fold=side*(.183+.73*lift+.119*uSpeech)*furrow(path);
+    float cornerMask=smoothstep(.675,.79,ax)*(1.-smoothstep(.83,1.167,ax));
+    float crease=cornerMask*(lift+.47*uFeeling.z)*(
+      furrow(53.*(p.y+.049+.281*(ax-.69)))+.54*furrow(66.*(p.y+.116+.54*(ax-.69))));
+    float brow=pow(max(0.,-uFeeling.y),.8)*smoothstep(.01,.16,p.y)*(1.-smoothstep(.273,.525,p.y));
+    float frown=brow*furrow((ax-.072-.154*p.y)*39.);
+    float lipDetail=lip*exp(-1.8*ax)*sin(215.*p.x+.72*sin(77.*p.x+7.*p.y))*
+      (1.-smoothstep(.004,.017,fwidth(p.x)));
+    float raised=front*edgeFade*(.388*fold+.142*crease+.293*frown+.014*lipDetail);
+    skinRelief=-.001*raised;
+    diffuseColor.rgb*=1.-.249*max(.0,raised);
+    moisture=clamp(moisture+.073*lipDetail+.057*uSpeech*lip,.0,1.);
+  }
   // Vary the vascular tint on a longer scale than the pore normals.
   diffuseColor.rgb*=1.+vec3(.203,.258,.274)*(grain.b-.503)*poreGain;
 `;
@@ -81,6 +114,9 @@ export const dermalNormal=/* glsl */`
     if(skinLayer && poreGain>.0){
       vec2 pores=(grain.rg-.50196)*.527*poreGain*(1.-.54*lip);
       normal=normalize(normal+tbn*vec3(pores,0.));
+    }
+    if(skinLayer&&length(vViewPosition)<6.){
+      normal=surfaceGradient(-vViewPosition,normal,skinRelief,.224);
     }
     ${hairNormals}
   #endif
@@ -122,7 +158,7 @@ export const finishResponse=/* glsl */`
     material.specularColor=vec3(mix(.026,.041,moisture));
   }else if(eyeLayer){
     material.roughness=clamp(.117+.26*geometryRoughness,.116,.261);
-    material.specularColor=vec3(.030);
+    material.specularColor=vec3(.022)*(.46+.54*eyeCover);
   }else if(hairLayer){
     material.specularColor=vec3(uCoiled?.009:.015);
   }
@@ -192,7 +228,7 @@ export const occlusion=/* glsl */`
     vec3 reflected=inverseTransformDirection(reflect(-V,normal),viewMatrix);
     float horizon=smoothstep(.073,.442,reflected.y);
     float sky=pow(max(0.,reflected.y),2.);
-    float dim=1.-min(.75,(uFill-.06)*4.1);
+    float dim=(1.-min(.75,(uFill-.06)*4.1))*smoothstep(.07,.731,eyeCover);
     vec3 skyDir=normalize(vec3(-.43,.56,.71));
     float dome=length(reflected-skyDir);
     float broadening=min(.169,fwidth(dome));
@@ -200,9 +236,10 @@ export const occlusion=/* glsl */`
     float windowDistance=length(reflect(-V,normal)-windowDir);
     float glint=1.-smoothstep(.039,.137+broadening,windowDistance);
     reflectedLight.indirectSpecular+=vec3(.57,.69,.78)*dim*
-      (glint*.74+(1.-smoothstep(.058,.174+broadening,dome))*.47);
+      (glint*.586+(1.-smoothstep(.038,.128+broadening,dome))*.31);
     reflectedLight.indirectSpecular+=mix(vec3(.011,.015,.023),vec3(.059,.086,.135),sky)*
       horizon*bounce*dim;
+    reflectedLight.indirectSpecular+=vec3(.164,.159,.157)*tearLine*dim;
   }else if(skinLayer&&vFace.y>-2.4&&vMapUv.y>.574&&vMapUv.y<.659&&vMapUv.x>.377&&vMapUv.x<.462){
     // A separate island lines the palate, nostrils and inside of the
     // cheeks. These surfaces receive only indirect light.

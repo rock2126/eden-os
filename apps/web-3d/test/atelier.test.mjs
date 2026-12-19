@@ -1,3 +1,5 @@
+import {attachLashes} from "../src/scene/lashes";
+import {ocularCamera} from "../src/scene/ocular";
 import {readFileSync} from "node:fs";
 import {describe, beforeAll, expect, it} from "vitest";
 import sharp from "sharp";
@@ -125,6 +127,48 @@ describe("resident material and contact data",()=>{
     expect(left(a)).toBeUndefined();
   });
 
+  it("fits both lid rims and maps the camera back into the unscaled head frame",()=>{
+    const camera=new THREE.PerspectiveCamera();
+    const flat=new THREE.OrthographicCamera();
+    for(const [name,root] of models){
+      const mesh=root.getObjectByName("Citizen"),head=mesh.skeleton.getBoneByName("Head");
+      const {frame}=faceOf(mesh.geometry);
+      const eyelids=attachLashes(mesh,head,frame,{value:0},new THREE.Vector4(),new THREE.Vector2());
+      const {rimTop,rimBottom}=eyelids;
+      const {position,lidRoot,closed}=eyelids.geometry.attributes;
+      expect(lidRoot.count).toBe(position.count);
+      expect(closed.count).toBe(position.count);
+      // Sample within the iris on every face. At the outer corner a
+      // narrower eye can be closed while the pupil is still exposed.
+      for(const x of [-.08,0,.08]){
+        const opening=rimTop.clone().sub(rimBottom).dot(new V(1,x,x*x));
+        expect(opening,name).toBeGreaterThan(.047);
+        expect(opening,name).toBeLessThan(.221);
+      }
+      const optics=ocularCamera(mesh,head,frame);
+      const save=head.scale.clone();
+      head.scale.set(.933,1.056,1);
+      root.rotation.set(.19,-1.4,.077);
+      root.updateMatrixWorld(true);
+      const bind=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)].clone().multiply(mesh.bindMatrix);
+      const point=new V(2.14,-.712,7.1);
+      camera.position.copy(point).multiplyScalar(frame.w).add(new V(frame.x,frame.y,frame.z));
+      camera.position.applyMatrix4(bind).applyMatrix4(head.matrixWorld);
+      camera.updateMatrixWorld();
+      optics.update(camera);
+      expect(optics.cameraPoint.distanceTo(point),name).toBeLessThan(1e-5);
+      flat.position.copy(camera.position);
+      flat.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()));
+      flat.updateMatrixWorld();
+      optics.update(flat);
+      expect(optics.cameraPoint.z).toBeGreaterThan(9800);
+      head.scale.copy(save);
+      root.rotation.set(0,0,0);
+      head.remove(eyelids);
+      eyelids.material.dispose();
+    }
+  });
+
   it("keeps fitted eyes and teeth aligned in a rotated chair and while speaking",()=>{
     for(const [id,root] of models){
       const mesh=root.getObjectByName("Citizen"),head=mesh.skeleton.getBoneByName("Head");
@@ -152,6 +196,11 @@ describe("resident material and contact data",()=>{
         expect(d,id).toBeGreaterThan(.042);
         expect(d,id).toBeLessThan(.102);
       }
+      const moving=arch.geometry.attributes.mandible.array;
+      expect(moving.some(x=>x===0)).toBe(true);
+      expect(moving.some(x=>x===1)).toBe(true);
+      expect(moving.some(x=>x>0&&x<1)).toBe(true);
+      arch.material.dispose();
       expect(max,id).toBeGreaterThan(.84);
       expect(min,id).toBe(0);
       arch.removeFromParent();

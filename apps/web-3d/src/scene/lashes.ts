@@ -1,8 +1,11 @@
+import {lidTravel,rim} from "./ocular";
 import * as THREE from "three";
 import {faceOf} from "./facialShape";
 
 const {smoothstep,clamp,lerp}=THREE.MathUtils;
-const cache=new WeakMap<THREE.BufferGeometry,THREE.BufferGeometry>();
+const cache=new WeakMap<THREE.BufferGeometry,{
+  geometry:THREE.BufferGeometry;top:THREE.Vector3;bottom:THREE.Vector3
+}>();
 // Points along the two rims of the cut in the skin UV island. Use the
 // fitted eyelids instead of assuming identical eye spacing, slant or depth.
 const upper=[[53,204],[59,203],[66,203],[72,203],[77,203],[81.4,205],[85,205.8],[87,206]];
@@ -19,6 +22,8 @@ function lashes(shape:THREE.BufferGeometry) {
     const y=uv.getX(i)*4096-1504;
     if(x>43&&x<93&&y>191&&y<229)lid.push(i);
   }
+  const profiles=[new THREE.Vector3(),new THREE.Vector3()];
+  const roots:number[]=[];
   const points:number[]=[],colors:number[]=[],shut:number[]=[],index:number[]=[];
   let seed=3722;
   const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -33,6 +38,7 @@ function lashes(shape:THREE.BufferGeometry) {
       const p=new THREE.Vector3().fromBufferAttribute(position,key);
       return p.sub(new THREE.Vector3(frame.x,frame.y,frame.z)).divideScalar(frame.w);
     });
+    rim(coords,profiles[top?0:1]);
     const arc=new THREE.CatmullRomCurve3(coords);
     const count=top?71:32;
     for(let j=0;j<count;j++){
@@ -58,6 +64,7 @@ function lashes(shape:THREE.BufferGeometry) {
         for(const offset of [-w,w]){
           const x=root.x+offset+dx;
           points.push(x,open+dy,root.z+dz);
+          roots.push(root.x,root.y,amount);
           shut.push(x,closed+dy-(top?.47:0)*u*span,root.z+amount*.033+dz);
           colors.push(1,1,1,(top?.74:.44)*(1-u*u));
         }
@@ -67,15 +74,18 @@ function lashes(shape:THREE.BufferGeometry) {
   }
   const result=new THREE.BufferGeometry();
   result.setAttribute("position",new THREE.Float32BufferAttribute(points,3));
+  result.setAttribute("lidRoot",new THREE.Float32BufferAttribute(roots,3));
   result.setAttribute("closed",new THREE.Float32BufferAttribute(shut,3));
   result.setAttribute("color",new THREE.Float32BufferAttribute(colors,4));
   result.setIndex(index);
-  cache.set(shape,result);
-  return result;
+  const fitted={geometry:result,top:profiles[0],bottom:profiles[1]};
+  cache.set(shape,fitted);
+  return fitted;
 }
 
 export function attachLashes(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.Vector4,
-    blink:{value:number},feeling:THREE.Vector4){
+    blink:{value:number},feeling:THREE.Vector4,gaze:THREE.Vector2){
+  const {geometry,top,bottom}=lashes(body.geometry);
   const material=new THREE.MeshBasicMaterial({
     color:"#271713",vertexColors:true,side:THREE.DoubleSide,transparent:true,depthWrite:false
   });
@@ -83,18 +93,25 @@ export function attachLashes(body:THREE.SkinnedMesh,head:THREE.Bone,eyes:THREE.V
   material.onBeforeCompile=shader=>{
     shader.uniforms.uBlink=blink;
     shader.uniforms.uFeeling={value:feeling};
-    shader.vertexShader=`attribute vec3 closed;
+    shader.uniforms.uUpper={value:top};
+    shader.uniforms.uLower={value:bottom};
+    shader.uniforms.uGaze={value:gaze};
+    shader.vertexShader=`${lidTravel}
+      attribute vec3 closed,lidRoot;
+      uniform vec2 uGaze;
       uniform float uBlink;
       uniform vec4 uFeeling;
     `+shader.vertexShader.replace("#include <begin_vertex>",
-      "vec3 transformed=mix(position,closed,uBlink+(1.-uBlink)*uFeeling.z);");
+      `float shut=uBlink+(1.-uBlink)*uFeeling.z;
+       vec3 transformed=mix(position,closed,shut);
+       transformed.yz+=trackLid(lidRoot.xy,uGaze)*lidRoot.z*(1.-shut);`);
   };
-  const mesh=new THREE.Mesh(lashes(body.geometry),material);
+  const mesh=new THREE.Mesh(geometry,material);
   const bind=body.skeleton.boneInverses[body.skeleton.bones.indexOf(head)].clone().multiply(body.bindMatrix);
   mesh.position.set(eyes.x,eyes.y,eyes.z).applyMatrix4(bind);
   mesh.scale.setScalar(eyes.w*bind.getMaxScaleOnAxis());
   mesh.name="Lid fringe";
   mesh.raycast=()=>{};
   head.add(mesh);
-  return mesh;
+  return Object.assign(mesh,{rimTop:top,rimBottom:bottom});
 }

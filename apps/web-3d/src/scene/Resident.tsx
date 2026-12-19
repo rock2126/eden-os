@@ -1,3 +1,4 @@
+import {lidTravel,ocularCamera} from "./ocular";
 import {clothTension,loadDeclarations,looseHem,creaseDeclarations,clothRelief,inkPrint,tensionNormal} from "./clothTension";
 import {fitGarment} from "./garmentFit";
 import {streetProbe,incidentAtFeet,streetSource,streetLight} from "./streetLight";
@@ -105,8 +106,9 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   const buttons=visitor||uniform||athlete?undefined:attachButtons(mesh,look.model);
   const pillow=pillowContact(mesh);
   const vision=eyeFrame(mesh,head);
-  const teeth=attachTeeth(mesh,head);
-  const lashes=attachLashes(mesh,head,frame,blink,emotions.values);
+  const teeth=attachTeeth(mesh,head,speech,gait.articulation);
+  const lashes=attachLashes(mesh,head,frame,blink,emotions.values,emotions.eyes);
+  const optics=ocularCamera(mesh,head,frame);
   const locks=attachLocks(mesh,head,frame,look,visitor,athlete);
   head.scale.set(look.headWidth,look.headHeight,1);
   root.updateMatrixWorld(true);
@@ -122,7 +124,10 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
   material.normalMap??=neutralNormal;
   const cloth=tailoring(look.model,material,visitor,look.blend>0?look.skin:[look.skin[0]],athlete);
   const tension=visitor||athlete?undefined:clothTension(mesh,look.model);
-  if(tension)mesh.onBeforeRender=tension.update;
+  mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+    tension?.update();
+    optics.update(camera);
+  };
   const drape=new THREE.Vector3(0,0,athlete==="shawn"?1:0);
   const {hue,average,coiled}=hairPigment(look,visitor);
   if(athlete)hue.set(look.hair);
@@ -173,6 +178,9 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.uniforms.uSeat={value:gait.seat};
     shader.uniforms.uArticulation={value:gait.articulation};
     shader.uniforms.uFeeling={value:emotions.values};
+    shader.uniforms.uUpper={value:lashes.rimTop};
+    shader.uniforms.uLower={value:lashes.rimBottom};
+    shader.uniforms.uEyeView={value:optics.cameraPoint};
     shader.uniforms.uGaze={value:emotions.eyes};
     shader.uniforms.uVergence=emotions.vergence;
     shader.uniforms.uFaceMap={value:detail??a.material.map};
@@ -181,6 +189,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     )};
     shader.vertexShader=`${locks.pony?hairTie:locks.fall?fallShader:""}
       ${frameVertex}
+      ${lidTravel}
       ${resident?loadDeclarations+"uniform float uCut;":""}
       varying vec3 vRest; varying vec3 vFace;
       ${athlete?"attribute vec4 _kit; varying vec4 vKit; uniform vec3 uDrape;":""}
@@ -214,6 +223,10 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     `);
     shader.fragmentShader=`${anatomy}
       ${streetSource}
+      ${lidTravel}
+      uniform vec3 uEyeView;
+      uniform vec2 uGaze;
+      uniform float uVergence;
       ${textileDeclarations}
       ${athlete?sportswear+"float foldHeight=0.;":""}
       ${tension?loadDeclarations+creaseDeclarations:""}
@@ -228,7 +241,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       uniform vec2 uPortrait;
       uniform vec2 uFaceTile;
       uniform vec4 uEyes,uFeeling;
-      uniform float uMouth,uBlink; varying vec3 vFace;
+      uniform float uMouth,uBlink,uSpeech; varying vec3 vFace;
       vec3 faceDetail(vec2 pixels,float tile){
         vec2 origin=vec2(mod(tile,7.),floor(tile/7.));
         return texture2D(uFaceMap,(origin+clamp(pixels,.009,.991))/vec2(7.,4.)).rgb;
@@ -356,6 +369,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       material.dispose();
       locks.material.dispose();
       lashes.material.dispose();
+      teeth.material.dispose();
       buttons?.mesh.dispose();
       change?.dispose();
       apron?.dispose();

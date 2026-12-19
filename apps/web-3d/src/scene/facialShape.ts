@@ -141,6 +141,7 @@ export const expressionVertex=/* glsl */`
       float open=lid*(smoothstep(-.064,.044,q.y)*.013-.005);
       float fold=-.051+.034*outside*outside+.018*(ax-.5);
       transformed.y+=uEyes.w*(open*(1.-closing)-lid*(q.y-fold)*closing);
+      transformed.yz+=uEyes.w*lid*trackLid(q.xy,uGaze)*(1.-closing);
       transformed.z+=uEyes.w*lid*.033*closing;
       if(lashes){
         float root=smoothstep(-.007,.021,q.y);
@@ -176,12 +177,20 @@ export const expressionVertex=/* glsl */`
       float smile=uFeeling.x*(1.-uArticulation.y);
       jaw=mix(jaw,lower,lips);
       float closeIn=mix(-.009,.022,lower)*seal;
-      float soften=uSpeech*(.026*exp(-151.*ax*ax)-.011*exp(-178.*pow(abs(ax-.177),2.)));
-      transformed.y+=uEyes.w*(smile*(.109*corner+.079*cheek)-jaw*.123*uSpeech+
-        lips*(closeIn+soften+.017*(1.-lower)*uSpeech));
-      transformed.x+=uEyes.w*sign(q.x)*corner*(smile*.081-.05*purse-.021*uSpeech);
-      transformed.z+=uEyes.w*(.026*cheek*smile-.037*corner*smile-jaw*.018*uSpeech+
-        lips*(lower*seal*.013+.042*purse));
+      // A speaking jaw opens about the rear of the mandible. The
+      // commissures stay coupled to the cheeks as the teeth separate.
+      float depth=.116-.021*purse;
+      float hinge=jaw*(1.-0.527*corner);
+      float topLift=.008+.011*(1.-purse)+.028*max(0.,smile);
+      float cupid=.008*exp(-217.*ax*ax)-.006*exp(-179.*pow(abs(ax-.133),2.));
+      float spread=.095*smile-.085*purse-.009*uSpeech;
+      float pull=smile*(0.124*corner+.091*cheek);
+      float sideLift=.012*corner*uFeeling.w*sign(q.x);
+      transformed.y+=uEyes.w*(pull+sideLift-depth*hinge*uSpeech+
+        lips*(closeIn+(cupid+topLift*(1.-lower))*uSpeech));
+      transformed.x+=uEyes.w*sign(q.x)*(corner*spread+.018*cheek*smile);
+      transformed.z+=uEyes.w*(.048*cheek*smile-.055*corner*smile-jaw*.021*uSpeech+
+        lips*(lower*seal*.013+0.053*purse)*(1.-smoothstep(.071,.158,abs(q.y-uMouth))));
     } else if(uv.x<.5 && uv.y>.66667) {
       // Comb the long front sweep up and out from the cornea while keeping
       // its roots and the silhouette behind each ear in the original pose.
