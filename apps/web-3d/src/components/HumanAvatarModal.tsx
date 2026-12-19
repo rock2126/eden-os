@@ -35,6 +35,7 @@ import { apiRequest, speakCyberVoice, useEdenStore } from "../store";
 import { ENTERABLE_INTERIORS } from "../scene/worldPhysics";
 import { CareerFields, parseCareerDraft } from "./CareerFields";
 import { ModalShell } from "./ModalShell";
+import { TurnstileWidget } from "./TurnstileWidget";
 
 type AvatarHubTab = "social" | "move" | "moments" | "life";
 
@@ -117,6 +118,12 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
   const [chatHistory, setChatHistory] = useState<ChatLogEntry[]>([]);
   const [momentText, setMomentText] = useState("");
   const [statusThought, setStatusThought] = useState("");
+  const [joinTurnstileToken, setJoinTurnstileToken] = useState("");
+  const [joinTurnstileReset, setJoinTurnstileReset] = useState(0);
+  const [postTurnstileToken, setPostTurnstileToken] = useState("");
+  const [postTurnstileReset, setPostTurnstileReset] = useState(0);
+  const [realtimeSessionId, setRealtimeSessionId] = useState<string | null>(null);
+  const [voiceMoodBadge, setVoiceMoodBadge] = useState<string | null>(null);
 
   const agents = snapshot?.agents ?? [];
   const myAvatar = useMemo(
@@ -170,6 +177,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
           primaryColor: palette.primary,
           secondaryColor: palette.secondary,
           districtId: startDistrict,
+          "cf-turnstile-response": joinTurnstileToken || undefined,
         }),
       });
       setSnapshot(res.snapshot);
@@ -180,6 +188,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
     } catch (e) {
       setToast(`创建分身失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
+      setJoinTurnstileReset((n) => n + 1);
       setBusy(false);
     }
   };
@@ -324,13 +333,74 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
     try {
       const res = await apiRequest<{ snapshot: WorldSnapshot }>("/api/human-avatar/post", {
         method: "POST",
-        body: JSON.stringify({ avatarId: myAvatar.id, content: momentText.trim(), moodTag: "human" }),
+        body: JSON.stringify({
+          avatarId: myAvatar.id,
+          content: momentText.trim(),
+          moodTag: "human",
+          "cf-turnstile-response": postTurnstileToken || undefined,
+        }),
       });
       setSnapshot(res.snapshot);
       setMomentText("");
       setToast("📸 朋友圈已发布！全城居民和人类玩家都可以点赞围观", "success");
     } catch (e) {
       setToast(`发布失败: ${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setPostTurnstileReset((n) => n + 1);
+      setBusy(false);
+    }
+  };
+
+  const handleConnectRealtimeVoice = async () => {
+    setBusy(true, "正在连接 Cloudflare Realtime SFU 语音频道...");
+    try {
+      const res = await apiRequest<{ ok: boolean; session?: { sessionId?: string } }>("/api/realtime/session", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      const sid = res.session?.sessionId ?? "connected";
+      setRealtimeSessionId(sid);
+      setToast(`🎙️ Cloudflare Realtime 语音信道已连通（Session ${sid.slice(0, 10)}）`, "success");
+    } catch (e) {
+      setToast(`Realtime 语音连接失败: ${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClefOmniEmotionSense = async () => {
+    if (!selectedTarget) return;
+    const sample = chatMessage.trim() || `很高兴见到 ${selectedTarget.name}，今天一起探索伊甸城吧！`;
+    setBusy(true, "Clef-omni 多模态情绪与意图实时判定中...");
+    try {
+      const res = await apiRequest<{
+        analysis: {
+          emotion: string;
+          socialIntent: string;
+          emotionConfidence: number;
+          latencyMs: number;
+          suggestedMoodDelta: number;
+          provider: string;
+        };
+      }>("/api/ai/clef-omni/analyze", {
+        method: "POST",
+        body: JSON.stringify({
+          transcriptOrState: sample,
+          targetAgentId: selectedTarget.id,
+        }),
+      });
+      const a = res.analysis;
+      setVoiceMoodBadge(
+        `Clef-omni: ${a.emotion} (${Math.round(a.emotionConfidence * 100)}%) · ${a.socialIntent} · ${a.latencyMs}ms`
+      );
+      const snap = await apiRequest<WorldSnapshot>("/api/world/snapshot");
+      setSnapshot(snap);
+      setToast(
+        `🧠 Clef-omni 判定情绪「${a.emotion}」/ 意图「${a.socialIntent}」，${selectedTarget.name} 心情 ${a.suggestedMoodDelta >= 0 ? "+" : ""}${a.suggestedMoodDelta}`,
+        "success"
+      );
+    } catch (e) {
+      setToast(`Clef-omni 判定失败: ${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       setBusy(false);
     }
@@ -499,6 +569,12 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
             </div>
           </div>
         </div>
+
+        <TurnstileWidget
+          action="human_join"
+          resetKey={joinTurnstileReset}
+          onTokenChange={setJoinTurnstileToken}
+        />
 
         <button
           disabled={busy}
@@ -757,6 +833,37 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
                 </button>
               ))}
             </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 6,
+                paddingTop: 6,
+                borderTop: "1px solid rgba(255,255,255,0.06)",
+              }}
+            >
+              <button
+                disabled={busy}
+                onClick={handleConnectRealtimeVoice}
+                className="btn-soft"
+                style={{ borderColor: "rgba(34, 211, 238, 0.45)", color: "#67e8f9", fontSize: 11 }}
+              >
+                🎙️ {realtimeSessionId ? `Realtime 已连通` : "连接 Realtime 语音"}
+              </button>
+              <button
+                disabled={busy || !selectedTarget}
+                onClick={handleClefOmniEmotionSense}
+                className="btn-soft"
+                style={{ borderColor: "rgba(167, 139, 250, 0.45)", color: "#ddd6fe", fontSize: 11 }}
+              >
+                🧠 Clef-omni 情绪感知
+              </button>
+              {voiceMoodBadge && (
+                <span style={{ fontSize: 10, color: "#a5b4fc" }}>{voiceMoodBadge}</span>
+              )}
+            </div>
           </div>
 
           {/* Right: Real-Time Conversation Feed */}
@@ -889,6 +996,11 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
               value={momentText}
               onChange={(e) => setMomentText(e.target.value)}
               placeholder="分享你在伊甸城的新发现、约会体验、新种的草莓或刚盖好的海景木屋..."
+            />
+            <TurnstileWidget
+              action="human_post"
+              resetKey={postTurnstileReset}
+              onTokenChange={setPostTurnstileToken}
             />
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <button

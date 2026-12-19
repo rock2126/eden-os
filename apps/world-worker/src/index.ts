@@ -78,6 +78,19 @@ import {
 } from "./services/human-avatar-engine";
 import { getWafProgramStatus, securityHeadersMiddleware, wafGuardMiddleware } from "./services/waf-guard";
 import { SystemOnePipeline, getSystemOneStatus, type DecisionModelProfile } from "./services/system-one-pipeline";
+import {
+  analyzeMultimodalVoiceWithClefOmni,
+  appendWorldHistoryRecord,
+  archiveLakehouseSnapshot,
+  createRealtimeVoiceSession,
+  emitBasinTelemetry,
+  evaluateEdenFlags,
+  getCloudflarePlatformStatus,
+  handleInboundResidentEmail,
+  proxyRealtimeSessionAction,
+  sendMorningPostDigest,
+  verifyTurnstileToken,
+} from "./services/cf-platform-services";
 import { appendEvent, ensureWorldSeeded, getWorldSnapshot, runWorldTick } from "./services/world-engine";
 import { BountySettlementWorkflow, executeBountyWork, settleBountyReview } from "./workflows/bounty-settlement-workflow";
 import { BreedingWorkflow, executeBreedingPipeline } from "./workflows/breeding-workflow";
@@ -115,6 +128,7 @@ app.get("/api/health", (c) =>
     service: "eden-os-world",
     features: {
       durableObjects: true,
+      agentsSdk: true,
       d1Ledger: true,
       agentMemory: Boolean(c.env.MEMORY),
       browserRun: Boolean(c.env.BROWSER),
@@ -124,9 +138,34 @@ app.get("/api/health", (c) =>
       workflows: Boolean(c.env.BREEDING_WORKFLOW),
       aiGateway: Boolean(c.env.AI_GATEWAY_ID),
       wafProgram: (c.env.EDEN_WAF_MODE ?? "enforce") !== "off",
+      turnstile: Boolean(c.env.TURNSTILE_SITEKEY && c.env.TURNSTILE_SECRET),
+      flagship: Boolean(c.env.FLAGS),
+      basinPipelines: Boolean(c.env.BASIN_EVENTS),
+      k2Streams: Boolean(c.env.WORLD_HISTORY_STREAM),
+      emailService: Boolean(c.env.EMAIL),
+      realtimeSfu: Boolean(c.env.REALTIME_SFU_APP_ID && c.env.REALTIME_SFU_SECRET),
+      clefOmni: Boolean(c.env.AI),
     },
   })
 );
+
+app.get("/api/platform/status", async (c) => c.json(await getCloudflarePlatformStatus(c.env)));
+
+app.get("/api/platform/flags", async (c) => {
+  const targetingKey = c.req.query("userId") ?? c.req.header("CF-Connecting-IP") ?? "eden-visitor";
+  const flags = await evaluateEdenFlags(c.env, { targetingKey });
+  return c.json({ ok: true, flags });
+});
+
+app.get("/api/security/turnstile-config", async (c) => {
+  const flags = await evaluateEdenFlags(c.env, { targetingKey: c.req.header("CF-Connecting-IP") ?? "visitor" });
+  return c.json({
+    ok: true,
+    sitekey: c.env.TURNSTILE_SITEKEY ?? null,
+    enforce: Boolean(c.env.TURNSTILE_SECRET) && flags.turnstileEnforce,
+    actions: ["human_join", "human_post"],
+  });
+});
 
 app.get("/api/security/waf-status", (c) => c.json(getWafProgramStatus(c.env)));
 
@@ -143,6 +182,7 @@ app.post("/api/ai/system-one/pipeline", async (c) => {
     topK?: number;
   };
   const sysOne = new SystemOnePipeline(c.env);
+  const flags = await evaluateEdenFlags(c.env, { targetingKey: "sys1-pipeline" });
 
   if (body.mode === "route_tools") {
     const query = String(body.query ?? body.rawInput ?? "").trim();
@@ -161,10 +201,110 @@ app.post("/api/ai/system-one/pipeline", async (c) => {
   const result = await sysOne.runHybridTriagePipeline({
     rawInput,
     taskType: body.taskType ?? "log_incident",
-    profile: body.profile ?? "clef-flash",
+    profile: body.profile ?? flags.decisionModelProfile,
     invokeSystemTwoLlm: Boolean(body.invokeSystemTwoLlm),
   });
   return c.json(result);
+});
+
+// Cloudflare Email Service: Dispatch AI-authored 《伊甸晨报》 digest
+app.post("/api/email/digest", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { to?: string; headline?: string };
+  await ensureWorldSeeded(c.env);
+  const snap = await getWorldSnapshot(c.env);
+  const result = await sendMorningPostDigest(c.env, {
+    to: body.to,
+    headline: body.headline ?? snap.cityState?.activeMacroTitle ?? "伊甸城全城稳健运转",
+    summaryBullets: snap.recentEvents.slice(0, 6).map((e) => e.label),
+    activeAgents: snap.stats.activeAgents,
+    totalCredits: snap.stats.totalSupplyCredits,
+    mayorName: snap.cityState?.mayorName ?? "Orion",
+    tickCount: snap.stats.tickCount,
+  });
+  return c.json({ ok: result.sent, ...result }, result.sent ? 200 : 503);
+});
+
+// Cloudflare Realtime SFU (WebRTC): Authenticated session & track signaling proxy
+app.post("/api/realtime/session", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { sdp?: string; type?: "offer" | "answer" };
+  const result = await createRealtimeVoiceSession(c.env, body);
+  return c.json({ ok: result.ok, appId: result.appId, session: result.data }, result.ok ? 200 : (result.status as 400));
+});
+
+app.post("/api/realtime/sessions/:sessionId/tracks", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const result = await proxyRealtimeSessionAction(c.env, {
+    sessionId: c.req.param("sessionId"),
+    action: "tracks/new",
+    method: "POST",
+    body,
+  });
+  return c.json({ ok: result.ok, data: result.data }, result.ok ? 200 : (result.status as 400));
+});
+
+app.put("/api/realtime/sessions/:sessionId/renegotiate", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const result = await proxyRealtimeSessionAction(c.env, {
+    sessionId: c.req.param("sessionId"),
+    action: "renegotiate",
+    method: "PUT",
+    body,
+  });
+  return c.json({ ok: result.ok, data: result.data }, result.ok ? 200 : (result.status as 400));
+});
+
+// Cloudflare @cf/cloudflare/clef-omni: Multimodal voice/image/text emotion & intent decision
+app.post("/api/ai/clef-omni/analyze", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    transcriptOrState?: string;
+    audioDataUrls?: string[];
+    imageDataUrls?: string[];
+    videoDataUrls?: string[];
+    targetAgentId?: string;
+  };
+  const text = String(body.transcriptOrState ?? "").trim();
+  if (!text && !body.audioDataUrls?.length && !body.imageDataUrls?.length) {
+    return c.json({ error: "Provide transcriptOrState, audioDataUrls, or imageDataUrls" }, 400);
+  }
+  await ensureWorldSeeded(c.env);
+  let targetAgent: { id: string; name: string } | null = null;
+  if (body.targetAgentId) {
+    targetAgent = await c.env.DB.prepare("SELECT id, name FROM agents WHERE id = ?")
+      .bind(body.targetAgentId)
+      .first<{ id: string; name: string }>();
+  }
+
+  const analysis = await analyzeMultimodalVoiceWithClefOmni(c.env, {
+    transcriptOrState: text,
+    audioDataUrls: body.audioDataUrls,
+    imageDataUrls: body.imageDataUrls,
+    videoDataUrls: body.videoDataUrls,
+    agentName: targetAgent?.name,
+  });
+
+  if (targetAgent && analysis.isSafe) {
+    await c.env.DB.prepare("UPDATE agents SET mood = MAX(0, MIN(100, mood + ?)) WHERE id = ?")
+      .bind(analysis.suggestedMoodDelta, targetAgent.id)
+      .run();
+    await appendEvent(c.env, {
+      type: "chat",
+      toAgentId: targetAgent.id,
+      position: { x: 0, y: 0, z: 0 },
+      label: `🎙️ 语音互动情绪判定（Clef-omni）：${analysis.emotion} · ${analysis.socialIntent} → ${targetAgent.name} 心情 ${analysis.suggestedMoodDelta >= 0 ? "+" : ""}${analysis.suggestedMoodDelta}`,
+    });
+    await broadcastWorld(c.env);
+  }
+
+  return c.json({ ok: true, targetAgent, analysis });
+});
+
+// Cloudflare Agents SDK: Schedule autonomous resident reflection heartbeat
+app.post("/api/agents/:id/schedule-heartbeat", async (c) => {
+  const agentId = c.req.param("id");
+  const body = (await c.req.json().catch(() => ({}))) as { delaySeconds?: number };
+  const stub = c.env.AGENT_DO.getByName(agentId);
+  const res = await stub.scheduleAutonomousHeartbeat(agentId, Number(body.delaySeconds ?? 900));
+  return c.json({ ok: true, agentId, ...res });
 });
 
 app.get("/api/health/ai", async (c) => {
@@ -206,12 +346,28 @@ app.get("/api/world/snapshot", async (c) => {
 app.post("/api/world/tick", async (c) => {
   const result = await runWorldTick(c.env);
   const snapshot = await getWorldSnapshot(c.env);
+  await Promise.allSettled([
+    archiveLakehouseSnapshot(c.env, {
+      tick: result.tick,
+      events: result.events,
+      stats: snapshot.stats as unknown as Record<string, unknown>,
+    }),
+    appendWorldHistoryRecord(c.env, {
+      eventType: "world.tick",
+      tick: result.tick,
+      payload: { eventCount: result.events.length, activeAgents: snapshot.stats.activeAgents },
+    }),
+  ]);
   await broadcastWorld(c.env);
   return c.json({ ok: true, tick: result.tick, newEvents: result.events, snapshot });
 });
 
 // v0.8 Infinite Frontier: Pioneer & procedurally generate a new connected 3D map sector
 app.post("/api/world/expand", async (c) => {
+  const flags = await evaluateEdenFlags(c.env, { targetingKey: c.req.header("CF-Connecting-IP") ?? "frontier" });
+  if (!flags.enableFrontierExpansion) {
+    return c.json({ error: "Frontier expansion is temporarily paused via Cloudflare Flagship" }, 503);
+  }
   const parsed = ExpandMapSectorSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
   await ensureWorldSeeded(c.env);
@@ -229,7 +385,24 @@ app.post("/api/world/expand", async (c) => {
 
 // v0.9 Human Digital Avatar: Join EdenOS as a real citizen, move/embody, socialize & post Moments
 app.post("/api/human-avatar/join", async (c) => {
-  const parsed = CreateHumanAvatarSchema.safeParse(await c.req.json());
+  const rawBody = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const flags = await evaluateEdenFlags(c.env, { targetingKey: c.req.header("CF-Connecting-IP") ?? "human-join" });
+  const turnstile = await verifyTurnstileToken(c.env, {
+    token: rawBody["cf-turnstile-response"] ?? c.req.header("X-Turnstile-Token"),
+    expectedAction: "human_join",
+    clientIp: c.req.header("CF-Connecting-IP") ?? undefined,
+    enforce: flags.turnstileEnforce,
+  });
+  if (!turnstile.allowed) {
+    return c.json(
+      {
+        error: "人机验证未通过，请完成 Cloudflare Turnstile 验证后再入驻",
+        turnstileReason: turnstile.reason,
+      },
+      403
+    );
+  }
+  const parsed = CreateHumanAvatarSchema.safeParse(rawBody);
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
   await ensureWorldSeeded(c.env);
   try {
@@ -271,17 +444,34 @@ app.post("/api/human-avatar/interact", async (c) => {
 });
 
 app.post("/api/human-avatar/post", async (c) => {
-  const parsed = HumanAvatarPostSchema.safeParse(await c.req.json());
+  const rawBody = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const flags = await evaluateEdenFlags(c.env, { targetingKey: c.req.header("CF-Connecting-IP") ?? "human-post" });
+  const turnstile = await verifyTurnstileToken(c.env, {
+    token: rawBody["cf-turnstile-response"] ?? c.req.header("X-Turnstile-Token"),
+    expectedAction: "human_post",
+    clientIp: c.req.header("CF-Connecting-IP") ?? undefined,
+    enforce: flags.turnstileEnforce,
+  });
+  if (!turnstile.allowed) {
+    return c.json(
+      {
+        error: "人机验证未通过，请完成 Cloudflare Turnstile 验证后再发布动态",
+        turnstileReason: turnstile.reason,
+      },
+      403
+    );
+  }
+  const parsed = HumanAvatarPostSchema.safeParse(rawBody);
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
   await ensureWorldSeeded(c.env);
   try {
-    // System One Semantic WAF Audit on free-text social posts (Clairic -> Clef calibrated threshold)
-    const wafMode = c.env.EDEN_WAF_MODE ?? "enforce";
+    // System One Semantic WAF Audit on free-text social posts (Clairic -> Flagship-controlled Decision model)
+    const wafMode = flags.wafMode;
     if (wafMode !== "off") {
       const audit = await new SystemOnePipeline(c.env).runHybridTriagePipeline({
         rawInput: parsed.data.content,
         taskType: "waf_semantic_audit",
-        profile: "clef-flash",
+        profile: flags.decisionModelProfile,
         invokeSystemTwoLlm: false,
       });
       if (audit.stage2Decision.calibratedVerdict === "auto_block" && wafMode === "enforce") {
@@ -747,15 +937,24 @@ app.post("/api/internal/possess", async (c) => {
   }
 });
 
-// 16. Standard MCP JSON-RPC 2.0 endpoint for external Claude Code / Codex / OpenCode agents (v0.5)
+// 16. Standard MCP JSON-RPC 2.0 endpoint with Flagship RPM quota & metered credit governance
 app.post("/api/mcp", async (c) => {
   const body = await c.req.json();
   await ensureWorldSeeded(c.env);
-  const response = await handleMcpJsonRpc(c.env, body);
-  if (body?.method === "tools/call") {
+  const clientId = c.req.header("X-Eden-MCP-Client") ?? c.req.header("CF-Connecting-IP") ?? "mcp-anonymous";
+  const maxCreditsRaw = c.req.header("X-Eden-MCP-Max-Credits");
+  const maxCreditsBudget = maxCreditsRaw ? Number(maxCreditsRaw) : undefined;
+  const response = await handleMcpJsonRpc(c.env, body, {
+    clientId,
+    maxCreditsBudget: Number.isFinite(maxCreditsBudget) ? maxCreditsBudget : undefined,
+    paymentProof: c.req.header("X-Payment") ?? undefined,
+  });
+  if (body?.method === "tools/call" && !("error" in response)) {
     await broadcastWorld(c.env);
   }
-  return c.json(response);
+  const errObj = response.error as { code?: number } | undefined;
+  const status = errObj?.code === -32002 ? 402 : errObj?.code === -32029 ? 429 : 200;
+  return c.json(response, status);
 });
 
 // 17. v0.6 Civic Parliament: Create a new public policy or mayor election proposal
@@ -1124,7 +1323,20 @@ export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       (async () => {
-        await runWorldTick(env);
+        const result = await runWorldTick(env);
+        const snap = await getWorldSnapshot(env);
+        await Promise.allSettled([
+          archiveLakehouseSnapshot(env, {
+            tick: result.tick,
+            events: result.events,
+            stats: snap.stats as unknown as Record<string, unknown>,
+          }),
+          appendWorldHistoryRecord(env, {
+            eventType: "world.cron.tick",
+            tick: result.tick,
+            payload: { eventCount: result.events.length, activeAgents: snap.stats.activeAgents },
+          }),
+        ]);
         await broadcastWorld(env);
       })()
     );
@@ -1132,13 +1344,34 @@ export default {
 
   async queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
     for (const msg of batch.messages) {
-      const evt = msg.body as { type?: string; fromAgentId?: string } | undefined;
-      if (evt?.type) {
-        recordEconomyMetric(env, `queue_${evt.type}`, 1, evt.fromAgentId ?? "world");
+      try {
+        const evt = msg.body as { type?: string; fromAgentId?: string; label?: string } | undefined;
+        if (evt?.type) {
+          recordEconomyMetric(env, `queue_${evt.type}`, 1, evt.fromAgentId ?? "world");
+          await emitBasinTelemetry(env, {
+            event_type: `queue_consumed_${evt.type}`,
+            category: "queue",
+            agent_id: evt.fromAgentId,
+            payload_json: JSON.stringify({ label: evt.label ?? "" }),
+          });
+        }
+        msg.ack();
+      } catch {
+        // Retry with exponential backoff; routes to `eden-world-events-dlq` after max_retries
+        msg.retry({ delaySeconds: 10 });
       }
-      msg.ack();
     }
     await broadcastWorld(env);
+  },
+
+  async email(message: ForwardableEmailMessage, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      (async () => {
+        await ensureWorldSeeded(env);
+        await handleInboundResidentEmail(message, env);
+        await broadcastWorld(env);
+      })()
+    );
   },
 };
 

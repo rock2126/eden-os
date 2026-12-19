@@ -24,6 +24,7 @@ import {
 import { AIGatewayRouter } from "./ai-gateway";
 import { EdenMemoryService } from "./agent-memory";
 import { BrowserRunService } from "./browser-run";
+import { appendWorldHistoryRecord, archiveLakehouseSnapshot, emitBasinTelemetry } from "./cf-platform-services";
 import { CodeModeService } from "./codemode";
 import { LedgerService, recordEconomyMetric, rowToAgentProfile } from "./ledger";
 import { SoulArtifactsService } from "./soul-artifacts";
@@ -982,14 +983,32 @@ export async function appendEvent(
     createdAt: now,
   };
 
-  // Publish asynchronously to Cloudflare Queue (`eden-world-events`)
-  if (env.WORLD_EVENTS) {
-    try {
-      await env.WORLD_EVENTS.send(event);
-    } catch {
-      // Non-blocking queue dispatch
-    }
-  }
+  // Publish asynchronously to Cloudflare Queue (`eden-world-events`), Basin Pipelines, and K2 Streams
+  await Promise.allSettled([
+    env.WORLD_EVENTS ? env.WORLD_EVENTS.send(event) : Promise.resolve(),
+    emitBasinTelemetry(env, {
+      event_id: id,
+      event_type: `world_${params.type}`,
+      category: "world_event",
+      agent_id: params.fromAgentId ?? params.toAgentId,
+      payload_json: JSON.stringify({
+        label: params.label,
+        fromAgentId: params.fromAgentId ?? null,
+        toAgentId: params.toAgentId ?? null,
+        position: params.position,
+      }),
+      occurred_at_ms: now,
+    }),
+    appendWorldHistoryRecord(env, {
+      eventType: `world.${params.type}`,
+      agentId: params.fromAgentId ?? params.toAgentId,
+      payload: {
+        eventId: id,
+        label: params.label,
+        position: params.position,
+      },
+    }),
+  ]);
 
   return event;
 }

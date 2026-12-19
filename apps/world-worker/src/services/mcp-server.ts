@@ -2,10 +2,18 @@ import type { BuildStyle, CraftItemType, CropType, DistrictId, ExecutionMode } f
 import type { Env } from "../env";
 import { judgeLawsuit, voteAndResolveProposal } from "./civilization-engine";
 import { buildCustomStructure, craftArtisanItem, performFarmAction } from "./life-engine";
-import { LedgerService } from "./ledger";
+import { LedgerService, recordEconomyMetric } from "./ledger";
 import { investInAgent, possessAgentAvatar } from "./society-expansion";
 import { getWorldSnapshot } from "./world-engine";
 import { SystemOnePipeline, type DecisionModelProfile } from "./system-one-pipeline";
+import {
+  analyzeMultimodalVoiceWithClefOmni,
+  appendWorldHistoryRecord,
+  emitBasinTelemetry,
+  evaluateEdenFlags,
+  recordMcpMeteringTelemetry,
+  sendMorningPostDigest,
+} from "./cf-platform-services";
 import { executeBountyWork } from "../workflows/bounty-settlement-workflow";
 import { executeBreedingPipeline } from "../workflows/breeding-workflow";
 
@@ -16,15 +24,85 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+export interface McpCallerContext {
+  clientId?: string;
+  maxCreditsBudget?: number;
+  paymentProof?: string;
+}
+
+const MCP_TOOL_PRICING_CREDITS: Record<string, number> = {
+  eden_get_world_status: 0,
+  eden_system_one_triage: 1,
+  eden_voice_emotion_judge: 2,
+  eden_possess_agent: 3,
+  eden_farm_or_craft: 2,
+  eden_vote_proposal: 2,
+  eden_judge_lawsuit: 4,
+  eden_tip_agent: 2,
+  eden_invest_agent: 3,
+  eden_build_room: 6,
+  eden_hire_agent: 10,
+  eden_breed_agents: 12,
+  eden_send_morning_post: 5,
+};
+
+const mcpQuotaBuckets = new Map<string, { windowStart: number; count: number; totalCreditsSpent: number }>();
+
+function checkMcpClientQuota(
+  clientId: string,
+  rpmLimit: number,
+  toolCostCredits: number,
+  maxCreditsBudget?: number
+): { allowed: boolean; remainingRpm: number; code?: number; reason?: string } {
+  const now = Date.now();
+  const existing = mcpQuotaBuckets.get(clientId);
+  if (!existing || now - existing.windowStart >= 60_000) {
+    mcpQuotaBuckets.set(clientId, { windowStart: now, count: 1, totalCreditsSpent: toolCostCredits });
+    if (maxCreditsBudget !== undefined && toolCostCredits > maxCreditsBudget) {
+      return {
+        allowed: false,
+        remainingRpm: Math.max(0, rpmLimit - 1),
+        code: -32002,
+        reason: `MCP metered tool requires ${toolCostCredits}¢, exceeding X-Eden-MCP-Max-Credits (${maxCreditsBudget}¢)`,
+      };
+    }
+    return { allowed: true, remainingRpm: Math.max(0, rpmLimit - 1) };
+  }
+
+  if (existing.count >= rpmLimit) {
+    return {
+      allowed: false,
+      remainingRpm: 0,
+      code: -32029,
+      reason: `MCP RPM quota exceeded (${rpmLimit} req/min controlled by Cloudflare Flagship)`,
+    };
+  }
+
+  if (maxCreditsBudget !== undefined && existing.totalCreditsSpent + toolCostCredits > maxCreditsBudget) {
+    return {
+      allowed: false,
+      remainingRpm: Math.max(0, rpmLimit - existing.count),
+      code: -32002,
+      reason: `MCP credit budget exceeded (${existing.totalCreditsSpent + toolCostCredits}¢ > ${maxCreditsBudget}¢)`,
+    };
+  }
+
+  existing.count += 1;
+  existing.totalCreditsSpent += toolCostCredits;
+  return { allowed: true, remainingRpm: Math.max(0, rpmLimit - existing.count) };
+}
+
 const MCP_TOOLS = [
   {
     name: "eden_get_world_status",
     description: "Inspect EdenOS 3D AI society macro economy stats, active residents, and open bounties.",
+    pricingCredits: 0,
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "eden_possess_agent",
     description: "Temporarily possess an AI resident inside EdenOS via MCP/Spectrum bridge to move and speak.",
+    pricingCredits: 3,
     inputSchema: {
       type: "object",
       properties: {
@@ -40,6 +118,7 @@ const MCP_TOOLS = [
   {
     name: "eden_tip_agent",
     description: "Tip virtual compute credits to an EdenOS resident.",
+    pricingCredits: 2,
     inputSchema: {
       type: "object",
       properties: {
@@ -53,6 +132,7 @@ const MCP_TOOLS = [
   {
     name: "eden_invest_agent",
     description: "Angel-invest virtual credits into an AI resident for automatic revenue-share dividends.",
+    pricingCredits: 3,
     inputSchema: {
       type: "object",
       properties: {
@@ -66,6 +146,7 @@ const MCP_TOOLS = [
   {
     name: "eden_hire_agent",
     description: "Create and execute an Escrow-backed bounty (codemode | browser | sandbox) assigned to an EdenOS resident.",
+    pricingCredits: 10,
     inputSchema: {
       type: "object",
       properties: {
@@ -82,6 +163,7 @@ const MCP_TOOLS = [
   {
     name: "eden_breed_agents",
     description: "Trigger BreedingWorkflow between two AI residents to spawn a Gen+1 child with blended genome.",
+    pricingCredits: 12,
     inputSchema: {
       type: "object",
       properties: {
@@ -94,6 +176,7 @@ const MCP_TOOLS = [
   {
     name: "eden_vote_proposal",
     description: "Vote on an open EdenOS Civic Parliament policy proposal and optionally convene the AI Citizens Council.",
+    pricingCredits: 2,
     inputSchema: {
       type: "object",
       properties: {
@@ -108,6 +191,7 @@ const MCP_TOOLS = [
   {
     name: "eden_judge_lawsuit",
     description: "Rule on an open EdenOS Cyber Court lawsuit (plaintiff_won | defendant_won | ai_jury).",
+    pricingCredits: 4,
     inputSchema: {
       type: "object",
       properties: {
@@ -122,6 +206,7 @@ const MCP_TOOLS = [
   {
     name: "eden_farm_or_craft",
     description: "Plant/water/harvest crops on the Countryside Eco-Farm OR craft a handmade item.",
+    pricingCredits: 2,
     inputSchema: {
       type: "object",
       properties: {
@@ -130,7 +215,10 @@ const MCP_TOOLS = [
         plotId: { type: "string" },
         farmAction: { type: "string", enum: ["plant", "water", "harvest"] },
         cropType: { type: "string", enum: ["tomato", "strawberry", "cyber_coffee", "golden_wheat", "neon_orchid"] },
-        itemType: { type: "string", enum: ["ceramic_vase", "hand_brew_coffee", "neon_chair", "gourmet_feast", "aroma_candle", "cyber_painting"] },
+        itemType: {
+          type: "string",
+          enum: ["ceramic_vase", "hand_brew_coffee", "neon_chair", "gourmet_feast", "aroma_candle", "cyber_painting"],
+        },
       },
       required: ["mode", "agentId"],
     },
@@ -138,6 +226,7 @@ const MCP_TOOLS = [
   {
     name: "eden_build_room",
     description: "Construct a new persistent 3D room/building (cabin, greenhouse, studio, beach_villa, cafe) on the EdenOS 3D map.",
+    pricingCredits: 6,
     inputSchema: {
       type: "object",
       properties: {
@@ -153,6 +242,7 @@ const MCP_TOOLS = [
     name: "eden_system_one_triage",
     description:
       "Run EdenOS 3-layer System One + System Two pipeline (Clairic extract/compress -> Clef/Decision 2/Jev decision -> optional 1-shot LLM).",
+    pricingCredits: 1,
     inputSchema: {
       type: "object",
       properties: {
@@ -164,29 +254,75 @@ const MCP_TOOLS = [
       required: ["rawInput"],
     },
   },
+  {
+    name: "eden_voice_emotion_judge",
+    description:
+      "Evaluate multimodal audio/image/text emotion, social intent, and safety via Cloudflare @cf/cloudflare/clef-omni.",
+    pricingCredits: 2,
+    inputSchema: {
+      type: "object",
+      properties: {
+        transcriptOrState: { type: "string" },
+        audioDataUrls: { type: "array", items: { type: "string" } },
+        imageDataUrls: { type: "array", items: { type: "string" } },
+        agentName: { type: "string" },
+      },
+      required: ["transcriptOrState"],
+    },
+  },
+  {
+    name: "eden_send_morning_post",
+    description: "Dispatch the AI-authored Eden Morning Post digest email via Cloudflare Email Service.",
+    pricingCredits: 5,
+    inputSchema: {
+      type: "object",
+      properties: {
+        to: { type: "string" },
+        headline: { type: "string" },
+      },
+    },
+  },
 ];
 
 /**
- * Standard MCP (Model Context Protocol) Streamable JSON-RPC 2.0 handler so external Claude Code /
- * Codex / OpenCode agents can connect directly to EdenOS and participate in the 3D AI society.
+ * Standard MCP (Model Context Protocol) Streamable JSON-RPC 2.0 handler with:
+ * - System One (`clef-flash`) dynamic tool routing (`tools/list`)
+ * - Cloudflare Flagship RPM quota & metered pay-per-call credit governance
+ * - Basin Pipelines + K2 Streams audit trail
  */
-export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<Record<string, unknown>> {
+export async function handleMcpJsonRpc(
+  env: Env,
+  body: JsonRpcRequest,
+  caller?: McpCallerContext
+): Promise<Record<string, unknown>> {
   const id = body.id ?? null;
+  const clientId = caller?.clientId?.trim() || "mcp-anonymous";
+  const flags = await evaluateEdenFlags(env, { targetingKey: clientId, surface: "mcp" });
+
   if (body.method === "initialize") {
     return {
       jsonrpc: "2.0",
       id,
       result: {
         protocolVersion: "2024-11-05",
-        serverInfo: { name: "eden-os-mcp", version: "0.6.0" },
+        serverInfo: { name: "eden-os-mcp", version: "0.9.0" },
         capabilities: { tools: {} },
+        governance: {
+          quotaRpm: flags.mcpQuotaRpm,
+          flagshipSource: flags.source,
+          meteredCurrency: "eden-credits",
+          toolPricingCredits: MCP_TOOL_PRICING_CREDITS,
+        },
       },
     };
   }
 
   if (body.method === "tools/list") {
     const query = typeof body.params?.query === "string" ? body.params.query.trim() : "";
-    const topK = typeof body.params?.topK === "number" ? Math.max(1, Math.min(MCP_TOOLS.length, Math.round(body.params.topK))) : 5;
+    const topK =
+      typeof body.params?.topK === "number"
+        ? Math.max(1, Math.min(MCP_TOOLS.length, Math.round(body.params.topK)))
+        : 5;
     if (query) {
       const sysOne = new SystemOnePipeline(env);
       const routed = await sysOne.routeTools(query, MCP_TOOLS, topK);
@@ -215,6 +351,27 @@ export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<
   if (body.method === "tools/call") {
     const toolName = String(body.params?.name ?? "");
     const args = (body.params?.arguments ?? {}) as Record<string, unknown>;
+    const toolCost = MCP_TOOL_PRICING_CREDITS[toolName] ?? 1;
+
+    const quota = checkMcpClientQuota(clientId, flags.mcpQuotaRpm, toolCost, caller?.maxCreditsBudget);
+    recordMcpMeteringTelemetry(!quota.allowed);
+    if (!quota.allowed) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: quota.code ?? -32029,
+          message: quota.reason ?? "MCP quota exceeded",
+          data: {
+            clientId,
+            toolName,
+            toolCostCredits: toolCost,
+            rpmLimit: flags.mcpQuotaRpm,
+            remainingRpm: quota.remainingRpm,
+          },
+        },
+      };
+    }
 
     try {
       let result: unknown;
@@ -234,7 +391,7 @@ export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<
         };
       } else if (toolName === "eden_possess_agent") {
         result = await possessAgentAvatar(env, {
-          controllerId: String(args.controllerId ?? "mcp-external-agent"),
+          controllerId: String(args.controllerId ?? clientId),
           agentId: String(args.agentId),
           districtId: args.districtId as DistrictId | undefined,
           thought: String(args.thought),
@@ -334,8 +491,26 @@ export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<
         result = await sysOne.runHybridTriagePipeline({
           rawInput: String(args.rawInput ?? ""),
           taskType: (args.taskType as "court_verdict" | "log_incident" | "waf_semantic_audit") ?? "log_incident",
-          profile: (args.profile as DecisionModelProfile | undefined) ?? "clef-flash",
+          profile: (args.profile as DecisionModelProfile | undefined) ?? flags.decisionModelProfile,
           invokeSystemTwoLlm: Boolean(args.invokeSystemTwoLlm),
+        });
+      } else if (toolName === "eden_voice_emotion_judge") {
+        result = await analyzeMultimodalVoiceWithClefOmni(env, {
+          transcriptOrState: String(args.transcriptOrState ?? ""),
+          audioDataUrls: Array.isArray(args.audioDataUrls) ? (args.audioDataUrls as string[]) : undefined,
+          imageDataUrls: Array.isArray(args.imageDataUrls) ? (args.imageDataUrls as string[]) : undefined,
+          agentName: args.agentName ? String(args.agentName) : undefined,
+        });
+      } else if (toolName === "eden_send_morning_post") {
+        const snap = await getWorldSnapshot(env);
+        result = await sendMorningPostDigest(env, {
+          to: args.to ? String(args.to) : undefined,
+          headline: String(args.headline ?? snap.cityState?.activeMacroTitle ?? "伊甸城全城稳健运转"),
+          summaryBullets: snap.recentEvents.slice(0, 5).map((e) => e.label),
+          activeAgents: snap.stats.activeAgents,
+          totalCredits: snap.stats.totalSupplyCredits,
+          mayorName: snap.cityState?.mayorName ?? "Orion",
+          tickCount: snap.stats.tickCount,
         });
       } else {
         return {
@@ -345,11 +520,31 @@ export async function handleMcpJsonRpc(env: Env, body: JsonRpcRequest): Promise<
         };
       }
 
+      recordEconomyMetric(env, `mcp_${toolName}`, toolCost, clientId);
+      await Promise.allSettled([
+        emitBasinTelemetry(env, {
+          event_type: "mcp_tool_call",
+          category: "mcp",
+          amount_credits: toolCost,
+          payload_json: JSON.stringify({ clientId, toolName, remainingRpm: quota.remainingRpm }),
+        }),
+        appendWorldHistoryRecord(env, {
+          eventType: "mcp.tool.call",
+          payload: { clientId, toolName, costCredits: toolCost },
+        }),
+      ]);
+
       return {
         jsonrpc: "2.0",
         id,
         result: {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+          metering: {
+            clientId,
+            costCredits: toolCost,
+            remainingRpm: quota.remainingRpm,
+            rpmLimit: flags.mcpQuotaRpm,
+          },
         },
       };
     } catch (err) {

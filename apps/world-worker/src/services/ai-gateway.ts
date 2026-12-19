@@ -62,6 +62,10 @@ export class AIGatewayRouter {
               "Content-Type": "application/json",
               "HTTP-Referer": "https://eden.vtstrade.com",
               "X-Title": "EdenOS 3D AI Society",
+              "cf-aig-cache-ttl": "300",
+              "cf-aig-max-attempts": "2",
+              "cf-aig-retry-delay": "500",
+              "cf-aig-backoff": "exponential",
             },
             query: {
               model: orModel,
@@ -111,7 +115,7 @@ export class AIGatewayRouter {
               ],
               max_tokens: params.tier === "economy" ? 80 : params.tier === "standard" ? 160 : 240,
             } as never,
-            useGateway ? { gateway: { id: gatewayId } } : undefined
+            useGateway ? { gateway: { id: gatewayId, skipCache: false, cacheTtl: 300 } } : undefined
           )) as { response?: string };
 
           if (out?.response) {

@@ -9,7 +9,7 @@
       "custom_domain": true
     }
   ],
-  "compatibility_date": "2025-04-01",
+  "compatibility_date": "2026-12-19",
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
@@ -75,6 +75,10 @@
     {
       "binding": "MEDIA_BUCKET",
       "bucket_name": "eden-world-media"
+    },
+    {
+      "binding": "LAKEHOUSE_BUCKET",
+      "bucket_name": "eden-world-lakehouse"
     }
   ],
   "vectorize": [
@@ -93,10 +97,36 @@
     "consumers": [
       {
         "queue": "eden-world-events",
-        "max_batch_size": 25
+        "max_batch_size": 25,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "eden-world-events-dlq"
       }
     ]
   },
+  "flagship": [
+    {
+      "binding": "FLAGS",
+      "app_id": "6b4fac66-1800-4bfa-a9fd-a4984897418d"
+    }
+  ],
+  "pipelines": [
+    {
+      "binding": "BASIN_EVENTS",
+      "stream": "0718705634714c96ba10638bbd3dbaa4"
+    }
+  ],
+  "k2": [
+    {
+      "binding": "WORLD_HISTORY_STREAM",
+      "stream": "43b9f209623a41129414ffc98d637ac6"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
   "workflows": [
     {
       "name": "breeding-workflow",
@@ -125,9 +155,17 @@
     "crons": ["*/15 * * * *"]
   },
   "vars": {
-    "EDEN_ENV": "development",
+    "EDEN_ENV": "production",
     "CF_ACCOUNT_ID": "3f95a7fe40d86ff058a41e7e8ea0d311",
     "AI_GATEWAY_ID": "eden-os-gateway",
-    "DEFAULT_GEMINI_MODEL": "deepseek/deepseek-v4.1-flash"
+    "DEFAULT_GEMINI_MODEL": "deepseek/deepseek-v4.1-flash",
+    "TURNSTILE_SITEKEY": "0x4AAAAAAG3mTDBjjhDCK-ht",
+    "TURNSTILE_HOSTNAMES": "eden.vtstrade.com",
+    "EMAIL_FROM_ADDRESS": "eden@noreply.vtstrade.com",
+    "EMAIL_DIGEST_RECIPIENT": "aptaptaptapt69@gmail.com",
+    "REALTIME_SFU_APP_ID": "3476fc22fe7103b399987953249bb68e",
+    "BASIN_CATALOG_URI": "https://catalog.cloudflarestorage.com/3f95a7fe40d86ff058a41e7e8ea0d311/eden-world-lakehouse",
+    "K2_STREAM_ID": "43b9f209623a41129414ffc98d637ac6",
+    "FLAGSHIP_APP_ID": "6b4fac66-1800-4bfa-a9fd-a4984897418d"
   }
 }

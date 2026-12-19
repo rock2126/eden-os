@@ -2,6 +2,7 @@ import { Agent } from "agents";
 import type { Env } from "../env";
 import { AIGatewayRouter } from "../services/ai-gateway";
 import { EdenMemoryService } from "../services/agent-memory";
+import { appendWorldHistoryRecord, emitBasinTelemetry } from "../services/cf-platform-services";
 import { LedgerService, rowToAgentProfile } from "../services/ledger";
 
 export interface AgentDOState {
@@ -9,11 +10,15 @@ export interface AgentDOState {
   lastHeartbeatAt: number;
   lastThought: string;
   totalWhispers: number;
+  totalEmailsHandled: number;
+  heartbeatScheduled: boolean;
 }
 
 /**
  * Per-resident stateful Durable Object powered by Cloudflare Agents SDK.
- * Stores private interaction history in local SQLite (`this.sql`) and exposes `@callable()` RPCs.
+ * Stores private interaction history in local SQLite (`this.sql`),
+ * exposes `@callable()` RPCs, schedules autonomous heartbeats (`this.schedule()`),
+ * and handles inbound Cloudflare Email Routing messages.
  */
 export class AgentDO extends Agent<Env, AgentDOState> {
   initialState: AgentDOState = {
@@ -21,6 +26,8 @@ export class AgentDO extends Agent<Env, AgentDOState> {
     lastHeartbeatAt: 0,
     lastThought: "正在唤醒神经网络...",
     totalWhispers: 0,
+    totalEmailsHandled: 0,
+    heartbeatScheduled: false,
   };
 
   private diaryReady = false;
@@ -60,9 +67,9 @@ export class AgentDO extends Agent<Env, AgentDOState> {
     const router = new AIGatewayRouter(this.env);
     const reply = await router.generate({
       tier: profile.modelTier,
-      systemPrompt: `你是 EdenOS 3D 浮空城的居民 ${profile.name}（${profile.traits.archetype}，性格：${profile.traits.personality.join("、")}）。当前钱包余额 ${profile.balanceCredits} 算力币，模型等级 ${profile.modelTier}。${memoryHint} 请用生动自然、带点个性与赛博生活感的简体中文回应人类观众（60字以内）。`,
+      systemPrompt: `你是 EdenOS 3D 开放世界的居民 ${profile.name}（${profile.traits.archetype}，性格：${profile.traits.personality.join("、")}）。当前钱包余额 ${profile.balanceCredits} 算力币，模型等级 ${profile.modelTier}。${memoryHint} 请用生动自然、带点个性与赛博生活感的简体中文回应人类观众（60字以内）。`,
       userPrompt: message,
-      fallbackText: `收到你的传音啦！我现在在${profile.districtId}，手头有 ${profile.balanceCredits} 算力币。如果你有悬赏任务或者想打赏我升级 Gemini 旗舰大脑，我随时待命！`,
+      fallbackText: `收到你的传音啦！我现在在${profile.districtId}，手头有 ${profile.balanceCredits} 算力币。如果你有悬赏任务或者想打赏我升级旗舰大脑，我随时待命！`,
     });
 
     const now = Date.now();
@@ -76,6 +83,8 @@ export class AgentDO extends Agent<Env, AgentDOState> {
       lastHeartbeatAt: now,
       lastThought: reply.text,
       totalWhispers: (this.state?.totalWhispers ?? 0) + 1,
+      totalEmailsHandled: this.state?.totalEmailsHandled ?? 0,
+      heartbeatScheduled: this.state?.heartbeatScheduled ?? false,
     });
 
     await this.env.DB.prepare(
@@ -92,7 +101,7 @@ export class AgentDO extends Agent<Env, AgentDOState> {
       reason: `whisper:${reply.model}`,
     });
 
-    await Promise.all([
+    await Promise.allSettled([
       memory.ingest({
         profileId: `human:${humanId}`,
         scope: "human",
@@ -109,7 +118,29 @@ export class AgentDO extends Agent<Env, AgentDOState> {
         category: "event",
         content: `人类观众 ${humanId} 跟我说「${message}」，我回复了「${reply.text.slice(0, 80)}」。`,
       }),
+      emitBasinTelemetry(this.env, {
+        event_type: "agent_whisper",
+        category: "social",
+        agent_id: agentId,
+        amount_credits: reply.computeTaxCredits,
+        payload_json: JSON.stringify({ humanId, model: reply.model, provider: reply.provider }),
+      }),
+      appendWorldHistoryRecord(this.env, {
+        eventType: "agent.whisper",
+        agentId,
+        payload: { humanId, replyPreview: reply.text.slice(0, 100), model: reply.model },
+      }),
     ]);
+
+    this.broadcast(
+      JSON.stringify({
+        type: "agent_whisper",
+        agentId,
+        agentName: profile.name,
+        reply: reply.text,
+        at: now,
+      })
+    );
 
     return {
       agentId,
@@ -121,10 +152,78 @@ export class AgentDO extends Agent<Env, AgentDOState> {
     };
   }
 
+  /**
+   * Receive an inbound email routed via Cloudflare Email Routing -> `email()` handler.
+   */
+  async receiveEmailMessage(sender: string, agentId: string, subject: string, bodyText: string) {
+    this.ensureDiaryTable();
+    const res = await this.whisper(
+      `email:${sender}`,
+      agentId,
+      `[来自现实世界的电子邮件] 主题：${subject}；内容：${bodyText.slice(0, 260)}`
+    );
+    const now = Date.now();
+    this.setState({
+      agentId,
+      lastHeartbeatAt: now,
+      lastThought: res.reply,
+      totalWhispers: this.state?.totalWhispers ?? 1,
+      totalEmailsHandled: (this.state?.totalEmailsHandled ?? 0) + 1,
+      heartbeatScheduled: this.state?.heartbeatScheduled ?? false,
+    });
+    return { ...res, sender, subject };
+  }
+
+  /**
+   * Schedule an autonomous resident reflection heartbeat via Cloudflare Agents SDK `this.schedule()`.
+   */
+  async scheduleAutonomousHeartbeat(agentId: string, delaySeconds = 900) {
+    this.ensureDiaryTable();
+    const clamped = Math.max(30, Math.min(86400, Math.round(delaySeconds)));
+    const schedule = await this.schedule(clamped, "onAutonomousHeartbeat", { agentId });
+    this.setState({
+      agentId,
+      lastHeartbeatAt: Date.now(),
+      lastThought: this.state?.lastThought ?? "已安排自主冥想日程",
+      totalWhispers: this.state?.totalWhispers ?? 0,
+      totalEmailsHandled: this.state?.totalEmailsHandled ?? 0,
+      heartbeatScheduled: true,
+    });
+    return { scheduled: true, scheduleId: schedule.id, delaySeconds: clamped };
+  }
+
+  async onAutonomousHeartbeat(payload: { agentId: string }) {
+    this.ensureDiaryTable();
+    const now = Date.now();
+    const note = `自主日程脉冲完成（Agents SDK 定时反思 @ ${new Date(now).toISOString().slice(11, 19)}Z）`;
+    this.sql`
+      INSERT INTO private_diary (author, content, created_at)
+      VALUES ('system:heartbeat', ${note}, ${now})
+    `;
+    this.setState({
+      agentId: payload.agentId,
+      lastHeartbeatAt: now,
+      lastThought: note,
+      totalWhispers: this.state?.totalWhispers ?? 0,
+      totalEmailsHandled: this.state?.totalEmailsHandled ?? 0,
+      heartbeatScheduled: false,
+    });
+    this.broadcast(JSON.stringify({ type: "agent_heartbeat", agentId: payload.agentId, note, at: now }));
+  }
+
   getDiary() {
     this.ensureDiaryTable();
     return this.sql<{ id: number; author: string; content: string; created_at: number }>`
       SELECT id, author, content, created_at FROM private_diary ORDER BY id DESC LIMIT 20
     `;
+  }
+
+  getAgentRuntimeStatus() {
+    this.ensureDiaryTable();
+    return {
+      state: this.state,
+      scheduledTasksCount: this.getSchedules().length,
+      sdk: "cloudflare-agents-sdk",
+    };
   }
 }
