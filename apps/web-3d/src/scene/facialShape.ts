@@ -175,16 +175,17 @@ export const expressionVertex=/* glsl */`
       float seal=(1.-uArticulation.y)*(1.-smoothstep(.0,.48,uSpeech));
       float purse=uArticulation.x;
       float smile=uFeeling.x*(1.-uArticulation.y);
+      float grin=uDelight*(1.-uArticulation.y);
       jaw=mix(jaw,lower,lips);
       float closeIn=mix(-.009,.022,lower)*seal;
       // A speaking jaw opens about the rear of the mandible. The
       // commissures stay coupled to the cheeks as the teeth separate.
       float depth=.116-.021*purse;
       float hinge=jaw*(1.-0.527*corner);
-      float topLift=.008+.011*(1.-purse)+.028*max(0.,smile);
+      float topLift=.008+.011*(1.-purse)+.028*max(0.,smile)+.116*grin;
       float cupid=.008*exp(-217.*ax*ax)-.006*exp(-179.*pow(abs(ax-.133),2.));
-      float spread=.095*smile-.085*purse-.009*uSpeech;
-      float pull=smile*(0.124*corner+.091*cheek);
+      float spread=.095*smile-.085*purse-.009*uSpeech+.036*grin;
+      float pull=smile*(.124*corner+.091*cheek)+grin*(.043*corner+.027*cheek);
       float sideLift=.012*corner*uFeeling.w*sign(q.x);
       transformed.y+=uEyes.w*(pull+sideLift-depth*hinge*uSpeech+
         lips*(closeIn+(cupid+topLift*(1.-lower))*uSpeech));

@@ -60,6 +60,14 @@ export function practiceTime(time:number){
 }
 export type Session=ReturnType<typeof practiceTime>;
 
+// After the exchange Shawn looks up first. Mei responds a beat later.
+export function returnSmile(id:Player,rest:number){
+  const t=rest-(id?0:.886);
+  const late=rest-(id?.547:0);
+  return smoothstep(t,18.329,19.532)*(1-smoothstep(t,20.106,21.68))
+    +.774*smoothstep(late,23.056,24.024)*(1-smoothstep(late,24.391,25.623));
+}
+
 export function practicePosition(id:Player,clock:Session){
   const {rest:t,stroke}=clock;
   const base=id?PI:0;

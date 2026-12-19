@@ -10,10 +10,10 @@ const {clamp,damp,smoothstep}=THREE.MathUtils;
 export function expression(seed:number){
   const values=new THREE.Vector4();
   const eyes=new THREE.Vector2();
-  const blink={value:0},vergence={value:0};
+  const blink={value:0},vergence={value:0},delight={value:0};
   const phase=(seed%309)*.73;
   const reserve=((seed>>>13)%101)/101;
-  function update(t:number,dt:number,activity:Activity,speed:number,body?:Partial<WalkerPose>,angle?:number,focus?:THREE.Vector3,sipping=0,framing=0){
+  function update(t:number,dt:number,activity:Activity,speed:number,body?:Partial<WalkerPose>&{responseSmile?:number},angle?:number,focus?:THREE.Vector3,sipping=0,framing=0){
     const close=activity==="portrait";
     const mood=clamp(((body?.mood??68)-54)/46,-1,1);
     const effort=body?.effort??0;
@@ -29,13 +29,22 @@ export function expression(seed:number){
     const time=t+phase;
     const emphasis=smoothstep(Math.sin(3.71*time+.3*Math.sin(time)),-.54,.85);
     const ease=(.83+.17*Math.sin(time*1.84))*(1-asleep);
+    // A listener reacts between phrases. Do not hold a grin through an
+    // entire conversation or open the mouth around the rim of a cup.
+    const beat=Math.sin(1.163*time+.74*Math.sin(.493*time)+reserve);
+    const response=body?.responseSmile??smoothstep(beat,.406,.986)*(.43+.55*listener);
+    const warmth=chat?smoothstep(mood,.211,.874)*clamp(response,0,1):0;
+    const target=warmth*(1-fatigue)*(1-asleep)*(1-.793*effort);
+    delight.value=damp(delight.value,target,target>delight.value?5.7:3.52,dt);
+    delight.value*=1-smoothstep(sipping,.034,.512);
+    const grin=delight.value;
     const smile=(close?.285:chat?.38+.241*listener+.19*speech*emphasis:
       watch?-.05:focused?.025:activity==="meal"?.248:.082)+
-      (.26+.15*reserve)*mood-.195*effort-.152*fatigue;
+      (.26+.15*reserve)*mood-.195*effort-.152*fatigue+.169*grin;
     const brow=.154*listener+speech*(emphasis*.342-.069)+(watch?.183:0)-
       .212*effort-(focused?.122:0)-.156*fatigue+.041*Math.sin(time*1.371);
     const narrow=clamp(.107*effort+(focused?.081+.14*framing:0)+.257*fatigue+
-      Math.max(0,smile)*.13+.041*speed,0,.45);
+      Math.max(0,smile)*.13+.041*speed+.142*grin,0,.45);
     values.x=damp(values.x,clamp(smile,-.55,.9)*ease,5.17,dt);
     values.y=damp(values.y,brow*ease,9.75,dt);
     values.z=damp(values.z,narrow,6.55,dt);
@@ -63,5 +72,11 @@ export function expression(seed:number){
     const second=reserve>.65?blinkAt(t-.274,seed)*smoothstep(Math.cos(time*.37),.248,.991):0;
     blink.value=Math.max(asleep,natural,second);
   }
-  return {values,eyes,vergence,blink,update};
+  // A smile can part the lips in a silent reaction. Keep consonant
+  // closures during speech and preserve the animation of the lower teeth.
+  function jaw(speech:number,purse:number){
+    const open=delight.value*(1-purse)*(.614-.399*values.w);
+    return speech+(1-speech)*open;
+  }
+  return {values,eyes,vergence,blink,delight,jaw,update};
 }

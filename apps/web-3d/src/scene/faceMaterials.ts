@@ -76,6 +76,11 @@ export const cornea=/* glsl */`
   float rim=smoothstep(-.005,.031,down);
   eyeCover=mix(.252,.952,topLight)*mix(.61,1.,rim)*(1.-.49*corner);
   diffuseColor.rgb*=eyeCover;
+  // Soft bounce from below the brim through the curved iris stroma.
+  // The lower rim remains readable when the upper lid shades the pupil.
+  float rimLight=(1.-smoothstep(.077,.098,r))*smoothstep(pupil-.003,pupil+.014,r);
+  float caustic=exp(-pow(abs(r-.062)*49.,2.))*smoothstep(-.013,.062,-iris.y);
+  irisScatter=eyeCover*(rimLight*(.37+.925*caustic)*pigment+.042*diffuseColor.rgb);
   // A moist lower edge catches a thin band of skylight. Fade towards
   // both corners, at a blink, and once the line becomes sub-pixel.
   float gap=abs(down-.008);

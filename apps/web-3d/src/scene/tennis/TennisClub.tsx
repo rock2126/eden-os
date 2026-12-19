@@ -11,7 +11,7 @@ import {Racket,SportCap,TennisBall} from "./Equipment";
 import {createAthlete} from "./pose";
 import {court,ballRadius,toCity,type Player} from "./rally";
 import {silenceCourt,soundFrame} from "./courtAudio";
-import {basketTime,drillBall,nextBall,practicePosition,practiceTime,release,tableBall} from "./session";
+import {basketTime,drillBall,nextBall,practicePosition,practiceTime,release,returnSmile,tableBall} from "./session";
 import {contactMap} from "./surfaces";
 
 const {clamp,smoothstep}=THREE.MathUtils;
@@ -77,9 +77,10 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
       rig.vision.update();
       const gaze=rig.vision.lookAt(toCity(focus.copy(body.eyes)));
       rig.emotions.update(time,dt,attention?"talk":"idle",speed,
-        {effort:.606*effort,energy:75,mood:74+21*attention,speaking:voice,interest:attention*(id?1:.642)},undefined,gaze);
+        {effort:.606*effort,energy:75,mood:74+21*attention,speaking:voice,interest:attention*(id?1:.642),
+          responseSmile:returnSmile(id,session.rest)},undefined,gaze);
       rig.blink.value*=Math.max(blend,smoothstep(Math.abs(p.phase),.14,.36));
-      rig.speech.value=rig.speech.value*blend+.091*effort;
+      rig.speech.value=rig.emotions.jaw(rig.speech.value,rig.gait.articulation.x)*blend+.091*effort;
       if(!blend)rig.gait.articulation.set(0,0);
       rig.teeth.visible=d2<21&&rig.speech.value>.012;
     }

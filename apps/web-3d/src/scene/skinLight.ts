@@ -36,6 +36,7 @@ export const anatomy=/* glsl */`
   uniform vec4 uResponse;
   uniform vec3 uElbow,uWrist,uKnee,uThroat;
   float wetFilm=0.,bead=0.;
+  vec3 irisScatter=vec3(.0);
   float eyeCover=1.,tearLine=0.,skinRelief=0.;
   vec3 surfaceGradient(vec3 pos,vec3 n,float height,float limit){
     vec3 du=dFdx(pos),dv=dFdy(pos);
@@ -239,11 +240,17 @@ export const occlusion=/* glsl */`
     vec3 skyDir=normalize(vec3(-.43,.56,.71));
     float dome=length(reflected-skyDir);
     float broadening=min(.169,fwidth(dome));
-    vec3 windowDir=normalize(vec3(-.42,.49,1.));
-    float windowDistance=length(reflect(-V,normal)-windowDir);
-    float glint=1.-smoothstep(.039,.137+broadening,windowDistance);
-    reflectedLight.indirectSpecular+=vec3(.57,.69,.78)*dim*
-      (glint*.586+(1.-smoothstep(.038,.128+broadening,dome))*.31);
+    vec3 lobe=reflect(-V,normal);
+    vec3 windowDir=normalize(vec3(-.326,.274,1.));
+    float windowDistance=length(lobe-windowDir);
+    float glint=1.-smoothstep(.049,.128+.68*broadening,windowDistance);
+    float bounceLight=length(lobe-normalize(vec3(.536,-.182,1.)));
+    float lower=1.-smoothstep(.026,.076+.47*broadening,bounceLight);
+    float catchlight=.18+.82*dim;
+    reflectedLight.indirectSpecular+=vec3(.73,.812,.969)*catchlight*
+      (.91*glint+(1.-smoothstep(.034,.135+broadening,dome))*.38);
+    reflectedLight.indirectSpecular+=vec3(.394,.319,.291)*lower*dim;
+    reflectedLight.indirectDiffuse+=irisScatter*(.46+.54*dim);
     reflectedLight.indirectSpecular+=mix(vec3(.011,.015,.023),vec3(.059,.086,.135),sky)*
       horizon*bounce*dim;
     reflectedLight.indirectSpecular+=vec3(.164,.159,.157)*tearLine*dim;

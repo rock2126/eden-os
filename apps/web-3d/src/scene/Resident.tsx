@@ -184,6 +184,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
     shader.uniforms.uSeat={value:gait.seat};
     shader.uniforms.uArticulation={value:gait.articulation};
     shader.uniforms.uFeeling={value:emotions.values};
+    shader.uniforms.uDelight=emotions.delight;
     shader.uniforms.uUpper={value:lashes.rimTop};
     shader.uniforms.uLower={value:lashes.rimBottom};
     shader.uniforms.uEyeView={value:optics.cameraPoint};
@@ -201,7 +202,7 @@ export function makeRig(source: THREE.Group, look: ResidentAppearance, first:THR
       varying vec3 vRest; varying vec3 vFace;
       ${athlete?"attribute vec4 _kit; varying vec4 vKit; uniform vec3 uDrape;":""}
       ${fabric?"uniform mat4 uBind;uniform vec3 uForm;uniform vec4 uLag;":""}
-      uniform float uBlink,uSpeech,uMouth,uPart,uVergence;
+      uniform float uBlink,uSpeech,uMouth,uPart,uVergence,uDelight;
       uniform vec4 uEyes,uFeeling;
       uniform bool uCoiled;
       uniform vec2 uGaze,uArticulation,uSeat;
@@ -466,7 +467,6 @@ function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="every
     rig.lashes.visible=d2<11;
     rig.lashes.material.opacity=1-THREE.MathUtils.smoothstep(d2,3.5,11);
     const reading=rig.gait(time,Math.min(.36, Math.max(dt,since)),speed.current/rig.height,actual,selected,attention?.current,body);
-    rig.teeth.visible=d2<23&&rig.speech.value>.012;
     rig.buttons?.update(d2);
     rig.fabric?.update(Math.max(dt,since));
     if(!headshot&&posture.current){
@@ -494,11 +494,13 @@ function Character({appearance,visitor,seatmate,uniform,citizen,task,duty="every
       const {meal,sip}=rig.gait.pose;
       rig.emotions.update(time,Math.min(.36,Math.max(dt,since)),actual,speed.current,body,
         attention?.current,fixation,meal*sip,rig.gait.pose.equipment?.lift);
+      rig.speech.value=rig.emotions.jaw(rig.speech.value,rig.gait.articulation.x);
     }else{
       seatmate?.();
       if(body)body.eyeFrame=undefined;
       rig.blink.value=reclining;
     }
+    rig.teeth.visible=d2<23&&rig.speech.value>.012;
     const box=crate.current;
     if(box?.parent){
       const load=rig.gait.pose.crate;
