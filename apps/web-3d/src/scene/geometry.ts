@@ -23,6 +23,7 @@ export function ground(width: number, depth: number, repeat: number, nx = 1, nz 
 const box = new THREE.BoxGeometry(1, 1, 1);
 const rod = new THREE.CylinderGeometry(1, 1, 1, 8);
 const ball = new THREE.SphereGeometry(1, 12, 9);
+const roundedTemplates=new Map<number,THREE.BoxGeometry>();
 const yAxis = new THREE.Vector3(0, 1, 0);
 
 /** Combine static details into one indexed draw per material. No scene graph node per mullion, cable or leaf. */
@@ -34,6 +35,8 @@ export class MeshBuilder {
   private tint = new THREE.Color();
   private transform = new THREE.Matrix4();
   private vertex = new THREE.Vector3();
+
+  get vertexCount(){return this.positions.length/3;}
 
   private append(template: THREE.BufferGeometry, color: THREE.ColorRepresentation) {
     const base = this.positions.length / 3;
@@ -55,6 +58,29 @@ export class MeshBuilder {
     else this.transform.identity();
     this.transform.scale(this.vertex.set(...size)).setPosition(...center);
     return this.append(box, color);
+  }
+
+  /** A filleted block, with a true world-space corner radius. */
+  cushion(center:XYZ,size:XYZ,radius:number,color:THREE.ColorRepresentation,rotation?:XYZ,n=4){
+    let g=roundedTemplates.get(n);
+    if(!g){
+      g=new THREE.BoxGeometry(1,1,1,n+1,n+1,n+1);
+      roundedTemplates.set(n,g);
+    }
+    const t=g.clone();
+    const a=t.attributes.position;
+    const r=Math.min(radius,...size.map(v=>v*.498));
+    const v=new THREE.Vector3(),d=new THREE.Vector3();
+    for(let i=0;i<a.count;i++){
+      v.fromBufferAttribute(a,i);
+      const k=.5/(n+1);
+      d.set(v.x-THREE.MathUtils.clamp(v.x,-k,k),v.y-THREE.MathUtils.clamp(v.y,-k,k),v.z-THREE.MathUtils.clamp(v.z,-k,k)).normalize();
+      a.setXYZ(i,Math.sign(v.x)*(size[0]*.5-r)+d.x*r,Math.sign(v.y)*(size[1]*.5-r)+d.y*r,Math.sign(v.z)*(size[2]*.5-r)+d.z*r);
+    }
+    if(rotation)this.transform.makeRotationFromEuler(new THREE.Euler(...rotation,"YXZ"));
+    else this.transform.identity();
+    this.transform.setPosition(...center);
+    return this.append(t,color);
   }
 
   ellipsoid(center: XYZ, radii: XYZ, color: THREE.ColorRepresentation, rotation?: XYZ) {

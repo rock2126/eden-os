@@ -9,6 +9,7 @@ import { GrandSuspensionBridge, IslandCauseway } from "./Bridges";
 
 import { Observatory,SouthernLighthouse } from "./Landmarks";
 import { Gantry } from "./Port";
+import { WestBay } from "./WestDistrict";
 import { Skyline } from "./Skyline";
 import { useCityTextures } from "./cityTextures";
 import { MeshBuilder,ground } from "./geometry";
@@ -82,8 +83,7 @@ function Highway({length,width}:{length:number;width:number}){
 export function OpenWorldExpanse() {
   const showLabels = useEdenStore((s) => s.showLabels);
   const flyToPoint = useEdenStore((s) => s.flyToPoint);
-  const tex = useCityTextures();
-  const wharf=useMemo(()=>ground(155,165,5),[]);
+
 
   return (
     <group>
@@ -109,28 +109,21 @@ export function OpenWorldExpanse() {
         )}
       </group>
 
-      {/* 4. Western Outer Deep-Sea Industrial Archipelago (x: -230 -> -390) */}
+      <WestBay/>
       <group
         position={[-305, 0, 12]}
         onClick={(e) => {
           if (useEdenStore.getState().gamePhase === "playing") {
             e.stopPropagation();
-            flyToPoint(-305, 12, "西岸深水能源群岛", 28);
+            flyToPoint(-305, 12, "西湾港城", 28);
           }
         }}
       >
-        <mesh position={[0, -0.3, 0]} receiveShadow>
-          <boxGeometry args={[155, 2.184, 165]} />
-          <meshStandardMaterial color="#565a61" roughness={.86} />
-        </mesh>
-        <mesh geometry={wharf} position={[0,.8,0]} receiveShadow>
-          <meshStandardMaterial map={tex.sidewalk} normalMap={tex.sidewalkNormal} color="#beb9b4" roughness={.74} />
-        </mesh>
         {/* Port Gantry Cranes */}
         {[-42, -17, 26, 52].map(z=><group key={z} position={[68,.8,z]} rotation={[0,Math.PI,0]} scale={1.45}><Gantry /></group>)}
         {showLabels && (
           <Html position={[0, 26, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: "none" }}>
-            <div className="agent-tag" style={{ borderColor: "#f59e0b" }}>🚢 西岸深水能源群岛</div>
+            <div className="agent-tag" style={{ borderColor: "#f59e0b" }}>🚢 西湾港城</div>
           </Html>
         )}
       </group>

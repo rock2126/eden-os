@@ -114,8 +114,8 @@ export function blinkAt(time:number,seed:number){
   return smoothstep(t,0,.067)*(1-smoothstep(t,.078,.194));
 }
 
-// Skin/eyelashes close over the cornea. The jaw opens only on the speaking
-// side of a conversation, with a small horizontal pull at the lip corners.
+// Work in bind space before skinning so gaze, glabellar movement, jaw
+// opening and the swept fringe all follow the same head through a turn.
 export const expressionVertex=/* glsl */`
   if (position.y > .45) {
     vec3 q=(position-uEyes.xyz)/uEyes.w;
@@ -123,17 +123,79 @@ export const expressionVertex=/* glsl */`
     bool skin=uv.x<.5 && uv.y<.66667;
     bool iris=uv.x>.75 && uv.x<.875 && uv.y>.66667 && uv.y<.83333;
     bool lashes=uv.x>.75 && uv.x<.875 && uv.y>.83333;
+    bool brow=uv.x>.875 && uv.y>.66667;
     if(iris) {
-      transformed.z-=uEyes.w*.105*uBlink;
-    } else if(skin||lashes) {
-      float lid=(1.-smoothstep(.185,.325,abs(ax-.5)))*
-        (1.-smoothstep(.105,.188,abs(q.y)))*smoothstep(-.23,-.07,q.z);
-      transformed.y-=uEyes.w*lid*(q.y+.047)*uBlink;
-      transformed.z+=uEyes.w*lid*.025*uBlink;
-      float chin=smoothstep(-.62,-.21,q.z)*(1.-smoothstep(.34,1.,ax))*
-        smoothstep(uMouth-.11,uMouth+.045,2.*uMouth-q.y)*smoothstep(-2.25,-1.5,q.y);
-      transformed.y-=uEyes.w*chin*.078*uSpeech;
-      transformed.z-=uEyes.w*chin*.016*uSpeech;
+      vec3 centre=vec3(sign(q.x)*.5,0.,-.248);
+      vec3 eye=q-centre;
+      vec2 fixation=uGaze-vec2(sign(q.x)*uVergence,0.);
+      vec2 c=cos(fixation),s=sin(fixation);
+      eye.xz=mat2(c.x,-s.x,s.x,c.x)*eye.xz;
+      eye.yz=mat2(c.y,-s.y,s.y,c.y)*eye.yz;
+      transformed+=uEyes.w*(centre+eye-q);
+      transformed.z-=uEyes.w*.158*uBlink;
+    } else if(skin||lashes||brow) {
+      float lid=brow?0.:(1.-smoothstep(.174,.349,abs(ax-.5)))*
+        (1.-smoothstep(.102,.184,abs(q.y)))*smoothstep(-.27,-.091,q.z);
+      float closing=uBlink+(1.-uBlink)*uFeeling.z;
+      float outside=clamp(abs(ax-.498)*3.94,0.,1.);
+      float open=lid*(smoothstep(-.064,.044,q.y)*.013-.005);
+      float fold=-.051+.034*outside*outside+.018*(ax-.5);
+      transformed.y+=uEyes.w*(open*(1.-closing)-lid*(q.y-fold)*closing);
+      transformed.z+=uEyes.w*lid*.033*closing;
+      if(lashes){
+        float root=smoothstep(-.007,.021,q.y);
+        transformed.y-=uEyes.w*lid*root*closing*.027*smoothstep(.034,.085,q.y);
+      }
+      float arch=(1.-smoothstep(.276,.521,abs(ax-.512)))*
+        smoothstep(.086,.231,q.y)*(1.-smoothstep(.336,.64,q.y))*smoothstep(-.49,-.18,q.z);
+      float inner=1.-smoothstep(.205,.755,ax);
+      // Brow cards are a separate surface. Lids may never pull them down.
+      float browY=(.138+.115*inner)*uFeeling.y+.041*uFeeling.w*sign(q.x);
+      transformed.y+=uEyes.w*(brow?browY:arch*browY);
+      if(brow)transformed.z-=uEyes.w*.017;
+      transformed.x+=uEyes.w*arch*sign(q.x)*min(.0,uFeeling.y)*.067;
+      float face=smoothstep(-.618,-.17,q.z);
+      float jaw=face*(1.-smoothstep(.34,1.,ax))*
+        smoothstep(uMouth-.103,uMouth+.047,2.*uMouth-q.y)*smoothstep(-2.25,-1.51,q.y);
+      float corner=face*exp(-14.*pow(abs(ax-.374),2.)-19.*pow(abs(q.y-uMouth),2.));
+      float cheek=face*exp(-7.1*pow(abs(ax-.626),2.)-7.8*pow(abs(q.y+.584),2.));
+      // Topology, not height, separates the lips. They often share the
+      // same Y in the resting pose, particularly at the corners. Follow
+      // the lower UV island with the jaw and keep the upper one in place.
+      float lipRow=uv.x*4096.-1504.;
+      bool inside=uv.y>.574&&uv.y<.659&&uv.x>.377&&uv.x<.462;
+      // The oral cavity has duplicate vertices along the cut. Map their
+      // UVs back to the matching fold to keep both sides welded on speech.
+      float archDistance=abs(lipRow-215.71);
+      if(inside)lipRow=mix(361.,350.,smoothstep(68.,81.,archDistance));
+      float lower=smoothstep(354.,360.,lipRow);
+      float opening=face*(1.-smoothstep(.161,.336,ax));
+      float lips=opening*smoothstep(306.,333.,lipRow)*(1.-smoothstep(379.,401.,lipRow));
+      float seal=(1.-uArticulation.y)*(1.-smoothstep(.0,.48,uSpeech));
+      float purse=uArticulation.x;
+      float smile=uFeeling.x*(1.-uArticulation.y);
+      jaw=mix(jaw,lower,lips);
+      float closeIn=mix(-.009,.022,lower)*seal;
+      float soften=uSpeech*(.026*exp(-151.*ax*ax)-.011*exp(-178.*pow(abs(ax-.177),2.)));
+      transformed.y+=uEyes.w*(smile*(.109*corner+.079*cheek)-jaw*.123*uSpeech+
+        lips*(closeIn+soften+.017*(1.-lower)*uSpeech));
+      transformed.x+=uEyes.w*sign(q.x)*corner*(smile*.081-.05*purse-.021*uSpeech);
+      transformed.z+=uEyes.w*(.026*cheek*smile-.037*corner*smile-jaw*.018*uSpeech+
+        lips*(lower*seal*.013+.042*purse));
+    } else if(uv.x<.5 && uv.y>.66667) {
+      // Comb the long front sweep up and out from the cornea while keeping
+      // its roots and the silhouette behind each ear in the original pose.
+      float fringe=smoothstep(-1.18,.16,q.z)*(1.-smoothstep(.27,.851,q.x));
+      float f=fringe*(1.-smoothstep(.1,1.51,q.y));
+      float lift=1.-smoothstep(-.16,1.23,q.y);
+      float arc=f*mix(.268,.057+.201*lift,uPart);
+      vec2 hair=q.yz+vec2(.18,1.18);
+      vec2 combed=mat2(cos(arc),-sin(arc),sin(arc),cos(arc))*hair;
+      float sweep=-uPart*(.32+.429*lift)*f;
+      vec2 side=mat2(cos(sweep),-sin(sweep),sin(sweep),cos(sweep))*vec2(q.x,combed.y);
+      vec3 style=vec3(side.x,combed.x-.18,side.y-1.18);
+      style.y+=uPart*f*(.106-.139*style.x);
+      transformed+=uEyes.w*(style-q);
     }
   }
 `;

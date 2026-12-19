@@ -197,9 +197,9 @@ describe("Sims-Style Age Stages, Wealth-Driven Opposite-Sex Craving & Fertility"
     const primePlan = buildAgentDailyPlan({ ...base, ageYears: 38 }, "engineer", 20);
     const elderPlan = buildAgentDailyPlan({ ...base, ageYears: 66 }, "engineer", 20);
 
-    expect(youthPlan[4].title).not.toContain("浪漫约会");
-    expect(primePlan[4].title).toContain("异性");
-    expect(elderPlan[3].title).toContain("议会");
+    expect(youthPlan.find((s) => s.id === "visit")?.title).not.toContain("约会");
+    expect(primePlan.find((s) => s.id === "visit")?.title).toContain("异性");
+    expect(elderPlan.find((s) => s.id === "errand")?.title).toContain("议会");
 
     expect(computeCityCarryingCapacity(2, 1)).toBe(22);
     // Skewed male-heavy city biases newborn toward female

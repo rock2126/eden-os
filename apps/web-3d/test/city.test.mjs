@@ -94,6 +94,46 @@ describe("resident assets",()=>{
       }
     }
   });
+  it("rolls the supporting shoe along a compound slope for each resident",()=>{
+    const floor=(x,z)=>.051*x+.094*z;
+    const point=new THREE.Vector3();
+    for(const [name,root] of models){
+      const mesh=root.getObjectByName("Citizen");
+      const {position,uv,skinIndex}=mesh.geometry.attributes;
+      const shoes=["LeftFoot","RightFoot"].map(label=>{
+        const bone=mesh.skeleton.getBoneByName(label);
+        const id=mesh.skeleton.bones.indexOf(bone);
+        const inv=new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[id],mesh.bindMatrix);
+        const sole=[];
+        for(let i=0;i<position.count;i++){
+          if(skinIndex.getX(i)!==id||uv.getX(i)<.5||uv.getX(i)>.75||uv.getY(i)<2/3)continue;
+          const v=new THREE.Vector3().fromBufferAttribute(position,i).applyMatrix4(inv);
+          if(v.y<-.008)sole.push(v);
+        }
+        expect(sole.length,name).toBeGreaterThan(4);
+        return {bone,sole};
+      });
+      const gait=createGait(mesh,345);
+      const speed=1.34,dt=1/30;
+      let error=0;
+      for(let i=0;i<72;i++) {
+        const z=i*dt*speed,y=floor(0,z);
+        root.position.set(0,y,z);
+        gait(i*dt,dt,speed,"idle",false,undefined,{x:0,y,z,yaw:0,groundAt:floor});
+        root.updateMatrixWorld(true);
+        if(i<22)continue;
+        let clearance=Infinity;
+        for(const {bone,sole} of shoes)for(const v of sole){
+          point.copy(v).applyMatrix4(bone.matrixWorld);
+          clearance=Math.min(clearance,point.y-floor(point.x,point.z));
+        }
+        error=Math.max(error,Math.abs(clearance));
+      }
+      root.position.set(0,0,0);
+      root.updateMatrixWorld(true);
+      expect(error,name).toBeLessThan(.003);
+    }
+  });
   it("leaves the face unobstructed when switching from a wave to a close-up",()=>{
     for(const [name,root] of models){
       const mesh=root.getObjectByName("Citizen");

@@ -1,8 +1,8 @@
+import {Surface} from "./Surface";
 import { memo, useEffect, useMemo } from "react";
 import { Html, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
-import { useCityTextures } from "./cityTextures";
 import { MeshBuilder, randomStream, type XYZ } from "./geometry";
 import { ENTERABLE_INTERIORS, type EnterableInteriorSpec } from "./worldPhysics";
 import { useAtmosphere } from "./Atmosphere";
@@ -166,7 +166,8 @@ function furnish(room:Room){
         legs(x,.59,z,.17,.16);
         oak.box([x,.61,z],[.477,.082,.444],"#c69562");
         oak.box([x,.826,z+.18*j],[.477,.424,.055],"#c69562",[.11*j,0,0]);
-        steel.beam([x,.951,.7+j*.191],[x,1.073,.7+j*.191],.068,porcelain);
+        steel.beam([x+.15,.951,.7+j*.26],[x+.15,.962,.7+j*.26],.105,porcelain);
+        steel.ellipsoid([x+.15,.977,.7+j*.26],[.071,.024,.053],"#ba682e");
       }
       potted(x,.947,.7,.074);
     }
@@ -187,10 +188,10 @@ function furnish(room:Room){
     potted(-2.68,.14,-2.14,.24);
   }else{
     oak.box([-1.6,.317,-1.65],[3.16,.28,1.26],"#c79864");
-    oak.box([-1.6,.59,-.21],[1.7,.096,.82],"#efd8af");
-    legs(-1.6,.57,-.21,.747,.29);
-    potted(-1.98,.644,-.19,.087);
-    for(let i=0;i<3;i++)steel.box([-1.25,.673+i*.058,-.17],[.36,.053,.24],covers[i],[0,i*.17,0]);
+    oak.box([-1.6,.59,.21],[1.7,.096,.68],"#efd8af");
+    legs(-1.6,.57,.21,.747,.26);
+    potted(-1.98,.644,.255,.087);
+    for(let i=0;i<3;i++)steel.box([-1.25,.673+i*.058,.274],[.36,.053,.24],covers[i],[0,i*.17,0]);
     oak.box([2,.45,.8],[1.84,.624,1.09],"#d5b68c");
     steel.box([2,.802,.8],[1.95,.084,1.18],porcelain);
     potted(2.54,.846,.84,.119);
@@ -201,7 +202,6 @@ function furnish(room:Room){
 }
 
 const Interior=memo(function Interior({room}:{room:Room}){
-  const tex=useCityTextures();
   const {lights}=useAtmosphere();
   const showLabels=useEdenStore(s=>s.showLabels);
   const visitRoom=useEdenStore(s=>s.visitRoom);
@@ -216,9 +216,9 @@ const Interior=memo(function Interior({room}:{room:Room}){
       visitRoom(room);
     }
   }}>
-    <mesh geometry={g.oak} castShadow receiveShadow><meshStandardMaterial vertexColors map={tex.woodFloor} normalMap={tex.woodNormal} roughness={.66}/></mesh>
-    <mesh geometry={g.wall} castShadow receiveShadow><meshStandardMaterial vertexColors map={tex.concreteWall} normalMap={tex.concreteNormal} roughness={.86}/></mesh>
-    <mesh geometry={g.steel} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.48} metalness={.27}/></mesh>
+    <mesh geometry={g.oak} castShadow receiveShadow><Surface kind="oak" roughness={.66} color="#bd9b7c"/></mesh>
+    <mesh geometry={g.wall} castShadow receiveShadow><Surface kind="plaster" roughness={.86} color="#d6cfc7"/></mesh>
+    <mesh geometry={g.steel} castShadow receiveShadow><Surface kind="steel" roughness={.48} metalness={.27}/></mesh>
     <mesh geometry={g.lit}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(2.12+lights*1.68)}/></mesh>
     <mesh geometry={g.glass}><meshStandardMaterial vertexColors transparent opacity={.17} metalness={.31} roughness={.115} depthWrite={false}/></mesh>
     <mesh position={[0,room.h-.35,d+.119]}><planeGeometry args={[4.36,.677]}/><meshBasicMaterial map={name} color={new THREE.Color().setScalar(1.4+lights)}/></mesh>
@@ -226,10 +226,9 @@ const Interior=memo(function Interior({room}:{room:Room}){
     {lab&&[-1,0,1].map(i=><mesh key={i} position={[1.7*i,1.45,-.901]}><planeGeometry args={[1.063,.627]}/><meshBasicMaterial map={picture}/></mesh>)}
     {room.id==="interior-residence"&&<>
       {[-1,0,1].map(i=><group key={i} position={[-1.6+i*.94,0,-1.59]}>
-        <RoundedBox radius={.11} args={[.946,.294,1.04]} position={[0,.586,0]}><meshStandardMaterial color="#8c9e8c" roughness={.95}/></RoundedBox>
-        <RoundedBox radius={.098} args={[.942,.799,.267]} position={[0,.913,-.43]} rotation={[-.15,0,0]}><meshStandardMaterial color="#758b79" roughness={.94}/></RoundedBox>
+        <RoundedBox radius={.11} args={[.946,.294,.968]} position={[0,.486,0]}><Surface kind="leather" vertexColors={false} color="#8c9e8c" roughness={.95}/></RoundedBox>
+        <RoundedBox radius={.098} args={[.942,.799,.267]} position={[0,.873,-.385]} rotation={[-.15,0,0]}><Surface kind="leather" vertexColors={false} color="#758b79" roughness={.94}/></RoundedBox>
       </group>)}
-      {[-1,1].map(i=><RoundedBox key={i} radius={.084} args={[.53,.51,.15]} position={[-1.6+i,.954,-1.677]} rotation={[-.3,-.11,i*.32]}><meshStandardMaterial color={i>0?"#c68552":"#eee2d1"}/></RoundedBox>)}
     </>}
     <pointLight color={lab?"#e5f4ff":"#ffe1ba"} intensity={35} distance={5.7} decay={2} position={[0,room.h-.83,.51]}/>
     {showLabels&&<Html center position={[0,room.h+.85,d]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}><div className="agent-tag">{room.zhName} · 可步入</div></Html>}
@@ -237,5 +236,5 @@ const Interior=memo(function Interior({room}:{room:Room}){
 });
 
 export function WalkableInteriors(){
-  return <>{ENTERABLE_INTERIORS.map(room=><Interior key={room.id} room={room}/>)}</>;
+  return <>{ENTERABLE_INTERIORS.filter(r=>r.id!=="interior-lobby"&&!r.id.startsWith("hotel-")).map(room=><Interior key={room.id} room={room}/>)}</>;
 }

@@ -1,3 +1,4 @@
+import {Surface} from "./Surface";
 import { memo,useEffect,useMemo } from "react";
 import * as THREE from "three";
 import { useAtmosphere } from "./Atmosphere";
@@ -38,7 +39,8 @@ function shopfronts() {
   const structure=new MeshBuilder(),glass=new MeshBuilder(),warm=new MeshBuilder(),signs=new MeshBuilder();
   const rand=randomStream(721);
   const graphite="#374045",brass="#be9d68";
-  SKYLINE_BUILDINGS.forEach(({x,z,w,d},k)=>{
+  SKYLINE_BUILDINGS.forEach(({x,z,w,d,openLobby},k)=>{
+    if(openLobby)return;
     for(let side=0;side<4;side++){
       const theta=side*Math.PI/2,dx=Math.sin(theta),dz=Math.cos(theta);
       const len=side%2===0?w:d,depth=side%2===0?d:w;
@@ -91,7 +93,7 @@ export const Storefronts=memo(function Storefronts(){
   const {lights}=useAtmosphere();
   return <group>
     <mesh geometry={model.structure} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={.53} emissive="#9d6643" emissiveIntensity={.085+.13*lights}/>
+      <Surface kind="walnut" roughness={.53} emissive="#9d6643" emissiveIntensity={.085+.13*lights}/>
     </mesh>
     <mesh geometry={model.warm}>
       <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.37+.83*lights)}/>

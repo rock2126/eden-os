@@ -1,0 +1,59 @@
+.itinerary {
+  color: #e9f3fa;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.itinerary h3, .itinerary-current strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.itinerary h3 { margin: 0 0 9px; font-size: 13px; }
+.itinerary time { color: #a7bbcc; font: 11px var(--font-mono); font-variant-numeric: tabular-nums; }
+.itinerary h3 time { color: #8ed8f9; font-size: 13px; }
+.itinerary button {
+  display: block;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  width: 100%;
+  padding: 0;
+  border-radius: 10px;
+}
+.itinerary button.itinerary-current {
+  padding: 11px 13px;
+  background: linear-gradient(117deg, #35678364, #23445542);
+  border: 1px solid #86d3ff38;
+  color: #c6dce9;
+  font-size: 11px;
+}
+.itinerary-current strong { color: #f4fcff; margin-bottom: 4px; font-size: 13px; }
+.itinerary-current small { display: block; margin-top: 5px; color: #9cdcf5; }
+.itinerary small { font-size: 11px; }
+.itinerary ol { list-style: none; margin: 10px 0; padding: 0; }
+.itinerary li { position: relative; }
+.itinerary li:not(:last-child)::before {
+  content: ""; position: absolute; top: 23px; bottom: -23px; left: 19px; border-left: 1px solid #66798d5e;
+}
+.itinerary li button {
+  position: relative;
+  display: grid;
+  align-items: start;
+  grid-template-columns: 26px minmax(0,1fr) auto;
+  padding: 8px 7px;
+  gap: 9px;
+}
+.itinerary li button:hover, .itinerary button:focus-visible { background-color: #88bbd216; }
+.itinerary li strong { display: block; margin: 2px 0; font-weight: 600; }
+.itinerary li small, .itinerary-status { color: #9daebe; display: flex; align-items: center; gap: 3px; }
+.itinerary-status { font-size: 10px; margin-top: 2px; }
+.itinerary-icon { display: grid; place-items: center; height: 26px; border-radius: 50%; background: #203042; color: #b2cadc; }
+.itinerary li[data-state="active"] :is(.itinerary-status,time) { color: #7fdafa; font-weight: 650; }
+.itinerary li[data-state="active"] .itinerary-icon { background-color: #83defb; color: #103a51; }
+.itinerary li[data-state="done"] .itinerary-status { color: #70dbb5; }
+.itinerary li[data-state="elapsed"] strong { color: #a4b4c5; }
+

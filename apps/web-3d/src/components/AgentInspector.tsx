@@ -1,6 +1,8 @@
+import {DailyItinerary,useLiveAction} from "./DailyItinerary";
+import {livePedestrians} from "../scene/pedestrians";
 import { ResidentPortrait } from "./ResidentPortrait";
 import { citizenCode, occupation } from "../residents";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Brain,
   Briefcase,
@@ -33,7 +35,7 @@ import {
   GENDER_META,
   LIFE_STAGE_META,
   WORLD_DISTRICTS,
-  buildAgentDailyPlan,
+  worldMoment,
   computeAgentLifeSummary,
   computeDesiredChildrenCap,
   describeKinshipBlock,
@@ -94,6 +96,7 @@ export function AgentInspector() {
   const myAvatar = myAvatarId ? agents.find((a) => a.id === myAvatarId) ?? null : null;
   const agentIndex = agents.findIndex((a) => a.id === selectedAgentId);
   const agent = agentIndex >= 0 ? agents[agentIndex] : null;
+  const nowLabel = useLiveAction(selectedAgentId);
   const otherActiveAgents = agents.filter(
     (a) => a.id !== selectedAgentId && a.status !== "hibernated" && a.status !== "ascended"
   );
@@ -144,6 +147,23 @@ export function AgentInspector() {
       setPartnerId(otherActiveAgents[0].id);
     }
   }, [otherActiveAgents, partnerId]);
+
+  // Refresh only the schedule when an existing selection changes slots.
+  // This leaves drafts, messages and the resident's portrait intact.
+  const clock=snapshot&&worldMoment(snapshot.timestamp);
+  const visitKey=(clock?.day??0)+"/"+(agent?.visit?.id??Math.floor((clock?.hour??0)*2));
+  const previous=useRef({id:selectedAgentId,key:visitKey});
+  useEffect(()=>{
+    const last=previous.current;
+    previous.current={id:selectedAgentId,key:visitKey};
+    if(!selectedAgentId||last.id!==selectedAgentId||last.key===visitKey)return;
+    const ctrl=new AbortController();
+    if(last.key.split("/")[0]!==visitKey.split("/")[0])setDailyPlan([]);
+    apiRequest<AgentCognitionPayload>('/api/agents/'+selectedAgentId+'/cognition',{signal:ctrl.signal})
+      .then(data=>{if(!ctrl.signal.aborted&&Array.isArray(data.dailyPlan))setDailyPlan(data.dailyPlan);})
+      .catch(()=>{ /* keep the last recorded history during a reconnect */ });
+    return ()=>ctrl.abort();
+  },[selectedAgentId,visitKey]);
 
   if (!agent) return null;
 
@@ -428,11 +448,6 @@ export function AgentInspector() {
     }
   };
 
-  const effectiveDailyPlan =
-    dailyPlan.length > 0
-      ? dailyPlan
-      : buildAgentDailyPlan(agent, agentCareer?.profession ?? "exploring", snapshot?.stats.worldTimeHour ?? 18,agentCareer?.service);
-
   const tierLabel =
     agent.modelTier === "premium" ? "👑 旗舰脑" : agent.modelTier === "standard" ? "⚡ 标准脑" : "🔋 省电脑";
   const motiveColor =
@@ -496,7 +511,11 @@ export function AgentInspector() {
                 <Crosshair size={11} /> {isFollowing ? "跟随中" : "跟随"}
               </button>
               <button
-                onClick={() => flyToPoint(agent.position.x, agent.position.z, agent.name, 9)}
+                onClick={() => {
+                  const at = livePedestrians.get(agent.id) ?? agent.position;
+                  if ("y" in at && at.y > 2) selectAgent(agent.id, true);
+                  else flyToPoint(at.x, at.z, agent.name, 9);
+                }}
                 title="飞往居民当前 3D 坐标"
                 className="pill-btn"
                 style={{ height: 26, padding: "0 7px" }}
@@ -607,7 +626,7 @@ export function AgentInspector() {
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4, gap: 6 }}>
-            <span style={{ fontSize: 10, color: "#38bdf8", fontWeight: 700 }}>💭 {agent.currentAction || "自主探索中"}</span>
+            <span style={{ fontSize: 10, color: "#38bdf8", fontWeight: 700 }}>{nowLabel || agent.currentAction || "自主探索中"}</span>
             <span style={{ fontSize: 10, color: motiveColor, fontWeight: 700 }}>● {lifeSummary.motiveLabel}</span>
           </div>
           {agent.thought}
@@ -921,73 +940,7 @@ export function AgentInspector() {
         {/* SUB-TAB 2: DAILY PLAN & MULTI-ROUND REFLECTION TIMELINE */}
         {subTab === "plan" && (
           <>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8" }}>📅 24h 长程日程表 (Daily Plan)</span>
-              <span style={{ fontSize: 10, color: "#94a3b8" }}>{careerMeta.emoji} {careerMeta.zhName}专属作息</span>
-            </div>
-
-            <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 7, paddingLeft: 14 }}>
-              {/* Vertical Timeline Rail */}
-              <div
-                style={{
-                  position: "absolute",
-                  left: 5,
-                  top: 8,
-                  bottom: 8,
-                  width: 2,
-                  background: "rgba(148, 163, 184, 0.2)",
-                  borderRadius: 999,
-                }}
-              />
-              {effectiveDailyPlan.map((slot) => {
-                const isActive = slot.status === "active";
-                const isDone = slot.status === "done";
-                const dist = WORLD_DISTRICTS[slot.districtId];
-                return (
-                  <div
-                    key={slot.id}
-                    onClick={() => flyToPoint(dist.center.x, dist.center.z, slot.location, 12)}
-                    className="hud-card hud-card-interactive"
-                    style={{
-                      position: "relative",
-                      padding: "8px 10px",
-                      borderColor: isActive ? "rgba(56, 189, 248, 0.58)" : undefined,
-                      background: isActive ? "rgba(14, 165, 233, 0.16)" : undefined,
-                      opacity: isDone ? 0.65 : 1,
-                    }}
-                  >
-                    {/* Timeline Node Dot */}
-                    <span
-                      style={{
-                        position: "absolute",
-                        left: -13,
-                        top: 13,
-                        width: 8,
-                        height: 8,
-                        borderRadius: 999,
-                        background: isActive ? "#38bdf8" : isDone ? "#34d399" : "#475569",
-                        boxShadow: isActive ? "0 0 10px #38bdf8" : undefined,
-                      }}
-                    />
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 10 }}>
-                      <span style={{ fontFamily: "var(--font-mono)", color: isActive ? "#7dd3fc" : "#94a3b8", fontWeight: 700 }}>
-                        {slot.timeLabel}
-                      </span>
-                      <span style={{ color: isActive ? "#38bdf8" : isDone ? "#34d399" : "#64748b", fontWeight: 700 }}>
-                        {isActive ? "● 进行中" : isDone ? "✓ 已完成" : "待执行"}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "#f8fafc", marginTop: 3 }}>
-                      {slot.emoji} {slot.title}
-                    </div>
-                    <div style={{ fontSize: 10, color: "#94a3b8", marginTop: 2, display: "flex", alignItems: "center", gap: 4 }}>
-                      <MapPin size={10} color={dist.accent} /> {slot.location}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
+            {snapshot&&<DailyItinerary agent={agent} snapshot={snapshot} history={dailyPlan} nowLabel={nowLabel}/>}
             {/* Multi-Round Reflections Stream */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: "#c084fc", display: "inline-flex", alignItems: "center", gap: 4 }}>

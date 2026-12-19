@@ -1,9 +1,13 @@
 import {Html} from "@react-three/drei";
+import {TrafficLights} from "./TrafficLights";
 import {PublicSquare,DistrictLandmarks} from "./PublicSquare";
 import {Storefronts} from "./Storefronts";
 import { WORLD_DISTRICTS, type DistrictId } from "@eden/shared";
 import { useEdenStore } from "../store";
 import { Trees, type Tree } from "./Vegetation";
+import {Beachgoers} from "./Beachgoers";
+import {ShoreHotels} from "./ShoreHotels";
+import {BayHouse} from "./BayHouse";
 import { Skyline } from "./Skyline";
 import { Marina } from "./Marina";
 import { Port } from "./Port";
@@ -11,7 +15,7 @@ import { WaterfrontSurfaces } from "./Ocean";
 
 const PALM_TREES: Array<[number, number, number]> = [
   [-28, 33, 0.2],
-  [-20, 33.5, -0.15],
+  [-20.86, 34.55, -0.15],
   [-12, 33.5, 0.25],
   [-4, 33.5, -0.22],
   [4, 33.5, 0.18],
@@ -102,6 +106,9 @@ export function EdenCityWorld() {
       })}
 
       <Skyline />
+      <BayHouse/>
+      <ShoreHotels/>
+      <Beachgoers/>
 
       <Trees trees={palms} type="palm" />
 
@@ -109,6 +116,7 @@ export function EdenCityWorld() {
       <Marina />
       <Port />
       <PublicSquare/>
+      <TrafficLights/>
       <Storefronts/>
       <DistrictLandmarks />
       {showLabels&& <PropertySignposts showLabels={showLabels} />}

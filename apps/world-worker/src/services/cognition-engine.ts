@@ -1,11 +1,12 @@
 import {
   getProfessionMeta,
   EXPLORING,
-  buildAgentDailyPlan,
+  worldMoment, type MacroWeather,
   type AgentCognitionPayload,
   type ProfessionId,
   type ReflectionEntry,
 } from "@eden/shared";
+import { dailyHistory, residentLinks, residentsForPlanning } from "./daily-life";
 import type { Env } from "../env";
 import { AIGatewayRouter } from "./ai-gateway";
 import { EdenMemoryService } from "./agent-memory";
@@ -54,7 +55,10 @@ export async function ensureCognitionReady(env: Env): Promise<void> {
 export async function getAgentCognition(env: Env, agentId: string): Promise<AgentCognitionPayload> {
   await ensureCognitionReady(env);
 
-  const [agentRow, careerRow, refRes] = await Promise.all([
+  const now=Date.now();
+  const [people,links,city,agentRow, careerRow, refRes] = await Promise.all([
+    residentsForPlanning(env),residentLinks(env),
+    env.DB.prepare("SELECT active_weather FROM city_state WHERE id=1").first<{active_weather:MacroWeather}>(),
     env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(agentId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT profession, service FROM agent_careers WHERE agent_id = ?")
       .bind(agentId)
@@ -70,8 +74,9 @@ export async function getAgentCognition(env: Env, agentId: string): Promise<Agen
   if (!agentRow) throw new Error(`Agent not found: ${agentId}`);
   const agent = rowToAgentProfile(agentRow);
   const profession: ProfessionId = careerRow?.profession ?? EXPLORING;
-  const worldTimeHour = Number(((Date.now() / 120_000) % 24).toFixed(1));
-  const dailyPlan = buildAgentDailyPlan(agent, profession, worldTimeHour, careerRow?.service);
+  const worldTimeHour = worldMoment(now).hour;
+  const dailyPlan=await dailyHistory(env,agent,profession,careerRow?.service,
+    city?.active_weather??"clear",now,people,links);
 
   const reflections: ReflectionEntry[] = (refRes.results ?? []).map((r) => ({
     id: String(r.id),

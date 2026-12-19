@@ -37,7 +37,7 @@ export function findView(body:WalkerPose,layout:Walkways,mobile:boolean,previous
       if(!unobstructed(body,eye,layout.scenery))cost+=16;
       if(cost>=best)continue;
       for(const person of livePedestrians.values()){
-        if(person===body)continue;
+        if(person===body||Math.abs(person.y-body.y)>.67)continue;
         const dx=person.x-body.x+.18*person.speed*Math.sin(person.yaw);
         const dz=person.z-body.z+.18*person.speed*Math.cos(person.yaw);
         const forward=dx*x+dz*z;
@@ -45,6 +45,7 @@ export function findView(body:WalkerPose,layout:Walkways,mobile:boolean,previous
         cost+=Math.max(0,.68-Math.abs(dx*z-dz*x))*6;
       }
       for(const car of LIVE_VEHICLES.values()){
+        if(body.vehicleId===car.id)continue;
         const dx=car.x-body.x+car.vx*.21,dz=car.z-body.z+car.vz*.21;
         const forward=dx*x+dz*z;
         if(forward<.5||forward>radius+1.97)continue;

@@ -1,5 +1,6 @@
 import {
   BIOME_META,
+  computeFrontierSpiralCoords,
   BIOME_TYPES,
   type BiomeType,
   type MapSectorRecord,
@@ -36,39 +37,7 @@ const SECTOR_SUFFIXES: Record<BiomeType, string[]> = {
   crystal_mesa: ["晶石台地", "算力圣山", "紫晶高原", "星陨秘境"],
 };
 
-/**
- * Deterministic infinite outward spiral coordinate generator around Eden City.
- * Ring 1 sits cleanly outside the core city (|x| or |z| = 2 grid units -> ±78m),
- * Ring 2 at ±117m, Ring 3 at ±156m, expanding endlessly with zero overlap!
- */
-export function computeFrontierSpiralCoords(sectorIndex: number): {
-  gridX: number;
-  gridZ: number;
-  centerX: number;
-  centerZ: number;
-  size: number;
-} {
-  // Ordered spiral coordinates starting from Ring 2 (radius 2 around core city [-1..1, -1..1])
-  const ringOrder: Array<[number, number]> = [];
-  let ring = 2;
-  while (ringOrder.length <= sectorIndex + 2) {
-    // East edge (north to south, skipping deep south ocean pier z=+2)
-    for (let z = -ring; z <= ring; z++) ringOrder.push([ring, z]);
-    // North edge (east-1 to west)
-    for (let x = ring - 1; x >= -ring; x--) ringOrder.push([x, -ring]);
-    // West edge (north+1 to south)
-    for (let z = -ring + 1; z <= ring; z++) ringOrder.push([-ring, z]);
-    // South ocean archipelago edge (west+1 to east-1, offset slightly further south for ocean clearance)
-    for (let x = -ring + 1; x <= ring - 1; x++) ringOrder.push([x, ring]);
-    ring += 1;
-  }
-
-  const [gridX, gridZ] = ringOrder[sectorIndex];
-  const spacing = 40;
-  const centerX = gridX * spacing;
-  const centerZ = gridZ > 0 ? gridZ * spacing + 14 : gridZ * spacing;
-  return { gridX, gridZ, centerX, centerZ, size: 34 };
-}
+export {computeFrontierSpiralCoords};
 
 export async function ensureFrontierReady(env: Env): Promise<void> {
   if (!frontierTableReady) {
@@ -167,7 +136,13 @@ export async function pioneerNewMapSector(
     ).first<{ id: string; name: string }>();
   }
 
-  const coords = computeFrontierSpiralCoords(nextIndex);
+  // Existing worlds can have islands from the earlier, unrestricted spiral.
+  // Retain those grants and take the first unoccupied site on the new chart.
+  const {results}=await env.DB.prepare("SELECT grid_x,grid_z FROM map_sectors").all<{grid_x:number;grid_z:number}>();
+  const occupied=new Set(results.map(s=>s.grid_x+","+s.grid_z));
+  let spot=nextIndex;
+  let coords=computeFrontierSpiralCoords(spot);
+  while(occupied.has(coords.gridX+","+coords.gridZ))coords=computeFrontierSpiralCoords(++spot);
   // South ocean frontier prefers coastal archipelago / industrial port; north/east/west rotates across rich land biomes
   const biome: BiomeType =
     params?.biome ??

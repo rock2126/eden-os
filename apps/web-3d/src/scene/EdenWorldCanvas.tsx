@@ -1,3 +1,7 @@
+import {GRAVITY} from "./worldPhysics";
+import {dragLens,resetLens,tourFrame} from "./tourCamera";
+import {DockWorkers} from "./Quayside";
+import {fishingTrip} from "./seamanship";
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
@@ -6,6 +10,7 @@ import { Bloom, EffectComposer, SMAA, N8AO, ToneMapping } from "@react-three/pos
 import { BlendFunction, SMAAPreset, ToneMappingMode } from "postprocessing";
 import { Atmosphere } from "./Atmosphere";
 import * as THREE from "three";
+import { APARTMENTS, LIFT, hotels, hotelBed } from "@eden/shared";
 import { CAMERA_PRESETS, useEdenStore } from "../store";
 import { EdenCityWorld } from "./EdenCityWorld";
 import { EcoFarmAndBuilds3D } from "./EcoFarmAndBuilds3D";
@@ -30,6 +35,15 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
   const snapshot = useEdenStore((s) => s.snapshot);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const cameraMode = useEdenStore((s) => s.cameraMode);
+  const scenicView=useEdenStore(s=>s.scenicView);
+  const lastTour=useRef("");
+  const lens=useRef(resetLens());
+  const canvas=useThree(s=>s.gl.domElement);
+  useEffect(()=>{
+    if(cameraMode!=="tour")return;
+    lens.current=resetLens();
+    return dragLens(canvas,lens.current);
+  },[canvas,cameraMode,scenicView]);
   const cameraPreset = useEdenStore((s) => s.cameraPreset);
   const cameraFlyTarget = useEdenStore((s) => s.cameraFlyTarget);
   const cameraFlyNonce = useEdenStore((s) => s.cameraFlyNonce);
@@ -53,6 +67,59 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     const body=livePedestrians.get(id);
     if(!body)return false;
     const mobile=size.width<=820;
+    const sheet=mobile&&!cleanView;
+    if(body.liftFloor!=null&&Math.abs(body.z-LIFT.z)<1.5){
+      const lead=Math.min(body.z+.811,LIFT.z+.87);
+      desiredCam.set(LIFT.x+.73,body.y+1.88,lead);
+      desiredTarget.set(LIFT.x,body.y+(sheet?.925:1.32),body.z);
+      return true;
+    }
+    const hotel=body.seatId?.startsWith("hotel/")&&hotels.find(h=>body.seatId?.startsWith("hotel/"+h.id+"/"));
+    if(hotel){
+      const resting=body.lying??0;
+      const sign=body.x>hotel.x?1:-1;
+      if(!body.lying&&body.seatId?.includes("/tea/")){
+        desiredCam.set(hotel.x-sign*(mobile?1.728:.211),1.531,hotel.z-(mobile?.146:2.099));
+        desiredTarget.set(hotel.x+sign*(mobile?1.812:0),sheet?.759:1.214,hotel.z+1.603);
+        return true;
+      }
+      const x=hotel.x+sign*(resting*(mobile?.48:1.923)+(1-resting)*.184);
+      desiredCam.set(x,1.649+resting*1.097,hotel.z+2.326-resting*2.669);
+      desiredTarget.set(hotel.x+sign*(1-resting)*(mobile?1.81:.31),1.29-resting*.463-(sheet?.409:0),
+        hotel.z+(hotelBed.z-.17)*resting);
+      return true;
+    }
+    if(body.apartment){
+      const room=(body.apartment%100)-1;
+      const side=room%2?1:-1,wing=room<2?-1:1;
+      const h=body.y;
+      const edge=APARTMENTS.x+side;
+      if(body.inHall&&Math.abs(body.x-APARTMENTS.x)<1.02){
+        desiredCam.set(APARTMENTS.x+.36,h+1.84,Math.min(APARTMENTS.z+3.55,body.z+1.92));
+        desiredTarget.set(body.x,h+(sheet?.717:1.15),body.z);
+      }else if(body.lying||Math.abs(body.x-APARTMENTS.x)>2.21){
+        desiredCam.set(edge+side*.124,h+2.169,APARTMENTS.z+wing*1.477);
+        desiredTarget.set(body.x,h+(sheet?.331:.727),body.z+wing*.209);
+      }else{
+        desiredCam.set(APARTMENTS.x+side*3.47,h+1.58,APARTMENTS.z+wing*2.926);
+        desiredTarget.set(body.x,h+(sheet?.454:1.022),body.z+wing*.117);
+      }
+      return true;
+    }
+    if(body.vehicleId==="trawler"){
+      const {boat}=fishingTrip;
+      const angle=boat.yaw+2.342;
+      desiredCam.set(body.x+4.816*Math.sin(angle),body.y+2.481,body.z+4.816*Math.cos(angle));
+      desiredTarget.set(body.x,body.y+(sheet?.212:.953),body.z);
+      return true;
+    }
+    if(body.vehicleId){
+      const yaw=body.yaw-.825;
+      const ahead=body.driving??0;
+      desiredCam.set(body.x+3.61*Math.sin(yaw),body.y+1.827,body.z+3.61*Math.cos(yaw));
+      desiredTarget.set(body.x+.56*ahead*Math.sin(body.yaw),body.y+(sheet?.062:.846),body.z+.56*ahead*Math.cos(body.yaw));
+      return true;
+    }
     const previous=lastView.current;
     if(previous.id!==id||previous.checkAt<time){
       const chosen=findView(body,layout,mobile,previous.id===id?previous.angle:undefined);
@@ -62,7 +129,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     const x=Math.sin(angle),z=Math.cos(angle);
     const offset=mobile||cleanView?0:radius*Math.min(.33,165/size.height);
     const fov=camera instanceof THREE.PerspectiveCamera?camera.getEffectiveFOV():58;
-    const {height,aim}=followFrame(radius,body.headY??1.64,fov,size.height,
+    const {height,aim}=followFrame(radius,(body.headY??1.64)-.43*(body.sitting??0),fov,size.height,
       mobile&&!cleanView,cleanView?0:topBarBottom.current);
     desiredCam.set(body.x+x*radius,body.y+height,body.z+z*radius);
     desiredTarget.set(body.x+z*offset,body.y+aim,body.z-x*offset);
@@ -71,7 +138,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
 
   // Trigger smooth cinematic fly-to whenever the user selects a preset or clicks a 3D landmark/building/resident
   useEffect(() => {
-    if (cameraMode === "first_person") return;
+    if (cameraMode === "first_person"||cameraMode==="tour") return;
     if (cameraFlyTarget && cameraFlyTarget.pos !== CAMERA_PRESETS[cameraPreset].pos) {
       desiredCam.set(...cameraFlyTarget.pos);
       desiredTarget.set(...cameraFlyTarget.target);
@@ -87,7 +154,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
       desiredTarget.set(-7,16,-5);
     }else if(isPortrait)desiredCam.sub(desiredTarget).multiplyScalar(1.44).add(desiredTarget);
     isFlying.current = true;
-  }, [cameraPreset, cameraFlyTarget, cameraFlyNonce, desiredCam, desiredTarget, isPortrait, cameraMode === "first_person"]);
+  }, [cameraPreset, cameraFlyTarget, cameraFlyNonce, desiredCam, desiredTarget, isPortrait, cameraMode === "first_person",cameraMode==="tour"]);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(0.05, delta);
@@ -118,13 +185,41 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
       return;
     }
 
-    if (cameraMode === "first_person" || !controlsRef.current) return;
+    if(cameraMode==="tour"){
+      isFlying.current=false;
+      tourFrame(scenicView,clock.elapsedTime,snapshot?.cityState.activeWeather??"clear",isPortrait,desiredCam,desiredTarget,lens.current,size.width/size.height);
+      const alpha=lastTour.current!==scenicView?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
+      camera.position.lerp(desiredCam,alpha);
+      lookAtVec.lerp(desiredTarget,alpha);
+      camera.lookAt(lookAtVec);
+      controlsRef.current?.target.copy(lookAtVec);
+      lastTour.current=scenicView;
+      return;
+    }
+    if(cameraMode==="first_person"||!controlsRef.current){lastTour.current="";return;}
+    if(lastTour.current){
+      // Cut back from the ocean so the return path cannot cross the seabed
+      // or an intervening building. Ordinary in-city transitions still fly.
+      lastTour.current="";
+      if(cameraMode==="follow"&&selectedAgentId)followResident(selectedAgentId,clock.elapsedTime);
+      else if(!isFlying.current){
+        desiredCam.set(...CAMERA_PRESETS[cameraPreset].pos);
+        desiredTarget.set(...CAMERA_PRESETS[cameraPreset].target);
+      }
+      camera.position.copy(desiredCam);
+      controlsRef.current.target.copy(desiredTarget);
+      controlsRef.current.update();
+    }
 
     if (cameraMode === "follow" && selectedAgentId && snapshot) {
       isFlying.current = false;
       if (followResident(selectedAgentId,clock.elapsedTime)) {
-        controlsRef.current.target.lerp(desiredTarget,1-Math.exp(-dt*5.4));
-        camera.position.lerp(desiredCam,1-Math.exp(-dt*4.7));
+        const body=livePedestrians.get(selectedAgentId);
+        const lift=body?.liftFloor!=null;
+        const response=lift?28:body?.vehicleId?9.3:5.46;
+        const alpha=1-Math.exp(-dt*response);
+        controlsRef.current.target.lerp(desiredTarget,alpha);
+        camera.position.lerp(desiredCam,alpha);
         controlsRef.current.update();
       }
       return;
@@ -141,7 +236,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
         isFlying.current = false;
       }
     }
-  });
+  },-.2);
 
   if (cameraMode === "first_person" && gamePhase === "playing") return null;
 
@@ -151,7 +246,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      enabled={gamePhase === "playing"}
+      enabled={gamePhase === "playing"&&cameraMode!=="tour"}
       enableDamping
       dampingFactor={0.06}
       rotateSpeed={isMobile ? 0.72 : 1.0}
@@ -161,7 +256,7 @@ function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:
         ONE: THREE.TOUCH.ROTATE,
         TWO: THREE.TOUCH.DOLLY_PAN,
       }}
-      minDistance={1.22}
+      minDistance={cameraMode==="follow"?.71:1.22}
       maxDistance={720}
       maxPolarAngle={Math.PI / 2.002}
       onStart={() => {
@@ -244,7 +339,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       style={{ width: "100%", height: "100%" }}
       onPointerMissed={() => {
         const st = useEdenStore.getState();
-        if (st.gamePhase === "playing" && st.cameraMode !== "first_person") {
+        if (st.gamePhase === "playing" && st.cameraMode !== "first_person"&&st.cameraMode!=="tour") {
           selectAgent(null, false);
         }
       }}
@@ -263,7 +358,7 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       <WalkableInteriors />
       <EcoFarmAndBuilds3D />
       <Suspense fallback={null}>
-        <Physics gravity={[0, -18, 0]}>
+        <Physics gravity={[0, GRAVITY, 0]}>
           <PhysicsWorldProps />
           <ProceduralFrontier3D />
           <TrafficSystem />
@@ -273,9 +368,10 @@ export function EdenWorldCanvas({onReady,cleanView}:{onReady:()=>void;cleanView:
       <ParticleEffects />
       <WeatherEffects />
       <AmbientCitizenSystem layout={layout}/>
+      <DockWorkers layout={layout}/>
 
       {livingAgents.map((agent,index) => (
-        <AgentAvatar
+        <AgentAvatar clean={cleanView}
           key={agent.id}
           agent={agent}
           destination={destinations[index]} layout={layout}

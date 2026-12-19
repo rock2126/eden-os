@@ -1,0 +1,19 @@
+EdenOS · Coast
+The adult visitors use MakeHuman and MPFB system assets (CC0 1.0).
+https://static.makehumancommunity.org/about/license.html
+
+The following garments come from the MakeHuman Community asset pack
+https://static.makehumancommunity.org/assets/assetpacks/underwear02.html
+The license and author recorded in each .mhclo file apply.
+
+maris.glb     F_Bikini_01, Mindfront (Sweden) · CC BY 4.0
+coral.glb     Frill Bikini top and bottom, punkduck · CC BY 4.0
+dune.glb      Bandeau Bikini top and bottom, punkduck · CC BY 3.0
+lagoon.glb    Bikini 02 top and bottom, punkduck · CC BY 3.0
+
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/licenses/by/3.0/
+
+Adaptations by EdenOS include fitting, skinning, combined meshes, atlas
+packing, level-of-detail reduction, material variation and animation.
+No endorsement by the original artists is implied.

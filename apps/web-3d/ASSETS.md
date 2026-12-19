@@ -18,6 +18,37 @@ These materials are local WebP derivatives of [Poly Haven CC0 assets](https://po
 
 `ripples.webp` is generated from a periodic sum of 280 directional waves. Red and green store signed slope components around 0.5. Blue stores a phase-shifted height signal for the foam.
 
+### Detail textures
+
+The paired local atlases `details.webp` and `details-nr.webp` hold colour variation, OpenGL normals and roughness. The shader samples the tiles in object metres so the grain stays attached to moving boats. `dunes` and `wash` each have a separate normal map on the beach.
+
+| Tile or file | Poly Haven original | Contributors |
+| --- | --- | --- |
+| 0 | [Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) | Dimitrios Savva, Rico Cilliers |
+| 1 | [European Walnut Veneer 04](https://polyhaven.com/a/european_walnut_veneer_04) | Jenelle van Heerden |
+| 2 | [Concrete Wall 006](https://polyhaven.com/a/concrete_wall_006) | Dario Barresi, Charlotte Baglioni |
+| 3 | [Grey Plaster 02](https://polyhaven.com/a/grey_plaster_02) | Rob Tuytel |
+| 4 | [Marble 01](https://polyhaven.com/a/marble_01) | Rob Tuytel |
+| 5 | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) | Rob Tuytel |
+| 6 | [Rusty Painted Metal](https://polyhaven.com/a/rusty_painted_metal) | Amal Kumar |
+| 7 | [Palm Tree Bark](https://polyhaven.com/a/palm_tree_bark) | Dimitrios Savva, Rico Cilliers |
+| 8 | [White Plaster 02](https://polyhaven.com/a/white_plaster_02) | Rob Tuytel |
+| 9 | [Terry Cloth](https://polyhaven.com/a/terry_cloth) | colormass, Rico Cilliers |
+| 10 | [Brown Leather](https://polyhaven.com/a/brown_leather) | Rob Tuytel |
+| 11 | [Brick Wall 005](https://polyhaven.com/a/brick_wall_005) | Dario Barresi, Dimitrios Savva |
+| 12 | [Granite Tile 02](https://polyhaven.com/a/granite_tile_02) | Charlotte Baglioni |
+| 13 | [Seaside Rock](https://polyhaven.com/a/seaside_rock) | Dimitrios Savva |
+| 14 | [Palm Bark](https://polyhaven.com/a/palm_bark) | Charlotte Baglioni |
+| 15 | [Oak Wood Planks](https://polyhaven.com/a/oak_wood_planks) | Dimitrios Savva |
+| dunes | [Dense Sand](https://polyhaven.com/a/dense_sand) | Dimitrios Savva |
+| wash | [Damp Beach Sand](https://polyhaven.com/a/damp_beach_sand) | Dimitrios Savva |
+
+To rebuild these maps, supply the 1K JPGs as `ID_Diffuse.jpg`, `ID_nor_gl.jpg` and `ID_Rough.jpg` in one folder, then run `node scripts/surfaces.mjs /path/to/textures` in `apps/web-3d`. The sand sets need only diffuse and normal. Run `node scripts/fronds.mjs` and `node scripts/sprigs.mjs` to draw the original palm leaflets, broadleaf branches and flowers. No source images have to be fetched at runtime.
+
+### Tower glazing
+
+`interiors.webp` is an original AI-generated atlas of nine empty rooms, each 418 × 418 pixels. Upper floors project the view ray into a recessed box behind a pair of panes. The main towers also test reflected rays against the nearby building envelopes. Those reflections approximate the silhouettes and window lights. The accessible hotel lobbies, furnished suites and public rooms use separate 3D geometry.
+
 ## Residents
 
 The 24 fully clothed adult characters in `public/residents/` are local derivatives of the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) and the base mesh, morph targets, skin weights and skeleton from [MPFB data](https://github.com/makehumancommunity/mpfb2/tree/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data). See [MakeHuman asset packs](https://static.makehumancommunity.org/assets/assetpacks.html) and the [CC0 asset and export terms](https://static.makehumancommunity.org/about/license.html). Portraits are rendered from the same models.
@@ -45,3 +76,13 @@ Use **1–8** for camera presets, **V** for street level, **L** for labels and *
 Local derivatives of the CC0 vehicles from Tevy include [Family Sedan](https://tevy.dev/models/family-sedan), [Electric GT](https://tevy.dev/models/electric-gt), [SUV](https://tevy.dev/models/suv), [Hatchback](https://tevy.dev/models/hatchback), [Yellow Taxi](https://tevy.dev/models/yellow-taxi), [Pickup Truck](https://tevy.dev/models/pickup-truck) and [Farm Tractor](https://tevy.dev/models/farm-tractor).
 
 The local GLBs preserve metric wheel pivots, bake occlusion and trim color into the geometry and store roughness, metalness and paint/lamp selection in `_FINISH`. The wheels rotate by distance, independently from steering and suspension. Texture data is encoded in WebP.
+
+## Motion, faces and the coast
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+The locomotion samples are derived from [CMU Graphics Lab](https://mocap.cs.cmu.edu/) trials 07_01, 07_05, 07_12, 16_47 and 16_45. The bake discards translation, fits periodic joint curves and retains phase information for contact IK. The shipped file contains derived curves. The original database files are not distributed. See `scripts/bake-locomotion.py`.
+
+The face atlas in `public/materials/faces.webp` combines CC0 MakeHuman system skin maps with skin detail from an original AI-generated sheet of 16 fictional adult faces (`scripts/materials/complexions.png`). The offline bake aligns each tile to UV landmarks. The eye opening, gaze and blinks come from the live rig. To regenerate the atlas and the optional close-up clothing maps, run `node scripts/face-atlas.mjs /path/to/MakeHuman/assets` and `node scripts/wardrobe.mjs /path/to/MakeHuman/assets`. The source list is in `scripts/face-sources.json`.
+
+Four adult beach visitors have a separate wardrobe and are excluded from the inheritance pool. See the [asset credits](public/visitors/credits.txt) for the original garments by Mindfront and punkduck, the applicable CC BY 4.0 or CC BY 3.0 licenses and details of the changes. Each GLB also carries its clothing attribution.

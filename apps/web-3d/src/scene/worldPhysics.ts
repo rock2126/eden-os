@@ -1,3 +1,6 @@
+import {bayHeight,westNear} from "./westBay";
+import {beachFurniture} from "./coastLayout";
+import { APARTMENTS, FISH_PIER, benches, hotels, hotelBed, hotelSeat } from "@eden/shared";
 import { inStreet,streets,farmRails } from "./streetLayout";
 import { ISLANDS, beachHeight, eastHeight, islandHeight, northHeight, westDeckHeight, pierHeight, smooth } from "./terrain";
 import type { BuiltStructureRecord, FarmPlotRecord, MacroWeather, MapSectorRecord } from "@eden/shared";
@@ -11,6 +14,7 @@ export interface BuildingSpec {
   theme: "cyan" | "pink" | "amber";
   neon: string;
   hasHelipad?: boolean;
+  openLobby?: boolean;
 }
 
 export interface AabbCollider {
@@ -38,12 +42,11 @@ export const SKYLINE_BUILDINGS: BuildingSpec[] = [
   { x: -39, z: -27.9, w: 8.8, h: 44, d: 8.2, theme: "amber", neon: "#f59e0b" },
 
   // Starlight Beachfront Southwest Art Deco Hotels
-  { x: -29, z: 12, w: 6.8, h: 24, d: 6.8, theme: "pink", neon: "#f472b6" },
   { x: -39, z: 11.86, w: 7.2, h: 30, d: 6.6, theme: "cyan", neon: "#ec4899" },
-  { x: -20, z: 21.65, w: 5.8, h: 17, d: 5.35, theme: "pink", neon: "#f472b6" },
+  { ...hotels[0], openLobby:true, h:17, theme: "pink", neon: "#f472b6" },
 
   // South Central Oceanfront Boutique Tower
-  { x: 12.1, z: 22, w: 5.92, h: 19, d: 5.15, theme: "pink", neon: "#e879f9" },
+  { ...hotels[1], openLobby:true, h:19, theme: "pink", neon: "#e879f9" },
 
   // Far North Downtown Financial Skyline Backdrop
   { x: -12, z: -39, w: 8.4, h: 46, d: 8.2, theme: "cyan", neon: "#38bdf8", hasHelipad: true },
@@ -68,10 +71,19 @@ export interface EnterableInteriorSpec {
 }
 
 /**
- * 3 Furnished Open-Door Walkable Interiors in Eden City:
+ * Furnished Open-Door Walkable Interiors in Eden City:
  * Front south walls have a 2.5m wide open doorway so players can walk seamlessly indoors!
  */
 export const ENTERABLE_INTERIORS: EnterableInteriorSpec[] = [
+  ...hotels.map((h):EnterableInteriorSpec=>({
+    id:"hotel-"+h.id,name:h.sign,zhName:h.name,accent:h.accent,cx:h.x,cz:h.z,w:h.w,d:h.d,h:3.7,
+    doorWidth:2.62,doorPos:[h.x,h.z+h.d/2+.39]
+  })),
+  {
+    id:"interior-lobby",name:"Bay House",zhName:"海湾公馆大厅",accent:"#d8aa6b",
+    cx:APARTMENTS.x,cz:APARTMENTS.z,w:APARTMENTS.width,d:APARTMENTS.depth,h:APARTMENTS.lobbyHeight,
+    doorWidth:2.8,doorPos:[APARTMENTS.x,APARTMENTS.z+APARTMENTS.depth/2+1.2],
+  },
   {
     id: "interior-cafe",
     name: "Starlight Cyber Cafe",
@@ -141,26 +153,47 @@ export function getActiveInterior(x: number, z: number): EnterableInteriorSpec |
   return null;
 }
 
+// Leave the same aisle between table and bed in both hotel rooms.
+export const hotelTable={x:2.318,z:.777,radius:.245,height:.543};
+
 /**
  * Static world solid AABB colliders (skyscraper podiums, countryside barn, tractor, harbor containers, hollow interior walls).
  */
 export const roomFurniture=[
+  ...beachFurniture,
+  [-56.7,37.107,1.895,2.116,2],
+  [-35.617,37.69,2.47,1.706,1.43],
+  [FISH_PIER.x+.63,46.849,.711,.878,.862],
+  [FISH_PIER.x+.616,47.539,.193,.193,3.01],
+  ...[[-52.174,35.14],[-50.415,38.944],[-47.36,36.927],[-59.976,37.87]].map(([x,z])=>[x,z,.721,.876,1.194]),
+  ...hotels.flatMap(h=>[
+    [h.x,h.z+hotelBed.z,hotelBed.width,hotelBed.depth,.67],
+    ...[-1,1].flatMap(side=>[
+      [h.x+side*(hotelSeat.x+.1),h.z+hotelSeat.z,.887,.981,1.04],
+      [h.x+side*1.64,h.z-1.874,.688,.607,.644],
+      [h.x+side*hotelTable.x,h.z+hotelTable.z,2*hotelTable.radius,2*hotelTable.radius,hotelTable.height],
+      [h.x+side*2.53,h.z-.274,.43,1.22,1.711]
+    ])
+  ]),
+  ...benches.map(b=>Math.abs(Math.sin(b.yaw))>.5?[b.x,b.z,.63,2.24,1.01]:[b.x,b.z,2.24,.63,1.01]),
+  [-30.12,9.42,.16,1.92,2.92],[-27.88,9.42,.16,1.92,2.92],
+  [-31.99,9.53,1.15,.85,1.42],[-26.05,9.53,1.15,.85,1.42],
   [-11,11.5,5.73,1.11,1.27],[-13.15,14.2,1.16,1.98,.96],[-8.85,14.2,1.16,1.98,.96],
-  [8.9,11.86,3.2,1.33,1.28],[8.9,13.29,1.7,.82,.64],[12.5,14.3,1.95,1.18,.85],
+  [8.9,11.86,3.2,1.33,1.28],[8.9,13.71,1.7,.68,.64],[12.5,14.3,1.95,1.18,.85],
   [12,-12.3,5.32,1.89,1.79],[9.3,-14.2,.88,.94,1.36],
   // Leaf clusters reach eye level next to the front glazing.
-  ...ENTERABLE_INTERIORS.flatMap(room=>[-1,1].map(side=>[
+  ...ENTERABLE_INTERIORS.filter(r=>!r.id.startsWith("hotel-")).flatMap(room=>[-1,1].map(side=>[
     room.cx+side*(room.w/2-.57),room.cz+room.d/2-.78,.82,.82,1.52,
   ])),
   // Full-height bookcases behind the desks and sofas.
-  ...ENTERABLE_INTERIORS.flatMap(room=>[-1,1].map(side=>[
+  ...ENTERABLE_INTERIORS.filter(r=>!r.id.startsWith("hotel-")).flatMap(room=>[-1,1].map(side=>[
     room.cx+side*2.55,room.cz-room.d/2+.35,1.49,.55,2.6,
   ])),
 ];
 export const furnitureColliders=roomFurniture.map(([x,z,w,d])=>({minX:x-w*.5,maxX:x+w*.5,minZ:z-d*.5,maxZ:z+d*.5}));
 
 export const STATIC_COLLIDERS: AabbCollider[] = [
-  ...SKYLINE_BUILDINGS.map((b) => ({
+  ...SKYLINE_BUILDINGS.filter(b=>!b.openLobby).map((b) => ({
     minX: b.x - (b.w + 1.1) / 2,
     maxX: b.x + (b.w + 1.1) / 2,
     minZ: b.z - (b.d + 1.1) / 2,
@@ -183,14 +216,16 @@ export const STATIC_COLLIDERS: AabbCollider[] = [
 
 const fixedWalkObstacles=[...STATIC_COLLIDERS,...furnitureColliders];
 
-export const GRAVITY = -24.0; // m/s^2 tuned for crisp responsive human jump feel
-export const JUMP_VELOCITY = 8.8; // m/s (~1.61m jump apex)
-export const WORLD_BOUNDS = { minX: -375, maxX: 375, minZ: -325, maxZ: 275 };
+export const GRAVITY = -9.81;
+export const JUMP_VELOCITY = 3.41; // ~0.59 m above take-off
+export const WORLD_BOUNDS = { minX: -543.5, maxX: 375, minZ: -325, maxZ: 275 };
 
 
 
 // Main bridges and highway decks may run above a newly registered district.
+export const onFishingPier=(x:number,z:number)=>Math.abs(x-FISH_PIER.x)<=FISH_PIER.width/2&&z>=40.71&&z<=FISH_PIER.end;
 function roadElevation(x:number,z:number):number|undefined{
+  if(onFishingPier(x,z))return FISH_PIER.deck;
   if(x>=-235&&x<=-55&&Math.abs(z-18)<=4.54)return westDeckHeight(x);
   if(Math.abs(x-6)<=(z<63?2.2:2.8)&&z>=40.93&&z<=163)return pierHeight(z);
   if(Math.abs(x)<=5.25&&z>=-332.5&&z<=-47.5)return .2;
@@ -217,9 +252,8 @@ export function frontierHeight(x:number,z:number,sector:MapSectorRecord){
 export function isOnOpenWorldLand(x: number, z: number): { land: boolean; height: number } {
   const road=roadElevation(x,z);
   if(road!==undefined)return {land:true,height:road};
-  if (x >= -382 && x <= -228 && z >= -70 && z <= 94) {
-    return { land: true, height: 0.8 };
-  }
+  const bay=bayHeight(x,z);
+  if(bay!==undefined)return {land:true,height:bay};
   // Southern Tropical Coral Atolls
   for (const isl of ISLANDS) {
     if (Math.hypot(x - isl.x, z - isl.z) < isl.r * 1.3) {
@@ -322,7 +356,7 @@ export function getGroundHeight(
   farmPlots?: FarmPlotRecord[],
   mapSectors?: MapSectorRecord[]
 ): number {
-  // Inside one of the 3 walkable furnished interiors: raised hardwood/tile slab
+  // Inside one of the walkable furnished interiors: raised hardwood/tile slab
   if (getActiveInterior(x, z)) {
     return 0.14;
   }
@@ -364,8 +398,9 @@ export function getGroundHeight(
   if(x>=23&&x<=47&&z>=.5&&z<=22.5)return .034;
 
   // Gentle coastal sandy beach descent toward shoreline
-  if (x < -38 && x >= -62 && z >= 34 && z <= 41) return -.053;
-  if (z > 33 && z <= 47) {
+  if(x>=-62&&x<=-34&&z>=33&&z<=41)return -.053;
+  if(x>=-62&&x<=-38&&z>=22.33&&z<33&&!inStreet(x,z))return -.053;
+  if (z > 33 && z <= 53) {
     return beachHeight(x,z);
   }
 
@@ -408,7 +443,7 @@ export function resolveHorizontalCollision(
   // Slide along the local shoreline. A step off a distant island must
   // never teleport the walker back to the city's beach.
   const dry = (px:number,pz:number) =>
-    (px>=-62&&px<=53&&pz>=-48&&pz<=46.2) ||
+    (px>=-62&&px<=53&&pz>=-48&&pz<=(px<=-33.41?40.913:46.2)) ||
     isOnOpenWorldLand(px,pz).land ||
     !!getActiveMapSector(px,pz,mapSectors) ||
     !!mapSectors?.some(s=>isPointOnBridge(px,pz,s,mapSectors).on);
@@ -420,9 +455,18 @@ export function resolveHorizontalCollision(
       else {rx=previous.x; rz=previous.z;}
     }else{
       rx=Math.max(-62,Math.min(53,rx));
-      rz=Math.max(-48,Math.min(46.2,rz));
+      rz=Math.max(-48,Math.min(rx<=-33.41?40.913:46.2,rz));
     }
     collided=true;
+  }
+
+  if(rx < -225){
+    for(const box of westNear(rx,rz)){
+      const hit=pushCircleOutOfAabb(rx,rz,radius,box);
+      if(hit.hit){
+        rx=hit.x;rz=hit.z;collided=true;
+      }
+    }
   }
 
   // Resolve against static building podiums
@@ -566,6 +610,12 @@ export interface LiveVehicleState {
   vx: number;
   vz: number;
   speed: number;
+  length?: number;
+  yaw?: number;
+  lane?:number;
+  distance?:number;
+  parked?:boolean;
+  crossingId?:string;
 }
 
 export const LIVE_VEHICLES = new Map<string, LiveVehicleState>();

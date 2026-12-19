@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import {ScenicButton,ScenicMenu} from "./ScenicMenu";
 import { EdenMark } from "./EdenMark";
 import { citizenCode } from "../residents";
 import {
@@ -74,6 +75,8 @@ const WEATHER_OPTIONS: Array<{
  * - Sims-style Simulation Speed Controls (Pause / 1x / 2x / Manual Step) + ⌘K Command Palette
  */
 export function TopBar() {
+  const [scenicOpen,setScenicOpen]=useState(false);
+  const scenic={open:scenicOpen,change:setScenicOpen};
   const snapshot = useEdenStore((s) => s.snapshot);
   const wsConnected = useEdenStore((s) => s.wsConnected);
   const busy = useEdenStore((s) => s.busy);
@@ -396,7 +399,8 @@ export function TopBar() {
 
       {/* Center: Segmented Camera Viewports + Dynamic Follow Pill + First-Person */}
       <div className="topbar-presets-wrap">
-        {followedAgent ? (
+        <ScenicButton {...scenic}/>
+        {cameraMode==="tour"?null:followedAgent ? (
           <div
             style={{
               display: "inline-flex",
@@ -609,6 +613,7 @@ export function TopBar() {
         </button>
       </div>
     </header>
+    {!activeModal&&<ScenicMenu {...scenic}/>}
 
     {/* Mobile Scrollable Quick Camera, Frontier Expand & Environment Pill Strip (<= 820px) with Swipe Hint Arrows */}
     {!activeModal && (
@@ -617,6 +622,7 @@ export function TopBar() {
         innerClassName="topbar-mobile-subbar-track"
         ariaLabel="快捷视角与环境控制栏"
       >
+        <ScenicButton {...scenic}/>
         {followedAgent && (
           <div
             style={{

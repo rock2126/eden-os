@@ -20,7 +20,7 @@ const OBSERVER_SPRINT = 19.5;
 
 /**
  * Physically-Grounded Human First-Person Observer Mode:
- * - True gravity (g = -24 m/s²), Spacebar jump, landing dip, and surface elevation (walk onto Pier, Plaza dais, Beach, Farm beds)
+ * - True gravity (g = -9.81 m/s²), Spacebar jump, landing dip, and surface elevation (walk onto Pier, Plaza dais, Beach, Farm beds)
  * - Smooth circle-vs-AABB wall sliding collision against skyscrapers, red barn, pickup truck, custom built 3D houses, and deep ocean
  * - WASD / Arrows to walk, Shift to sprint, Space to jump, mouse drag (or dblclick pointer lock) to look around, V / ESC to exit
  */
