@@ -776,6 +776,15 @@ select:focus {
   .topbar-telemetry-secondary {
     display: none;
   }
+  .topbar-clock-phase {
+    display: none;
+  }
+  .topbar-presets-wrap {
+    gap: 3px;
+  }
+  .topbar-presets-wrap .pill-btn {
+    padding: 0 7px !important;
+  }
 }
 
 @media (max-width: 1080px) {
@@ -952,7 +961,7 @@ select:focus {
   }
 
   .toast-stack-shell {
-    top: calc(max(8px, env(safe-area-inset-top)) + 92px);
+    top: max(6px, env(safe-area-inset-top));
     bottom: auto;
     max-width: calc(100vw - 20px);
   }

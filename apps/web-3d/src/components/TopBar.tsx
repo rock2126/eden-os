@@ -269,7 +269,7 @@ export function TopBar() {
         >
           <Clock size={11} color={phase.accent} />
           <strong style={{ color: "#f8fafc", fontFamily: "var(--font-mono)" }}>{formatWorldClock(worldHour)}</strong>
-          <span className="hide-on-xs" style={{ color: phase.accent, fontWeight: 700 }}>
+          <span className="hide-on-xs topbar-clock-phase" style={{ color: phase.accent, fontWeight: 700 }}>
             {phase.zhLabel}
           </span>
         </div>
@@ -360,12 +360,12 @@ export function TopBar() {
         {/* Compact Live Resident Count (visible down to 1080px desktop) */}
         <div
           className="topbar-telemetry-compact"
-          title={`活跃居民 ${stats?.activeAgents ?? 0} 位 · 休眠舱 ${stats?.hibernatedAgents ?? 0} 位 · 先贤祠 ${stats?.ascendedAgents ?? 0} 位（含 ${AMBIENT_CITIZEN_COUNT} 位街头路人）`}
+          title={`活跃居民 ${stats?.activeAgents ?? 0} 位 · 在世 ${stats?.totalPopulation ?? 0} 位 · 休眠舱 ${stats?.hibernatedAgents ?? 0} 位 · 先贤祠 ${stats?.ascendedAgents ?? 0} 位`}
           style={{ fontSize: 11, color: "#94a3b8", whiteSpace: "nowrap" }}
         >
           <span>
             居民 <strong style={{ color: "#f8fafc" }}>{stats?.activeAgents ?? 0}</strong>
-            <span style={{ color: "#64748b" }}>/{stats?.totalPopulation ?? 0}在世</span>
+            <span style={{ color: "#64748b" }}>/{stats?.totalPopulation ?? 0}</span>
           </span>
         </div>
 
