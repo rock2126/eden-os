@@ -1,4 +1,4 @@
-import {MathUtils,Vector3,Vector4,type SkinnedMesh} from "three";
+import {MathUtils,Vector3,Vector4} from "three";
 import {getActiveInterior} from "./worldPhysics";
 import type {Activity} from "./residentMotion";
 import type {WalkerPose} from "./pedestrians";
@@ -44,20 +44,4 @@ export function inRain(storm:boolean,position:Vector3,body?:Partial<WalkerPose>)
   if(!storm||body?.indoors||body?.inHall||body?.apartment||body?.liftFloor!=null)return false;
   const room=getActiveInterior(position.x,position.z);
   return !room||position.y>=room.h;
-}
-
-// Distances from the skin to joints use the fitted skeleton's metre scale.
-// The local axes are shared by the seam patterns and the exposed skin.
-export function skinLandmarks(mesh:SkinnedMesh){
-  const {bones,boneInverses}=mesh.skeleton;
-  const index=(name:string)=>bones.findIndex(b=>b.name===name);
-  const hips=boneInverses[index("Hips")];
-  const locate=(name:string)=>new Vector3().setFromMatrixPosition(boneInverses[index(name)].clone().invert())
-    .applyMatrix4(hips);
-  return {
-    uElbow:{value:locate("LeftForeArm")},
-    uWrist:{value:locate("LeftHand")},
-    uKnee:{value:locate("LeftLeg")},
-    uThroat:{value:locate("Neck")}
-  };
 }

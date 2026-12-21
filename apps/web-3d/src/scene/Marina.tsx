@@ -7,7 +7,6 @@ import {applyHull,buoyancy,courses,hull as makeHull,navigate,type Course} from "
 import {BoatWake} from "./BoatWake";
 import { useAtmosphere } from "./Atmosphere";
 import { MeshBuilder, ground, type XYZ } from "./geometry";
-import {SunDeck} from "./SunDeck";
 
 const ivory = "#f7f3e7", chrome = "#bdc8cf", navy = "#172a40", teak = "#b88054";
 const hull: [number,number][] = [
@@ -137,7 +136,6 @@ export const Marina=memo(function Marina(){
   const {lights}=useAtmosphere();
   return (<group>
     <mesh geometry={frame} receiveShadow castShadow><Surface kind="walnut" roughness={.68}/></mesh>
-    <SunDeck/>
     <mesh geometry={deck} position={[6,.575,53]} receiveShadow>
       <Surface kind="boards" vertexColors={false} roughness={.72} color="#a9917d"/>
     </mesh>

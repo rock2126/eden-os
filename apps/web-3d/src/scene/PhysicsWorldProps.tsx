@@ -3,11 +3,11 @@ import {beachBalls,sandCollider} from "./coastLayout";
 import {beachHeight} from "./terrain";
 import { useEffect,useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { TrimeshCollider, CuboidCollider, CylinderCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import { Physics, TrimeshCollider, CuboidCollider, CylinderCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import type { BuiltStructureRecord } from "@eden/shared";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
-import { useCityTextures } from "./cityTextures";
+import {Surface} from "./Surface";
 import { farmRails } from "./streetLayout";
 import { MeshBuilder } from "./geometry";
 import { getOceanWaveHeight,GRAVITY,roomFurniture, ENTERABLE_INTERIORS, SKYLINE_BUILDINGS } from "./worldPhysics";
@@ -59,7 +59,7 @@ const ROLLING_BARRELS: BarrelSpec[] = [
   { id: "bar-4", pos: [-45.5, 0.55, 22.1], color: "#934637" },
 ];
 
-function PushableCrate({ spec, woodTex, woodNormal }: { spec: CrateSpec; woodTex: THREE.Texture; woodNormal: THREE.Texture }) {
+function PushableCrate({spec}:{spec:CrateSpec}) {
   const rbRef = useRef<RapierRigidBody>(null);
   const crate=useMemo(()=>{
     const b=new MeshBuilder();
@@ -103,7 +103,7 @@ function PushableCrate({ spec, woodTex, woodNormal }: { spec: CrateSpec; woodTex
           }
         }}
       >
-        <meshStandardMaterial map={woodTex} normalMap={woodNormal} vertexColors roughness={.78}/>
+        <Surface kind="boards"/>
       </mesh>
     </RigidBody>
   );
@@ -261,7 +261,6 @@ function FirstPersonPhysicsPusher() {
 const EMPTY_STRUCTURES: BuiltStructureRecord[] = [];
 
 export function PhysicsWorldProps() {
-  const tex = useCityTextures();
   const shore=useMemo(sandCollider,[]);
   const builtStructures = useEdenStore((s) => s.snapshot?.builtStructures) ?? EMPTY_STRUCTURES;
 
@@ -326,7 +325,7 @@ export function PhysicsWorldProps() {
       <FirstPersonPhysicsPusher />
 
       {PUSHABLE_CRATES.map((crate) => (
-        <PushableCrate key={crate.id} spec={crate} woodTex={tex.woodFloor} woodNormal={tex.woodNormal} />
+        <PushableCrate key={crate.id} spec={crate} />
       ))}
 
       {BOUNCY_BALLS.map((ball) => (
@@ -338,4 +337,9 @@ export function PhysicsWorldProps() {
       ))}
     </group>
   );
+}
+
+
+export default function InteractiveProps(){
+  return <Physics gravity={[0,GRAVITY,0]}><PhysicsWorldProps/></Physics>;
 }

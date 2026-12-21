@@ -1,46 +1,71 @@
-import {streetBake,illuminateStreet,type LightMap} from "./streetLight";
 import {WestCrowds} from "./WestCrowds";
 import {Canal} from "./Canal";
 import {WestParks} from "./WestParks";
 import {WestWheel} from "./WestWheel";
 import {WestMetro} from "./WestMetro";
-import {TennisClub} from "./tennis/TennisClub";
-import {memo,useMemo,useEffect,useRef} from "react";
+import {court} from "./tennis/rally";
+import {memo,useMemo,useEffect,useRef,useState} from "react";
 import {useFrame} from "@react-three/fiber";
 import {WestFleet} from "./WestFleet";
 import {roadFinish,trafficPhase} from "./westRoads";
 import * as THREE from "three";
 import {WEST_BAY} from "@eden/shared";
-import {MeshBuilder,type XYZ} from "./geometry";
-import {walkTop,roadsWest,marinaGrade,westTrees} from "./westBay";
-import {curtainMaterial} from "./Skyline";
+import {randomStream} from "./geometry";
+import {walkTop,roadsWest,marinaGrade,westTrees,lots} from "./westBay";
 import {useAtmosphere} from "./Atmosphere";
-import {Trees,type Tree} from "./Vegetation";
-import {useCityTextures} from "./cityTextures";
-import {buildingsWest,nameplates} from "./westArchitecture";
 import {Surface} from "./Surface";
 
-function district(){
-  const slabs=new MeshBuilder();
-  const asphalt=new MeshBuilder(),m=WEST_BAY;
+import {Forms,Swatch as S,type Point} from "./anime/forms";
+import {drawing,useDrawing} from "./anime/drawing";
+import {tree,facade,shop,roofTop} from "./anime/architecture";
+import {useArt} from "./anime/Illustration";
+
+function district(g:Forms,trees:Forms,shade:Forms){
+  const m=WEST_BAY;
   function quay(a:number,b:number,c:number,d:number){
-    slabs.box([(a+b)/2,walkTop-1.54,(c+d)/2],[b-a,3.08,d-c],"#c8bcb0");
+    g.block((a+b)*.5,walkTop-3.08,(c+d)*.5,b-a,3.08,d-c,0xeee4de,S.Stone,5,1,S.Tile);
   }
   quay(m.minX,m.canalLeft,m.minZ,m.maxZ);
   quay(m.canalRight,m.maxX,m.minZ,m.maxZ);
   quay(m.canalLeft,m.canalRight,m.minZ,m.canalStart);
   for(const {east,c,from,to} of roadsWest){
-    const at=(u:number,v:number):XYZ=>east?[u,walkTop+.014+(c===18||c===50?marinaGrade(u):0),c+v]:[c+v,walkTop+.008,u];
-    for(let i=from;i<to;i+=1){
-      const b=Math.min(i+1,to);
-      if(east)asphalt.quad(at(i,4.18),at(b,4.18),at(b,-4.18),at(i,-4.18),"#ffffff",b/4,2.09,i/4,0);
-      else asphalt.quad(at(b,-4.18),at(b,4.18),at(i,4.18),at(i,-4.18),"#ffffff",2.09,b/4,0,i/4);
+    const at=(u:number,v:number):Point=>east?[u,walkTop+.014+(c===18||c===50?marinaGrade(u):0),c+v]:[c+v,walkTop+.008,u];
+    const grade=east&&(c===18||c===50);
+    for(let i=from;i<to;i+=grade?1:to-from){
+      const b=Math.min(i+(grade?1:to-from),to);
+      g.quad(at(i,4.18),at(b,4.18),at(b,-4.18),at(i,-4.18),S.Asphalt,0xc1c7d8,(b-i)/4,2.09,i/4);
     }
   }
-  return {land:slabs.build(),roads:asphalt.build()};
-}
+  const rand=randomStream(22178);
+  for(const b of lots){
+    const {x,z,w,d,height,style,id}=b;
+    shop(g,x,walkTop,z,w,3.793,d,style);
+    const front=b.kind==="financial"?id%3===0?3:1:b.kind==="market"?2:[0,2,3][style%3];
+    facade(g,x,walkTop+3.8,z,w,height-3.8,d,front,id,false);
+    if(height<14)roofTop(g,x,walkTop+height,z,w,d,1.42);
+    for(const a of [-1,1]){
+      const offset=w*.493*a;
 
-function WestRoads({street}:{street:LightMap}){
+      if(b.kind==="market")tree(trees,S.Bougainvillea,x+offset,walkTop,z+d*.5+.283,1.739);
+    }
+    shade.blob(x-1,walkTop+.012,z,w*1.63,d*1.69,.416);
+  }
+  westTrees.forEach(([x,z,size],i)=>tree(trees,i%4===0?S.Cherry:i%7===0?S.Palm:S.Shade,x,walkTop,z,size*6.432));
+  for(const s of [-1,1]){
+    for(let i=-4;i<=4;i++){
+      const x=court.x+4.25*i;
+      if(i===0)continue;
+      tree(trees,i%4===1?S.Cherry:S.Shade,x,walkTop,court.z+s*11.73,5.33+rand()*3.99);
+      for(const j of [-1,0,1])tree(trees,j===1?S.Citrus:S.Hydrangea,x+1.4*j,walkTop,court.z+s*10.48,1.33+.4*rand());
+    }
+    for(let i=-4;i<=4;i++){
+      const z=court.z+2.103*i;
+      tree(trees,i%3===0?S.Cherry:S.Shade,court.x+s*19.66,walkTop,z,5.96+rand()*2.31);
+      tree(trees,S.Bougainvillea,court.x+s*19.19,walkTop,z,1.739);
+    }
+  }
+}
+function WestRoads(){
   const roads=useMemo(roadFinish,[]);
   const {lights}=useAtmosphere();
   const bulbs=useRef<THREE.InstancedMesh>(null);
@@ -57,7 +82,7 @@ function WestRoads({street}:{street:LightMap}){
   },[roads]);
   useFrame(({clock,camera})=>{
     if(!streets.current||!bulbs.current)return;
-    const visible=camera.position.x< -44;
+    const visible=camera.position.x< -44&&!(Math.abs(camera.position.x-court.x)<20&&Math.abs(camera.position.z-court.z)<10&&camera.position.y<4.18);
     streets.current.visible=visible;
     if(!visible||previous.current===Math.floor(clock.elapsedTime*10))return;
     previous.current=Math.floor(clock.elapsedTime*10);
@@ -69,9 +94,9 @@ function WestRoads({street}:{street:LightMap}){
     if(bulbs.current.instanceColor)bulbs.current.instanceColor.needsUpdate=true;
   });
   return <group ref={streets}>
-    <mesh geometry={roads.frame} castShadow receiveShadow><Surface street={street} kind="steel" metalness={.46}/></mesh>
-    <mesh geometry={roads.stone} castShadow receiveShadow><Surface street={street} kind="cement" roughness={.82}/></mesh>
-    <mesh geometry={roads.paint} receiveShadow><Surface street={street} kind="stucco" contrast={.33} roughness={.745} bevel={0}/></mesh>
+    <mesh geometry={roads.frame} castShadow receiveShadow><Surface kind="steel" metalness={.46}/></mesh>
+    <mesh geometry={roads.stone} castShadow receiveShadow><Surface kind="cement" roughness={.82}/></mesh>
+    <mesh geometry={roads.paint} receiveShadow><Surface kind="stucco" contrast={.33} roughness={.745} bevel={0}/></mesh>
     <mesh geometry={roads.signs}><meshStandardMaterial vertexColors roughness={.413}/></mesh>
     <mesh geometry={roads.lamp}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.29+3.48*lights)}/></mesh>
     <instancedMesh args={[undefined,undefined,roads.lamps.length]} ref={bulbs}>
@@ -81,46 +106,20 @@ function WestRoads({street}:{street:LightMap}){
 }
 
 export const WestBay=memo(function WestBay(){
-  const {land,roads}=useMemo(district,[]);
-  const towers=useMemo(buildingsWest,[]);
-  const plates=useMemo(nameplates,[]);
-  useEffect(()=>()=>plates.dispose(),[plates]);
-  const glass=useMemo(curtainMaterial,[]);
-  const {lights,storm,night}=useAtmosphere();
-  const street=useMemo(streetBake,[]);
-  useEffect(()=>()=>street.uDistrict.value.dispose(),[street]);
-  street.uLamps.value=lights*lights;
-  street.uRain.value=storm?1:night?.195:.015;
-  const tex=useCityTextures();
-  const trees=useMemo(()=>westTrees.map(([x,z,s]):Tree=>[x,walkTop,z,s]),[]);
-  const foliage=useRef<THREE.Group>(null);
+  const art=useArt();
+  const west=useMemo(()=>drawing(art,district,"西湾城区"),[art]);
+  useDrawing(west);
+  const [close,setClose]=useState(false);
   useFrame(({camera})=>{
-    if(foliage.current)foliage.current.visible=camera.position.x< -126;
+    const {x}=camera.position;
+    west.visible=x<126;
+    const show=x<(close?-87:-108);
+    if(show!==close)setClose(show);
   });
-  glass.lights.value=lights;
-  return <group name="西湾港城">
-    <mesh geometry={land} receiveShadow><Surface street={street} kind="cement"/></mesh>
-    <mesh geometry={roads} receiveShadow><meshStandardMaterial map={tex.asphalt} normalMap={tex.asphaltNormal}
-      roughness={storm?.44:.81} onBeforeCompile={shader=>illuminateStreet(shader,street)}/></mesh>
-    <mesh geometry={towers.walls} material={glass.material} castShadow receiveShadow/>
-    <mesh geometry={towers.shell} castShadow receiveShadow><Surface kind="steel" metalness={.46} roughness={.397}/></mesh>
-    <mesh geometry={towers.masonry} castShadow receiveShadow><Surface kind="cement" roughness={.799}/></mesh>
-    <mesh geometry={towers.trim} castShadow receiveShadow><Surface kind="enamel" metalness={.26}/></mesh>
-    <mesh geometry={towers.shade} receiveShadow><meshStandardMaterial vertexColors roughness={.488}/></mesh>
-    <mesh geometry={towers.roof} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.646}/></mesh>
-    <mesh geometry={towers.green} castShadow receiveShadow><meshStandardMaterial vertexColors map={tex.grass} color="#dedfb9" roughness={.817}/></mesh>
-    <mesh geometry={towers.plates}><meshStandardMaterial map={plates} emissiveMap={plates} emissive="#ffe3c4" emissiveIntensity={.33+lights*1.67}/></mesh>
-    {[towers.warm,towers.cold].map((geo,i)=><mesh key={i} geometry={geo}>
-      <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.265+2.57*lights)}/>
-    </mesh>)}
-    <TennisClub/>
-    <WestRoads street={street}/>
-    <WestWheel/>
-    <WestParks street={street}/>
-    <WestCrowds/>
-    <Canal/>
-    <WestMetro/>
-    <WestFleet/>
-    <group ref={foliage}><Trees type="oak" trees={trees}/></group>
-  </group>;
+  return <>
+    <primitive object={west}/>
+    {close&&<>
+      <WestRoads/><WestParks/><WestWheel/><WestCrowds/><WestFleet/><WestMetro/><Canal/>
+    </>}
+  </>;
 });

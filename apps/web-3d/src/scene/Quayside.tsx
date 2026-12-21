@@ -6,7 +6,6 @@ import {FISH_PIER as pier,TRAWLER,wardrobe,type ResidentModel} from "@eden/share
 import {FishBox} from "./DockGear";
 import {useEdenStore} from "../store";
 import {MeshBuilder,randomStream,type XYZ} from "./geometry";
-import {useCityTextures} from "./cityTextures";
 import {fishingTrip as boat,deckPoint} from "./seamanship";
 import {getGroundHeight} from "./worldPhysics";
 import {Resident} from "./Resident";
@@ -76,7 +75,6 @@ function pierDetails(){
 }
 
 export const Pier=memo(function Pier(){
-  const t=useCityTextures();
   const g=useMemo(pierDetails,[]);
   return <>
     <mesh geometry={g.metal} castShadow receiveShadow>
@@ -90,7 +88,7 @@ export const Pier=memo(function Pier(){
       <Surface kind="cement" vertexColors={false} color="#92928b"/>
     </mesh>
     <mesh position={[-36,-.049,37]} rotation-x={-Math.PI/2} receiveShadow><planeGeometry args={[4,8]}/>
-      <meshStandardMaterial map={t.sidewalk} normalMap={t.sidewalkNormal}/>
+      <Surface kind="tile" vertexColors={false}/>
     </mesh>
     {[-.12,.578].map(x=><group key={x} position={[iceShed.x+x,1.019,iceShed.z+.247]}><FishBox/></group>)}
   </>;

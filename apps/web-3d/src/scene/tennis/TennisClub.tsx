@@ -1,13 +1,13 @@
 import {memo,Suspense,useEffect,useMemo,useRef,useState} from "react";
 import {useGLTF} from "@react-three/drei";
-import {createPortal,useFrame,useThree} from "@react-three/fiber";
+import {useFrame} from "@react-three/fiber";
 import {wardrobe,type ResidentAppearance} from "@eden/shared";
 import * as THREE from "three";
 import {useEdenStore} from "../../store";
-import {useAtmosphere} from "../Atmosphere";
-import {makeRig,useResidentMaps} from "../Resident";
+import {figure} from "../anime/actors";
+import {useArt} from "../anime/Illustration";
 import {Clubhouse} from "./Clubhouse";
-import {Racket,SportCap,TennisBall} from "./Equipment";
+import {Racket,TennisBall} from "./Equipment";
 import {createAthlete} from "./pose";
 import {court,ballRadius,toCity,type Player} from "./rally";
 import {silenceCourt,soundFrame} from "./courtAudio";
@@ -34,15 +34,14 @@ function Shade({map}:{map:THREE.Texture}){
 
 function Athlete({id,map}:{id:Player;map:THREE.Texture}){
   const name=actors[id];
-  const scene=useGLTF("/tennis/"+name+".glb",false,true).scene;
-  const [detail,dermis,weave]=useResidentMaps();
-  const {lights,storm}=useAtmosphere();
+  const scene=useGLTF("/anime/"+name+".glb",false,true).scene;
+  const art=useArt();
   const {rig,body,focus,position}=useMemo(()=>{
-    const rig=makeRig(scene,lookFor(id),scene,scene,detail,undefined,undefined,dermis,weave,name);
+    const rig=figure(scene,art,lookFor(id),id?4:0,name,undefined,undefined,true);
     rig.root.scale.setScalar(1);
     rig.root.name=id?"Shawn":"Mei";
-    return {rig,body:createAthlete(rig.mesh),focus:new THREE.Vector3(),position:new THREE.Vector3()};
-  },[scene,id,detail,dermis,weave,name]);
+    return {rig,body:createAthlete(rig.body),focus:new THREE.Vector3(),position:new THREE.Vector3()};
+  },[scene,id,art,name]);
   const racket=useRef<THREE.Group>(null),shadows=useRef<THREE.Group>(null);
   const last=useRef(-1);
   useEffect(()=>()=>rig.dispose(),[rig]);
@@ -59,30 +58,19 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
     const speed=blend?actor.speed:p.cross*6*p.weight*(1-p.weight)/(p.since+p.until-.393);
     rig.root.position.set(x,0,z);
     rig.root.rotation.y=yaw;
-    rig.mesh.geometry=d2<751?rig.full:rig.coarse;
-    rig.fill.value=.09+.138*lights;
+    rig.animate(d2,time,dt,speed);
     const effort=(1-blend)*(1-smoothstep(Math.abs(p.phase),.066,.49));
-    // The back of the changeover bench is under the cantilevered canopy.
-    rig.response.update(dt,Math.min(1,.65*(1-blend)+.58*effort+.153*speed),
-      storm&&x>-7.019);
-    rig.cloth.update(d2,dt);
-    rig.lashes.visible=d2<12;
-    rig.lashes.material.opacity=1-smoothstep(d2,3.78,12);
+    rig.response.update(dt,.68*(1-blend)+.42*effort+.11*speed,!!art.u.rain.value&&x>-7);
     body.recover(actor,session,racket.current,rig.gait,dt);
-    const twist=(1-blend)*Math.tanh(5*rig.hips.rotation.y);
-    rig.drape.x=THREE.MathUtils.damp(rig.drape.x,twist,8,dt);
-    rig.drape.y=THREE.MathUtils.damp(rig.drape.y,Math.min(speed,3),7,dt);
-    rig.locks.update(d2,dt,time,speed,rig.head.rotation.y);
     if(d2<530){
       rig.vision.update();
       const gaze=rig.vision.lookAt(toCity(focus.copy(body.eyes)));
       rig.emotions.update(time,dt,attention?"talk":"idle",speed,
         {effort:.606*effort,energy:75,mood:74+21*attention,speaking:voice,interest:attention*(id?1:.642),
           responseSmile:returnSmile(id,session.rest)},undefined,gaze);
-      rig.blink.value*=Math.max(blend,smoothstep(Math.abs(p.phase),.14,.36));
+      rig.emotions.blink.value*=Math.max(blend,smoothstep(Math.abs(p.phase),.14,.36));
       rig.speech.value=rig.emotions.jaw(rig.speech.value,rig.gait.articulation.x)*blend+.091*effort;
       if(!blend)rig.gait.articulation.set(0,0);
-      rig.teeth.visible=d2<21&&rig.speech.value>.012;
     }
     const pads=shadows.current.children;
     for(let i=0;i<2;i++){
@@ -99,7 +87,6 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
   return <primitive object={rig.root}>
     <group ref={racket}><Racket shawn={!!id}/></group>
     <group ref={shadows}><Shade map={map}/><Shade map={map}/><Shade map={map}/></group>
-    {!id&&createPortal(<SportCap/>,rig.head)}
   </primitive>;
 }
 
@@ -140,31 +127,11 @@ function Practice(){
   </>;
 }
 
-// Each bank points into its own half. The bracket, emitter and target
-// share the court transform. A narrow shadow frustum resolves the shoe,
-// leg, racket and visor silhouettes even after the sunlight leaves.
-function Floodlight({end,power}:{end:number;power:number}){
-  const compact=useThree(state=>state.size.width<768);
-  const target=useMemo(()=>{
-    const focus=new THREE.Object3D();
-    focus.position.set(0,0,end*9.05);
-    return focus;
-  },[end]);
-  return <>
-    <primitive object={target}/>
-    <spotLight position={[end*9.747,8.053,end*12.963]} target={target}
-      castShadow={!compact} shadow-mapSize-width={1024} shadow-mapSize-height={1024}
-      shadow-camera-near={2.8} shadow-bias={-.00019} shadow-normalBias={.009}
-      angle={.83} penumbra={.54} color="#fff4e6" intensity={power*394} decay={2} distance={27.8}/>
-  </>;
-}
-
 export const TennisClub=memo(function TennisClub(){
   const touring=useEdenStore(s=>s.cameraMode==="tour"&&s.scenicView==="tennis");
   const districtTour=useEdenStore(s=>s.cameraMode==="tour"&&(s.scenicView==="metro"||s.scenicView==="west"||s.scenicView==="canal"));
   const [near,setNear]=useState(false);
   useEffect(()=>touring?silenceCourt:undefined,[touring]);
-  const {lights}=useAtmosphere();
   useFrame(({camera})=>{
     const {x,y,z}=camera.position;
     const next=!districtTour&&(x-court.x)**2+y*y+(z-court.z)**2<(near?13225:9409);
@@ -174,10 +141,6 @@ export const TennisClub=memo(function TennisClub(){
     <Clubhouse distant={districtTour}/>
     {!districtTour&&(near||touring)&&<>
       <Suspense fallback={null}><Practice/></Suspense>
-      {/* The train and harbour tours stay clear of both light cones. Keeping this rig
-          out of the train view avoids relinking every lit material twice
-          when the camera crosses the neighbouring block. */}
-      {lights>.31&&[-1,1].map(k=><Floodlight key={k} end={k} power={lights}/>)}
     </>}
   </group>;
 });

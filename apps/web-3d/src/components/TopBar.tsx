@@ -36,14 +36,12 @@ import {
   type WorldSnapshot,
 } from "@eden/shared";
 import {
-  CAMERA_PRESETS,
   apiRequest,
   speakCyberVoice,
   useEdenStore,
-  type CameraPresetId,
   type DayNightMode,
 } from "../store";
-import { AMBIENT_CITIZEN_COUNT } from "../scene/AmbientCitizenSystem";
+import { AMBIENT_CITIZEN_COUNT } from "../scene/ambientRoutes";
 import { ScrollablePillBar } from "./ScrollablePillBar";
 
 const MODE_ORDER: DayNightMode[] = ["sunset", "day", "night", "auto"];
@@ -53,7 +51,6 @@ const MODE_LABEL: Record<DayNightMode, string> = {
   night: "霓虹夜",
   auto: "自动昼夜",
 };
-const PRESET_ORDER: CameraPresetId[] = ["overview", "downtown", "beach", "countryside", "harbor", "mountains", "islands", "bridge"];
 
 const WEATHER_OPTIONS: Array<{
   id: MacroWeather;
@@ -71,7 +68,7 @@ const WEATHER_OPTIONS: Array<{
 /**
  * Industrial single-row floating Command TopBar (48px):
  * - Brand + Live Sync + Sims World Clock & Daily Schedule Phase + Weather
- * - Segmented Camera Presets + Dynamic Follow Mode indicator + 1st-Person Observer
+ * - Panorama controls + Dynamic Follow Mode indicator + 1st-Person Observer
  * - Sims-style Simulation Speed Controls (Pause / 1x / 2x / Manual Step) + ⌘K Command Palette
  */
 export function TopBar() {
@@ -82,7 +79,6 @@ export function TopBar() {
   const busy = useEdenStore((s) => s.busy);
   const busyLabel = useEdenStore((s) => s.busyLabel);
   const cameraMode = useEdenStore((s) => s.cameraMode);
-  const cameraPreset = useEdenStore((s) => s.cameraPreset);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const showLabels = useEdenStore((s) => s.showLabels);
@@ -443,23 +439,10 @@ export function TopBar() {
             </button>
           </div>
         ) : (
-          <div className="segmented-group">
-            {PRESET_ORDER.map((id, idx) => {
-              const preset = CAMERA_PRESETS[id];
-              const isActive = cameraMode === "orbit" && cameraPreset === id;
-              return (
-                <button
-                  key={id}
-                  onClick={() => flyToPreset(id)}
-                  title={`${preset.label} (快捷键 ${preset.shortcut})`}
-                  className={`pill-btn ghost ${isActive ? "active" : ""} ${idx >= 3 ? "preset-optional" : ""}`}
-                  style={{ height: 24, padding: "0 9px" }}
-                >
-                  {preset.shortLabel}
-                </button>
-              );
-            })}
-          </div>
+          <button type="button" className="pill-btn panorama-home"
+            onClick={()=>flyToPreset("overview")} title="回到全景起点 (Home)">
+            <Compass size={14} /><span>回到全景</span>
+          </button>
         )}
 
         <button
@@ -623,7 +606,7 @@ export function TopBar() {
     </header>
     {!activeModal&&<ScenicMenu {...scenic}/>}
 
-    {/* Mobile Scrollable Quick Camera, Frontier Expand & Environment Pill Strip (<= 820px) with Swipe Hint Arrows */}
+    {/* Mobile panorama, Frontier Expand & Environment Pill Strip (<= 820px) with Swipe Hint Arrows */}
     {!activeModal && (
       <ScrollablePillBar
         className="hud-glass topbar-mobile-subbar"
@@ -676,20 +659,9 @@ export function TopBar() {
           <Compass size={12} /> 开拓 ({snapshot?.mapSectors?.length ?? 0})
         </button>
 
-        {PRESET_ORDER.map((id) => {
-          const preset = CAMERA_PRESETS[id];
-          const isActive = cameraMode === "orbit" && cameraPreset === id;
-          return (
-            <button
-              key={id}
-              onClick={() => flyToPreset(id)}
-              className={`pill-btn ${isActive ? "active" : ""}`}
-              style={{ height: 26, padding: "0 10px", flexShrink: 0 }}
-            >
-              {preset.shortLabel}
-            </button>
-          );
-        })}
+        <button type="button" className="pill-btn panorama-home" onClick={()=>flyToPreset("overview")}>
+          <Compass size={13}/><span>回到全景</span>
+        </button>
 
         <div style={{ width: 1, height: 16, background: "rgba(255,255,255,0.12)", flexShrink: 0 }} />
 

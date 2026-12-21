@@ -117,7 +117,7 @@ export function Pillows({room,floors=1}:{room?:string;floors?:number}){
     let count=0,swapped=false,changed=false;
     for(let i=0;i<pillows.length;i++){
       const {id,at}=pillows[i];
-      if(local.distanceToSquared(at)>24*24)continue;
+      if(local.distanceToSquared(at)>16*16||!room&&Math.abs(local.y-at.y)>2.68)continue;
       let weight=0;
       for(const p of livePedestrians.values()){
         if(p.lying&&(room?p.seatId===id:p.apartment===id)){

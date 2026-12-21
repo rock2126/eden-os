@@ -24,7 +24,7 @@ export function ScenicButton({open,change}:Toggle){
     {active&&<button onClick={()=>step(-1)} aria-label="上一个观景点" title="上一个观景点 ["><ChevronLeft/></button>}
     <button type="button" className="view-discover" aria-controls={open?"scenic-menu":undefined} aria-expanded={open}
       aria-haspopup="dialog" onClick={()=>change(!open)} title="探索海岸与城市">
-      <Binoculars/>{active?SCENIC_VIEWS[view]:"观景"}<ChevronDown/>
+      <Binoculars/>{active?SCENIC_VIEWS[view]:"导览"}<ChevronDown/>
     </button>
     {active&&<>
       <button onClick={()=>step(1)} aria-label="下一个观景点" title="下一个观景点 ]"><ChevronRight/></button>
@@ -114,9 +114,11 @@ export function ScenicMenu({open,change}:Toggle){
   return <section ref={root} className="scenic-menu" id="scenic-menu" role="dialog" aria-label="观景点">
     <header><span>城市、海岸与远洋</span><button type="button" onClick={()=>change(false)} aria-label="关闭观景菜单"><X size={16}/></button></header>
     <div className="scenic-cards">
-      {scenicKeys.map(key=><button key={key} aria-pressed={active&&view===key} data-view={key}
+      {scenicKeys.map((key,i)=><button key={key} aria-pressed={active&&view===key} data-view={key}
         onClick={()=>{tour(key);change(false);}}>
-        <img src={"/views/"+key+".webp"} alt=""/>
+        <i className="scenic-postcard" aria-hidden="true" style={{
+          backgroundPosition:(i%3*50)+"% "+(Math.floor(i/3)*100/3)+"%",
+        }}/>
         <span>{SCENIC_VIEWS[key]}</span>
         {(key==="whales"||key==="reef")&&<kbd aria-hidden>{key==="whales"?"9":"0"}</kbd>}
       </button>)}
@@ -125,6 +127,6 @@ export function ScenicMenu({open,change}:Toggle){
       {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).map(id=><button key={id}
         onClick={()=>{useEdenStore.getState().flyToPreset(id);change(false);}}>{CAMERA_PRESETS[id].shortLabel}</button>)}
     </nav>
-    <footer>拖动环顾 · 滚轮或双指缩放 · 双击复位</footer>
+    <footer>拖动平移 · 右键旋转 · 滚轮或捏合缩放</footer>
   </section>;
 }

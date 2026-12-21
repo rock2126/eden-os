@@ -1,3 +1,4 @@
+import {Illustration} from "../scene/anime/Illustration";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
@@ -20,7 +21,7 @@ function FamilyMember({ agent, index, count, closeUp }: {
   return (
     <group position={closeUp ? [offset * spacing, 1.21, 0] : [offset * .97, 0, index === 1 ? .27 : 0]}
       scale={closeUp ? spacing / .48 : 1} rotation={[0, closeUp ? -Math.atan2(offset * spacing, 4.4) : -offset * .26, 0]}>
-      <Resident appearance={look} speed={speed} activity={closeUp ? "portrait" : "idle"} selected={!closeUp && index === 1} headshot={closeUp} />
+      <Resident person={agent} appearance={look} speed={speed} activity={closeUp ? "portrait" : "idle"} selected={!closeUp && index === 1} headshot={closeUp} />
     </group>
   );
 }
@@ -82,9 +83,11 @@ export function FamilyPortrait({ members, onClose }: { members: AgentProfile[]; 
           <hemisphereLight args={["#f6f9ff", "#f6d6ba", 2.13]} />
           <directionalLight position={[-3, 4, 4]} color="#fff4e7" intensity={2.35} />
           <directionalLight position={[2, 3, -3]} color="#e3f1ff" intensity={2.7} />
+          <Illustration studio>
           {family.map((person, i) => (
             <FamilyMember key={person.id} agent={person} index={i} count={family.length} closeUp={closeUp} />
           ))}
+          </Illustration>
           <OrbitControls target={[0, .96, 0]} enablePan={false} minPolarAngle={1.27} maxPolarAngle={1.59}
             minDistance={closeUp ? 4.17 : 2.45} maxDistance={5.5} minAzimuthAngle={closeUp ? -.41 : -.98}
             maxAzimuthAngle={closeUp ? .41 : .98} enableDamping />

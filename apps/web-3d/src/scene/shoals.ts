@@ -41,92 +41,26 @@ const fishFragment=seaLight+/* glsl */`
   varying vec4 vData;
   varying float tint;
   uniform float species,sight;
-  float band(float d,float halfWidth){
-    return 1.-smoothstep(halfWidth,halfWidth+.015,abs(d));
-  }
+  uniform sampler2D fauna;
   void main(){
-    vec3 v=normalize(cameraPosition-vWorld);
     vec3 n=normalize(vNormal);
-    vec2 local=vBody.zy;
-    float z=local.x,h=vData.y,y=local.y;
+    vec3 view=normalize(cameraPosition-vWorld);
+    vec2 cell=species<.5?vec2(1.,0.):species<1.5||species>4.5?vec2(1.,1.):
+      species==3.?vec2(0.,0.):vec2(0.,1.);
+    vec3 base=species<.5?vec3(.69,.884,.919):cell.x>.5?vec3(.075,.398,.984):
+      cell.y>.5?vec3(.991,.79,.087):vec3(1.,.414,.058);
+    float height=species==0.?2.66:species==1.?2.494:species==3.?2.27:1.68;
+    vec2 uv=clamp(vec2(.49-.82*vBody.z,.503+height*vBody.y),.027,.973);
+    vec4 flank=texture2D(fauna,(uv+cell)/vec2(2.,3.));
+    base=mix(base,flank.rgb,flank.a);
     float area=vData.z;
-    float ridge=1.-smoothstep(.03,.72,h);
-    vec3 gold=vec3(1.24,.615,.013);
-    vec3 black=vec3(.0051,.0093,.016);
-    vec3 pearl=vec3(.866,.929,.886);
-    vec3 azure=vec3(.015,.19,.648);
-    vec3 base=mix(vec3(.011,.089,.146),pearl,ridge);
-    float gloss=.37,fin=0.;
-    if(species<.5){
-      base=mix(base,vec3(.539,.767,.648),band(y-.02+.116*z*z,.01)*.582);
-      fin=.62;
-      if(area>.5)base=mix(vec3(.023,.065,.076),vec3(.225,.369,.323),abs(vData.y));
-    } else if(species<1.5){
-      base=mix(vec3(.03,.298,.594),pearl,ridge*.92);
-      base=mix(base,gold,band(y-.037+.279*z*z,.022));
-      if(area>.5)base=area<1.5?gold:mix(azure,pearl,.576);
-    } else if(species<2.5){
-      base=mix(gold,pearl,smoothstep(-.182,.121,z-.15*y));
-      base=mix(base,black,band(z-.315+.172*y,.049));
-      base=mix(base,gold,band(z-.441+.19*y,.042));
-      float spot=length(vec2(z+.026,y-.128));
-      base=mix(base,pearl,1.-smoothstep(.066,.077,spot));
-      base=mix(base,black,1.-smoothstep(.049,.061,spot));
-      if(area>.5)base=area<1.5?gold:mix(gold,black,smoothstep(.79,.986,vData.y));
-      gloss=.104;
-    } else if(species<3.5){
-      base=mix(vec3(.971,.046,.107),vec3(1.26,.466,.024),ridge);
-      base=mix(base,vec3(.751,.084,.406),band(y+.058-.213*z,.011));
-      if(area>.5)base=vec3(.969,.07,.173);
-      gloss=.194;
-    } else if(species<4.5){
-      float b=z+.597*y*y-.141*y;
-      base=mix(pearl,black,max(band(b-.316,.052),band(b-.089,.071)));
-      base=mix(base,gold,1.-smoothstep(-.13,-.014,b));
-      if(area>.5)base=area<1.5?gold:mix(pearl,black,band(z-.092+y*.23,.089));
-      gloss=.163;
-    } else {
-      base=vec3(.014,.081,.774);
-      float blaze=length(vec2((z-.081)*.74,y-.047));
-      float edge=max(band(y-.125+z*z*1.49,.041),band(y-.011,.042)*(1.-smoothstep(.01,.16,z)));
-      base=mix(base,black,edge);
-      base=mix(base,black,smoothstep(.199,.246,blaze)*smoothstep(.015,.134,y));
-      if(area>.5)base=area<1.5?gold:black;
-      gloss=.215;
-    }
-    if(area<.5) {
-      float gill=band(z-.268-y*.163+2.52*y*y,.002)*(1.-smoothstep(.026,.126,abs(y)));
-      float lips=band(y+.026+(.497-z)*.167,.002)*smoothstep(.413,.487,z);
-      base*=1.-.58*max(gill,lips);
-      // Staggered arcs break up the glint on the flanks.
-      vec2 uv=local*vec2(55.,62.);
-      uv.x+=.5*mod(floor(uv.y),2.);
-      vec2 cell=fract(uv)-.5;
-      float scale=cell.x+.51*cell.y*cell.y;
-      float focus=1.-smoothstep(.54,2.81,length(fwidth(uv)));
-      n=normalize(n+focus*vec3(.0,cell.y,-cell.x)*.22);
-      base*=.886+.077*focus*smoothstep(.12,.37,scale);
-      float freckles=texture2D(uLagoon,vec2(z,y)*.953+.1*tint).b;
-      base*=.816+freckles*.345;
-      base+=.021*(1.-abs(h))*freckles;
-    } else if(area>3.5){
-      base=area<4.5?mix(gold*.474,pearl,.136):black*.26;
-      base+=vec3(.77,.911,1.)*pow(max(.0,dot(v,reflect(-subsun(),n))),33.);
-      gloss=1.41;
-    } else {
-      float ray=area<1.5?atan(y,-z-.24):atan(z+.017,abs(y)+.174);
-      float ribs=sin(ray*63.)*.057+.041*cos(ray*104.);
-      float glaze=smoothstep(.196,.781,abs(vData.y));
-      base=base*(.753+ribs)+glaze*vec3(.034,.061,.073);
-      base+=fin*.036;
-      gloss=.179;
-    }
-    float rim=pow(max(0.,1.-dot(v,n)),3.);
-    vec3 color=litInWater(base*(.821+.295*tint),vWorld,n,gloss);
-    color+=vec3(.108,.218,.31)*gloss*rim;
-    color*=.914+.143*max(0.,n.y);
-    color+=vec3(.052,.103,.147)*smoothstep(2.,7.,distance(cameraPosition,vWorld))*uDay;
-    gl_FragColor=vec4(color,sight);
+    if(area>3.5)base=area<4.5?vec3(.964,.866,.363):vec3(.043,.092,.178);
+    float edge=1.-smoothstep(.008,.188,abs(dot(view,n)));
+    vec3 color=litInWater(base*(.922+.114*tint),vWorld,n,.142);
+    color=mix(color,vec3(.041,.148,.272),edge*.574);
+    float d=distance(vWorld,cameraPosition);
+    float fade=sight*(1.-smoothstep(19.,37.,d));
+    gl_FragColor=vec4(mix(vec3(.084,.484,.732),color,fade),1.);
   }
 `;
 
@@ -247,7 +181,7 @@ export function schools(uniforms:SeaUniforms,small:boolean){
   const group=new THREE.Group(),dummy=new THREE.Object3D();
   const swarms=shoals.map((s,i)=>{
     const count=Math.max(5,Math.round(s.count*(small?.647:1)));
-    const geo=fishGeometry(s.species,small||i>=gardens.length);
+    const geo=fishGeometry(s.species,true);
     const swim=new THREE.InstancedBufferAttribute(new Float32Array(3*count),3).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("swim",swim);
     const material=new THREE.ShaderMaterial({
@@ -255,7 +189,7 @@ export function schools(uniforms:SeaUniforms,small:boolean){
       vertexShader:fishVertex,fragmentShader:fishFragment,
     });
     const mesh=new THREE.InstancedMesh(geo,material,count);
-    mesh.layers.set(9);mesh.frustumCulled=false;
+    mesh.layers.enable(9);mesh.frustumCulled=false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh);
     mesh.visible=false;
@@ -264,7 +198,7 @@ export function schools(uniforms:SeaUniforms,small:boolean){
     return (time:number,eye:THREE.Vector3)=>{
       const d2=(eye.x-s.x)**2+(eye.z-s.z)**2+(eye.y-s.y)**2;
       const above=eye.y>=-.31;
-      mesh.visible=d2<(above?22:39)**2;
+      mesh.visible=d2<(above?10:32)**2;
       material.uniforms.sight.value=above?1-THREE.MathUtils.smoothstep(d2,11**2,22**2):1;
       if(!mesh.visible)return false;
       if(!flock||time-previous>.57||time<previous){

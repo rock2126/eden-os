@@ -3,7 +3,8 @@ import {Vector3} from "three";
 import {publicSeatHeight} from "@eden/shared";
 import {roofGuest,roofDoor,roofPeriod,terrace,terraceY,cityCamera,constrainCity} from "../src/scene/terraceRoute";
 import {SKYLINE_BUILDINGS} from "../src/scene/worldPhysics";
-import {buildSkyline} from "../src/scene/Skyline";
+import {sunRoom} from "../src/scene/anime/architecture";
+import {Forms} from "../src/scene/anime/forms";
 
 describe("Tide Hotel rooftop",()=>{
   it("keeps both visitors clear of the sliding doors, table and one another throughout the round trip",()=>{
@@ -77,15 +78,19 @@ describe("Tide Hotel rooftop",()=>{
       for(const id of ["coast","loggia","sail","spire","square","coastline"])expect(shots.has(id)).toBe(true);
     }
   });
-  it("builds finite glass, structural, terrace rail and emissive batches with per-vertex window IDs",()=>{
-    const maps=buildSkyline(false);
-    expect(maps.walls.attributes.facade.count).toBe(maps.walls.attributes.position.count);
-    for(const g of Object.values(maps)){
-      expect(g.index.count).toBeGreaterThan(0);
-      for(const attr of Object.values(g.attributes))expect(attr.array.every(Number.isFinite)).toBe(true);
-      g.computeBoundingBox();
-      if(g===maps.guards)expect(g.boundingBox.max.y).toBeGreaterThan(terraceY+.8);
-      g.dispose();
+  it("places balcony posts, cushions and a table under the real guest path",()=>{
+    const floor=new Forms();
+    sunRoom(floor,new Forms(),new Forms(),8,7);
+    const geo=floor.geometry();
+    const positions=geo.attributes.position;
+    expect(positions.array.every(Number.isFinite)).toBe(true);
+    const cushion=[false,false];
+    for(let j=0;j<positions.count;j++){
+      const a=positions.getX(j)-terrace.x;
+      if(Math.abs(positions.getY(j)-terraceY-publicSeatHeight)>.0001)continue;
+      if(Math.abs(Math.abs(a)-terrace.chair)<.33)cushion[Number(a>0)]=true;
     }
+    expect(cushion).toEqual([true,true]);
+    geo.dispose();
   });
 });

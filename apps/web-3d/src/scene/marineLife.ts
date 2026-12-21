@@ -1,10 +1,8 @@
 import * as THREE from "three";
 import {schools} from "./shoals";
-import {reef} from "./reef";
-import type {useCityTextures} from "./cityTextures";
 import {randomStream} from "./geometry";
 import {BLOW_AT, podPosition, swimStroke, whaleBones, whaleGeometry} from "./humpback";
-import {whaleFragment, whaleVertex, deepSkyFragment, deepSkyVertex,
+import {whaleFragment, whaleVertex,
   siltFragment,siltVertex,plumeFragment,plumeVertex} from "./seaLight";
 import type {getAtmosphere} from "./Atmosphere";
 import {getOceanWaveHeight} from "./worldPhysics";
@@ -14,7 +12,7 @@ type Light=ReturnType<typeof getAtmosphere>;
 
 function seaUniforms(atlas:THREE.Texture,ripples:THREE.Texture){
   return {
-    uLagoon:{value:atlas},uRipples:{value:ripples},uTime:{value:0},uDay:{value:1},uDusk:{value:0},
+    fauna:{value:atlas},uLagoon:{value:ripples},uRipples:{value:ripples},uTime:{value:0},uDay:{value:1},uDusk:{value:0},
     uAmp:{value:.22},uFreq:{value:1.15},uTint:{value:new THREE.Color()},
     px:{value:840},uSun:{value:new THREE.Vector3()},
   };
@@ -120,87 +118,39 @@ function makeWhale(geo:THREE.BufferGeometry,uniforms:SeaUniforms,small:boolean,i
   return {animal,plume:jet.plume,back,wash,advance};
 }
 
-/** Marine-only refraction pass. The visible whale in air and its refracted
- * continuation underneath share one mesh and one animated skeleton. */
-export function marineLife(atlas:THREE.Texture,ripples:THREE.Texture,small:boolean,maps:ReturnType<typeof useCityTextures>){
-  atlas.wrapS=atlas.wrapT=THREE.RepeatWrapping;
+// One render of the whales and fish supplies both the view through the
+// water and the submerged view. No mirrored camera or offscreen target.
+export function marineLife(atlas:THREE.Texture,ripples:THREE.Texture,small:boolean){
   const uniforms=seaUniforms(atlas,ripples);
   const group=new THREE.Group();
   const whale=whaleGeometry();
-  const coral=reef(uniforms,small,maps);
   const fish=schools(uniforms,small);
-  group.add(coral,fish.group);
   const pod=[makeWhale(whale,uniforms,small,0),makeWhale(whale,uniforms,small,1)];
-  const sky=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),new THREE.ShaderMaterial({
-    uniforms,side:THREE.BackSide,depthWrite:false,
-    vertexShader:deepSkyVertex,fragmentShader:deepSkyFragment,
-  }));
-  sky.frustumCulled=false;
-  sky.renderOrder=101;
   const silt=plankton(uniforms,small);
-  sky.layers.set(layer);silt.layers.set(layer);
-  group.add(sky,silt);
+  silt.layers.set(layer);
+  group.add(silt,fish.group);
   for(const {animal,plume} of pod)group.add(animal,plume);
-  const refraction=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true});
-  const clear=new THREE.Color();
   const pixels=new THREE.Vector2();
-  let above=false, refract=false, savedMask=1;
   function advance(t:number,gl:THREE.WebGLRenderer,camera:THREE.Camera,light:Light,amp:number,freq:number){
     uniforms.uTime.value=t;
     uniforms.uDay.value=light.night?0:light.storm?.46:light.sunset?.798:1;
-    uniforms.uDusk.value=light.sunset?1:0;
+    uniforms.uDusk.value=Number(light.sunset);
     uniforms.uAmp.value=amp;uniforms.uFreq.value=freq;
     uniforms.uTint.value.copy(light.sunColor);
     uniforms.uSun.value.copy(light.sun);
     gl.getDrawingBufferSize(pixels);
     uniforms.px.value=pixels.y*camera.projectionMatrix.elements[5]*.5;
-    above=camera.position.y>=-.31;
-    if(!above&&camera.layers.mask!==1<<layer){
-      savedMask=camera.layers.mask;
-      camera.layers.set(layer);
-    }else if(above&&camera.layers.mask===1<<layer)camera.layers.mask=savedMask;
-    sky.visible=silt.visible=!above;
-    const {x,y,z}=camera.position;
-    coral.visible=(x+11.92)**2+(y+3)**2+(z-63.17)**2<(above?21:32)**2;
-    let water=fish.advance(t,camera.position)||coral.visible;
-    for(const w of pod)water=w.advance(t,camera,light)||water;
-    refract=above&&water;
-    if(refract){
-      const ratio=Math.min((small?512:1056)/Math.max(pixels.x,pixels.y),.85);
-      refraction.setSize(Math.ceil(pixels.x*ratio),Math.ceil(pixels.y*ratio));
-    }
-    return refract;
+    silt.visible=camera.position.y<-.75;
+    fish.advance(t,camera.position);
+    for(const w of pod)w.advance(t,camera,light);
   }
-  function draw(renderer:THREE.WebGLRenderer,camera:THREE.Camera){
-    if(!refract||camera.layers.mask===1<<layer)return;
-    const mask=camera.layers.mask;
-    const target=renderer.getRenderTarget();
-    const auto=renderer.shadowMap.autoUpdate;
-    const alpha=renderer.getClearAlpha();
-    renderer.getClearColor(clear);
-    try{
-      camera.layers.set(layer);
-      renderer.setRenderTarget(refraction);
-      renderer.setClearColor(0,0);
-      renderer.clear();
-      renderer.shadowMap.autoUpdate=false;
-      renderer.render(group,camera);
-    }finally{
-      renderer.shadowMap.autoUpdate=auto;
-      renderer.setRenderTarget(target);
-      renderer.setClearColor(clear,alpha);
-      camera.layers.mask=mask;
-    }
-  }
-  function dispose(camera:THREE.Camera){
-    if(camera.layers.mask===1<<layer)camera.layers.mask=savedMask;
-    refraction.dispose();
-    group.traverse(obj=>{
-      if(obj instanceof THREE.Mesh||obj instanceof THREE.Points){
-        obj.geometry.dispose();obj.material.dispose();
-        if(obj instanceof THREE.InstancedMesh)obj.dispose();
+  function dispose(){
+    group.traverse(o=>{
+      if(o instanceof THREE.Mesh||o instanceof THREE.Points){
+        o.geometry.dispose();o.material.dispose();
+        if(o instanceof THREE.InstancedMesh)o.dispose();
       }
     });
   }
-  return {group,advance,draw,dispose,pod,texture:refraction.texture};
+  return {group,advance,dispose,pod};
 }

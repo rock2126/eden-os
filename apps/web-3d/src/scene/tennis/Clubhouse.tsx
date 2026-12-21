@@ -4,7 +4,7 @@ import * as THREE from "three";
 import {MeshBuilder,randomStream,TAU,type XYZ} from "../geometry";
 import {Surface} from "../Surface";
 import {useAtmosphere} from "../Atmosphere";
-import {Trees,type Tree} from "../Vegetation";
+import {useArt} from "../anime/Illustration";
 import {court,netHeight} from "./rally";
 import {acrylic,canvasScreen,meshCloth} from "./surfaces";
 
@@ -146,30 +146,11 @@ function stands(){
     fences:fences.build(),baffles:baffles.build(),curtains:curtains.build(),lights:lights.build(),shadows:shadows.build()};
 }
 
-function hedges(){
-  const oak:Tree[]=[],bush:Tree[]=[];
-  const dice=randomStream(831);
-  for(const k of [-1,1]){
-    for(let j=0;j<10;j++){
-      const z=(j-4.5)*3.84;
-      if(Math.abs(z)<2.3)continue;
-      const x=k*(11.47+dice()*.48);
-      oak.push([x,-.052,z,1.133+.51*dice()]);
-      for(let i=-1;i<=1;i++)bush.push([k*(10.461+dice()*.56),-.05,z+1.217*i,1.29+dice()*.46]);
-    }
-    for(let j=-4;j<=4;j++){
-      bush.push([j*2.107,-.047,k*19.379,1.36+.51*dice()]);
-      if(Math.abs(j)>=3)oak.push([j*2.107,-.051,k*19.66,1.02+dice()*.43]);
-    }
-  }
-  return {oak,bush};
-}
-
 export const Clubhouse=memo(function Clubhouse({distant=false}:{distant?:boolean}){
   const g=useMemo(stands,[]);
-  const shrubs=useMemo(hedges,[]);
+  const art=useArt();
   const {lights}=useAtmosphere();
-  const m=useMemo(()=>({court:acrylic(),mesh:meshCloth(false),wire:meshCloth(true),screen:canvasScreen()}),[]);
+  const m=useMemo(()=>({court:acrylic(art),mesh:meshCloth(false),wire:meshCloth(true),screen:canvasScreen(art)}),[art]);
   useEffect(()=>()=>Object.values(m).forEach(material=>material.dispose()),[m]);
   const ground=useMemo(()=>new THREE.PlaneGeometry(side*2,baseline*2).rotateX(-PI/2),[]);
   return <>
@@ -187,7 +168,5 @@ export const Clubhouse=memo(function Clubhouse({distant=false}:{distant?:boolean
       <mesh geometry={g.shadows}><meshBasicMaterial transparent opacity={.24} depthWrite={false} vertexColors/></mesh>
     </>}
     <mesh geometry={g.lights}><meshStandardMaterial vertexColors emissive="#fff1d4" emissiveIntensity={lights*2.81}/></mesh>
-    <Trees type="oak" trees={shrubs.oak}/>
-    <Trees type="bush" trees={shrubs.bush}/>
   </>;
 });

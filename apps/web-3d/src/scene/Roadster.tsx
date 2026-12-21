@@ -1,3 +1,4 @@
+import {Surface} from "./Surface";
 import {wheelFit} from "./steering";
 import {useMemo,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
@@ -180,8 +181,7 @@ export function Roadster(){
       turn.current.scale.x=roadster.stage==="leaving"||steer>0?1:-1;
     }
   });
-  const paint=<meshPhysicalMaterial roughness={.209} clearcoat={1} clearcoatRoughness={.086}
-    metalness={.58} color="#196567" side={THREE.DoubleSide}/>;
+  const paint=<Surface kind="enamel" vertexColors={false} color="#218b8f" side={THREE.DoubleSide}/>;
   return <group name="Baie • open two-seater">
     <VehicleShadow/>
     <group ref={hull}>
@@ -193,8 +193,8 @@ export function Roadster(){
       <mesh geometry={data.cabin} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.62} side={THREE.DoubleSide}/></mesh>
       <mesh geometry={data.metal} receiveShadow><meshStandardMaterial vertexColors metalness={.82} roughness={.19}/></mesh>
       <mesh geometry={data.glass}>
-        <meshPhysicalMaterial color="#adcbc9" transparent opacity={.19} clearcoat={1} envMapIntensity={1.3}
-          side={THREE.DoubleSide} roughness={.058} depthWrite={false}/>
+        <meshBasicMaterial color="#adcbc9" transparent opacity={.19}
+          side={THREE.DoubleSide} depthWrite={false}/>
       </mesh>
       <group position={[driverSeat.x,wheelFit.height,driverSeat.z+wheelFit.depth]} rotation={[wheelFit.tilt,0,0]}>
         <group ref={wheelRef}>

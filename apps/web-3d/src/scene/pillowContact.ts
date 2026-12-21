@@ -1,5 +1,5 @@
-import {Matrix4,SkinnedMesh,Vector3,MathUtils,type Bone} from "three";
-import {faceOf} from "./facialShape";
+import {Matrix4,SkinnedMesh,Vector3,MathUtils,type BufferGeometry} from "three";
+
 
 const sq=(v:number)=>v*v;
 const bell=(x:number,w:number)=>Math.exp(-sq(x/w));
@@ -32,27 +32,16 @@ export function pillowHeight(x:number,z:number,top:number,load:number){
 // Collect just the back of the skull in head-local coordinates. An
 // inherited width, a sideways turn or a different shoe last all change
 // the point where the scalp first rests against the pillow.
-export function pillowContact(mesh:SkinnedMesh){
+export function pillowContact(mesh:SkinnedMesh,scalp:BufferGeometry){
   const head=mesh.skeleton.getBoneByName("Head")!;
   const spine=mesh.skeleton.getBoneByName("Spine")!;
-  const piece=new Vector3(),base=new Matrix4(),p=new Vector3(),pivot=new Vector3();
-  const samples:{bone:Bone;point:Vector3;weight:number}[][]=[];
-  const full=mesh.geometry;
+  const base=new Matrix4(),p=new Vector3(),pivot=new Vector3();
+  const samples:Vector3[]=[];
+  const {position,paint}=scalp.attributes;
   function prepare(){
-    const binds=mesh.skeleton.boneInverses.map(b=>b.clone().multiply(mesh.bindMatrix));
-    const {frame}=faceOf(full);
-    const {position,uv,skinIndex,skinWeight}=full.attributes;
     for(let i=0;i<position.count;i++){
-      if(uv.getX(i)>.5||uv.getY(i)>2/3)continue;
-      if(position.getZ(i)>frame.z-frame.w*1.51||position.getY(i)<frame.y-1.73*frame.w)continue;
-      const support=[];
-      for(let k=0;k<4;k++){
-        const joint=skinIndex.getComponent(i,k),weight=skinWeight.getComponent(i,k);
-        if(!weight)continue;
-        const point=new Vector3().fromBufferAttribute(position,i).applyMatrix4(binds[joint]);
-        support.push({bone:mesh.skeleton.bones[joint],point,weight});
-      }
-      samples.push(support);
+      if(paint.getW(i)!==1||position.getZ(i)>.014)continue;
+      samples.push(new Vector3().fromBufferAttribute(position,i));
     }
   }
   // The actor's parent frame is the mattress frame. The lower spine is
@@ -67,10 +56,7 @@ export function pillowContact(mesh:SkinnedMesh){
       pivot.setFromMatrixPosition(spine.matrixWorld).applyMatrix4(base);
       let gap=Infinity,lever=0;
       for(const sample of samples){
-        p.setScalar(0);
-        for(const {bone,point,weight} of sample)
-          p.addScaledVector(piece.copy(point).applyMatrix4(bone.matrixWorld),weight);
-        p.applyMatrix4(base);
+        p.copy(sample).applyMatrix4(head.matrixWorld).applyMatrix4(base);
         if(p.y-height>.217+gap)continue;
         if(p.y>height+.3||p.z>-.36||abs(p.x)>.23||abs(p.z+depth)>.258)continue;
         const h=p.y-height-pillowHeight(p.x,p.z+depth,1,load);

@@ -85,9 +85,9 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
     const focusX=lerp(-36.934,-38.107,swing);
     aim.set(lerp(-47.637+a*2.141,focusX,loading),
       lerp(1.381,1.25+.316*raise-.55*lower,loading),lerp(37.923,45.312+1.426*swing,loading));
-    position.set(lerp(-50.837+sin(t*.164)*1.074,-39.223+1.014*swing,loading),
+    position.set(lerp(-50.325+sin(t*.164)*.57,-39.223+1.014*swing,loading),
       lerp(2.414,4.215-1.784*swing-.518*lower,loading)+arc+.107*sin(t*.41),
-      lerp(33.47,42.413-.42*swing,loading));
+      lerp(34.572,42.413-.42*swing,loading));
     const widen=Math.max(1,(portrait?1.291:1.52)/aspect);
     position.sub(aim).multiplyScalar(1+(widen-1)*loading*(1-.57*swing)).add(aim);
   }else{
@@ -113,57 +113,3 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
 }
 
 const up=new THREE.Vector3(0,1,0);
-export function dragLens(element:HTMLCanvasElement,offset:Lens){
-  let x=0,y=0,dist=0;
-  const pressed=new Map<number,PointerEvent>();
-  function pinch(){
-    const [a,b]=Array.from(pressed.values());
-    return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
-  }
-  function down(e:PointerEvent){
-    if(e.button!==0)return;
-    element.setPointerCapture(e.pointerId);
-    pressed.set(e.pointerId,e);
-    if(pressed.size===2)dist=pinch();
-    x=e.clientX;y=e.clientY;
-  }
-  function move(e:PointerEvent){
-    if(!pressed.has(e.pointerId))return;
-    pressed.set(e.pointerId,e);
-    if(pressed.size===1){
-      offset.arc-=(e.clientX-x)*.0048;
-      offset.tilt=clamp(offset.tilt+(e.clientY-y)*.0027,-.31,.573);
-    }else{
-      const d=pinch();
-      if(d>0&&dist>0)offset.zoom=clamp(offset.zoom*dist/d,.668,1.728);
-      dist=d;
-    }
-    x=e.clientX;y=e.clientY;
-  }
-  function up(e:PointerEvent){
-    pressed.delete(e.pointerId);
-    if(pressed.size===1){
-      const [next]=Array.from(pressed.values());
-      x=next.clientX;y=next.clientY;
-    }
-  }
-  function wheel(e:WheelEvent){
-    e.preventDefault();
-    offset.zoom=clamp(offset.zoom*Math.exp(e.deltaY*.0012),.668,1.728);
-  }
-  function reset(){Object.assign(offset,resetLens());}
-  element.addEventListener("pointerdown",down);
-  element.addEventListener("pointermove",move);
-  element.addEventListener("pointerup",up);
-  element.addEventListener("pointercancel",up);
-  element.addEventListener("wheel",wheel,{passive:false});
-  element.addEventListener("dblclick",reset);
-  return ()=>{
-    element.removeEventListener("pointerdown",down);
-    element.removeEventListener("pointermove",move);
-    element.removeEventListener("pointerup",up);
-    element.removeEventListener("pointercancel",up);
-    element.removeEventListener("wheel",wheel);
-    element.removeEventListener("dblclick",reset);
-  };
-}

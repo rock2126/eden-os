@@ -23,6 +23,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return undefined;
+          if (id.includes("/node_modules/@react-three/rapier/")) return "physics";
           if (id.includes("@dimforge/rapier3d-compat")) {
             return "rapier-wasm";
           }
@@ -39,7 +40,6 @@ export default defineConfig({
             id.includes("/node_modules/three/") ||
             id.includes("/node_modules/three-stdlib/") ||
             id.includes("/node_modules/@react-three/") ||
-            id.includes("/node_modules/postprocessing/") ||
             id.includes("/node_modules/troika-") ||
             id.includes("/node_modules/suspend-react/") ||
             id.includes("/node_modules/maath/")

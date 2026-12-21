@@ -1,21 +1,23 @@
-import {useFrame,useThree} from "@react-three/fiber";
-import {useLayoutEffect,useRef,type ReactNode} from "react";
+import {useFrame} from "@react-three/fiber";
+import {useRef,type ReactNode} from "react";
 import type {Group} from "three";
-import {registerReflection} from "./reflection";
 
-// Coordinates are the world-space centre of this cluster. Lights remain
-// outside it so changing detail never changes the number of shader lights.
-export function StreetDetail({x,z,mirror=0,range,children}:{
-  x:number;z:number;mirror?:number;range?:number;children:ReactNode;
+// Switch batches without remounting simulations or recompiling materials.
+// Hysteresis avoids flickering when orbiting along a range boundary.
+export function StreetDetail({x,z,range,children,distant}:{
+  x:number;z:number;range:number;children:ReactNode;distant?:ReactNode;
 }){
-  const ref=useRef<Group>(null);
-  const scene=useThree(s=>s.scene);
-  useLayoutEffect(()=>registerReflection(scene,ref.current!,x,z,mirror),[scene,x,z,mirror]);
+  const near=useRef<Group>(null),far=useRef<Group>(null);
   useFrame(({camera})=>{
-    const g=ref.current;
-    if(!g||range===undefined)return;
+    const g=near.current;
+    if(!g)return;
     const p=camera.position;
-    g.visible=(p.x-x)**2+(p.z-z)**2+p.y*p.y<(range+(g.visible?2:0))**2;
-  });
-  return <group ref={ref}>{children}</group>;
+    const on=(p.x-x)**2+(p.z-z)**2+p.y*p.y<(range+(g.visible?3:0))**2;
+    g.visible=on;
+    if(far.current)far.current.visible=!on;
+  },-.04);
+  return <>
+    <group ref={near}>{children}</group>
+    {distant&&<group ref={far} visible={false}>{distant}</group>}
+  </>;
 }

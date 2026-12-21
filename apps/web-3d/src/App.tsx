@@ -1,7 +1,8 @@
+import {CoastMap} from "./components/CoastMap";
 import { useCallback,useEffect, useRef, useState } from "react";
 import type { WorldSnapshot } from "@eden/shared";
 import { apiRequest, speakCyberVoice, useEdenStore, scenicKeys, type CameraPresetId } from "./store";
-import { EdenWorldCanvas } from "./scene/EdenWorldCanvas";
+import { AnimeCanvas } from "./scene/anime/AnimeCanvas";
 import { TopBar } from "./components/TopBar";
 import { BottomDock } from "./components/BottomDock";
 import { LeftDrawer } from "./components/LeftDrawer";
@@ -234,12 +235,13 @@ export function App() {
 
   return (
     <div className={cleanView?"eden-clean":undefined} style={{ width: "100vw", height: "100dvh", position: "relative", overflow: "hidden" }}>
-      <EdenWorldCanvas onReady={markReady} cleanView={cleanView} />
+      <AnimeCanvas onReady={markReady} cleanView={cleanView} />
 
       <GameLauncherOverlay sceneReady={sceneReady} />
       {isPlaying&&!snapshot&&<div className="world-retry" role="status">城市预览 · 正在重连居民服务</div>}
 
       {isPlaying && !isObserverFps && <TopBar />}
+      {isPlaying&&!cleanView&&!isObserverFps&&<CoastMap/>}
       {isPlaying && !isObserverFps && <LeftDrawer />}
       {isPlaying && !isObserverFps && <AgentInspector />}
       {isPlaying && snapshot && !isObserverFps && <BottomDock />}

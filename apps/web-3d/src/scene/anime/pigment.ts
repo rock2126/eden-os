@@ -1,0 +1,313 @@
+import * as T from "three";
+import type {getAtmosphere} from "../Atmosphere";
+
+export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss"] as const;
+export type Light=ReturnType<typeof getAtmosphere>;
+
+export const tones=/* glsl */`
+  uniform vec3 skyTint, sunward;
+  uniform float dusk, dark, rain;
+  vec3 distanceTint(vec3 rgb,float distance){
+    float d=distance*(.00315+rain*.0043);
+    float loss=1.-1./(1.+d*(.248+1.42*d*d));
+    return mix(rgb,skyTint,min(.98,loss));
+  }
+  vec3 hour(vec3 rgb){
+    vec3 color=mix(rgb,rgb*vec3(1.06,.807,.78)+vec3(.041,.007,.043),dusk);
+    color=mix(color,color*vec3(.729,.805,.87)+vec3(.019,.029,.062),rain);
+    return mix(color,color*vec3(.225,.306,.489)+vec3(.026,.031,.07),dark);
+  }
+`;
+
+// Art assets are authored in display space. No HDR render targets, cube
+// probes, shadow maps or full-screen filter passes are needed here.
+const vertex=/* glsl */`
+  attribute vec4 paint;
+  uniform vec3 sunward;
+  varying vec4 vPaint;
+  varying vec3 point;
+  varying vec2 st;
+  varying float light;
+  void main(){
+    vec4 p=vec4(position,1.);
+    vec3 n=normal;
+    #ifdef USE_INSTANCING
+      p=instanceMatrix*p;
+      n=mat3(instanceMatrix)*normal;
+    #endif
+    point=(modelMatrix*p).xyz;
+    light=dot(normalize(mat3(modelMatrix)*n),sunward);
+    if((paint.w>=17.&&paint.w<21.)||(paint.w>=32.&&paint.w<41.)){
+      point.x-=normal.x;
+      point.xz+=normalize(vec2(viewMatrix[0].x,viewMatrix[2].x))*normal.x;
+      light=.55;
+    }
+    st=uv;
+    vPaint=paint;
+    gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
+  }
+`;
+const fragment=/* glsl */`
+  ${tones}
+  uniform sampler2D groundMap,fronts,shops,trees,boats,tide;
+  uniform sampler2D botany,rooms,mobility,marine,costume;
+  uniform float immersed;
+  varying vec4 vPaint;
+  varying vec3 point;
+  varying vec2 st;
+  varying float light;
+  vec4 tile(sampler2D sheet,float i,vec2 grid,vec2 local){
+    vec2 cell=vec2(mod(i,grid.x),grid.y-1.-floor(i/grid.x));
+    vec2 edge=clamp(.006+.43*fwidth(local),.009,.097);
+    vec2 p=cell+mix(edge,1.-edge,fract(local));
+    return textureGrad(sheet,p/grid,dFdx(local)/grid,dFdy(local)/grid);
+  }
+  float random(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005838))));}
+  void main(){
+    float k=floor(vPaint.a+.5);
+    float d=length(cameraPosition-point);
+    vec3 c=vPaint.rgb;
+    float shade=.51+.206*smoothstep(-.78,-.12,light)+.253*smoothstep(.006,.239,light);
+    shade+=.076*max(.0,light);
+    float lamp=0.;
+    if(k<9.) {
+      vec3 paving=tile(groundMap,k,vec2(3.),st).rgb;
+      if(k<.5&&point.y<1.485&&point.z>36.){
+        float coast=smoothstep(.026,1.456,point.y+.21*paving.g);
+        paving=mix(tile(groundMap,1.,vec2(3.),st).rgb,paving,coast);
+      }
+      c*=mix(paving,vec3(dot(paving,vec3(.29,.545,.165))),.108);
+    }else if(k<13.){
+      vec3 wall=tile(fronts,k-9.,vec2(4.,1.),st).rgb;
+      float window=smoothstep(.084,.234,wall.b-wall.r);
+      vec2 room=floor(st*vec2(3.,6.));
+      float lit=random(room+floor(.072*point.xz));
+      lamp=window*smoothstep(.453,.525,lit)*(.649+.287*lit);
+      c*=wall;
+      c*=mix(.84,1.,smoothstep(.2,4.,point.y));
+    }else if(k<17.){
+      c*=tile(shops,k-13.,vec2(2.),st).rgb;
+      lamp=smoothstep(.42,.865,c.r)*.72;
+    }else if(k<21.){
+      // The trees share an irregular-width atlas; keep the outer leaves
+      // inside their individual crop at every mip level.
+      vec2 r=k<17.5?vec2(.004,.234):k<18.5?vec2(.237,.534):
+        k<19.5?vec2(.538,.712):vec2(.718,.998);
+      vec4 tree=texture2D(trees,vec2(mix(r.x,r.y,st.x),st.y));
+      if(tree.a<.40)discard;
+      shade=.936+.118*st.y;
+      c*=tree.rgb;
+    }else if(k<25.){
+      vec4 ship=tile(boats,k-21.,vec2(2.),st);
+      if(ship.a<.44)discard;
+      c*=ship.rgb;
+      shade=.942;
+      lamp=.37*smoothstep(.71,.89,c.r);
+    }else if(k==26.){
+      lamp=1.;
+    }else if(k>=32.&&k<41.){
+      vec4 plant=tile(botany,k-32.,vec2(3.),st);
+      if(plant.a<.42)discard;
+      shade=.871+.177*st.y;
+      c*=plant.rgb;
+    }else if(k>=41.&&k<47.){
+      c*=tile(rooms,k-41.,vec2(2.,3.),st).rgb;
+      shade=.988;
+      lamp=.57*smoothstep(.53,.863,c.r);
+    }else if(k>=47.&&k<53.){
+      vec4 vehicle=tile(mobility,k-47.,vec2(2.,3.),st);
+      if(vehicle.a<.42)discard;
+      c*=vehicle.rgb;
+      shade=.941;
+    }else if(k>=53.&&k<59.){
+      vec4 animal=tile(marine,k-53.,vec2(2.,3.),st);
+      c*=mix(vec3(1.),animal.rgb,animal.a);
+      shade=.795+.232*light;
+    }else if(k==59.){
+      c*=.54+.534*tile(costume,0.,vec2(3.),st).r;
+    }else if(k==60.){
+      vec2 space=abs(fract(st)-.5)/max(fwidth(st),vec2(.014));
+      if(min(space.x,space.y)>.64)discard;
+    }else if(k==61.){
+      c*=tile(groundMap,1.,vec2(3.),st).rgb;
+      c+=vec3(.13,.28,.2)*texture2D(tide,st*.53).r;
+    }else if(k==31.){
+      gl_FragColor=vec4(.073,.166,.389,c.r*(1.-.76*dark));
+      return;
+    }else if(k==27.){
+      float alpha=1.-smoothstep(.258,1.,length(st*2.-1.));
+      gl_FragColor=vec4(.088,.114,.261,alpha*c.r*(1.-.44*dark));
+      return;
+    }else if(k==28.){
+      c*=texture2D(tide,st).rgb;
+      shade=1.;
+    }else if(k==29.){
+      shade=1.;
+    }else if(k==30.){
+      vec3 glazed=tile(fronts,1.,vec2(4.,1.),st).rgb;
+      c*=mix(vec3(.13,.29,.42),glazed,.65);
+      lamp=.77;
+    }
+    vec3 under=vec3(.074,.118,.244);
+    vec3 tinted=mix(under,c,min(shade,1.))*max(1.,shade);
+    tinted*=mix(vec3(.856,.896,1.),vec3(1.012,.995,.948),smoothstep(-.42,.48,light));
+    vec3 rgb=hour(tinted);
+    rgb=mix(rgb,vec3(1.,.789,.475)*mix(c,vec3(1.),.84),
+      lamp*min(1.,dark+.635*dusk+.27*rain));
+    if(immersed>.5){
+      float haze=1.-exp(-.077*d);
+      rgb=mix(rgb*vec3(.87,1.,1.),vec3(.025,.321,.564),haze);
+    }else rgb=distanceTint(rgb,d);
+    gl_FragColor=vec4(rgb,1.);
+  }
+`;
+
+export function palette(maps:T.Texture[]){
+  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss]=maps;
+  for(const t of maps){
+    t.colorSpace=T.NoColorSpace;
+    t.anisotropy=2;
+  }
+  tide.wrapS=tide.wrapT=T.MirroredRepeatWrapping;
+  summer.wrapS=ranges.wrapS=abyss.wrapS=T.MirroredRepeatWrapping;
+  const u={
+    summer:{value:summer},ranges:{value:ranges},groundMap:{value:groundMap},fronts:{value:fronts},
+    shops:{value:shops},trees:{value:trees},tide:{value:tide},boats:{value:boats},
+    portraits:{value:portraits},costume:{value:costume},mobility:{value:mobility},marine:{value:marine},neighbors:{value:neighbors},botany:{value:botany},
+    abyss:{value:abyss},rooms:{value:rooms},pitch:{value:pitch},
+    washA:{value:new T.Vector4()},washB:{value:new T.Vector4()},
+    sunward:{value:new T.Vector3(.679,.713,-.109).normalize()},skyTint:{value:new T.Vector3(.657,.838,.978)},
+    dark:{value:0},dusk:{value:0},rain:{value:0},time:{value:0},immersed:{value:0},
+  };
+  const solid=new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:fragment,
+    side:T.DoubleSide,toneMapped:false,name:"Eden / painted city"});
+  const shade=new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide,
+    transparent:true,depthWrite:false,toneMapped:false,name:"Eden / contact"});
+  shade.forceSinglePass=true;
+  const dome=new T.ShaderMaterial({uniforms:u,vertexShader:skyVertex,fragmentShader:skyFragment,
+    side:T.BackSide,depthWrite:false,toneMapped:false,name:"Eden / sky"});
+  const sea=new T.ShaderMaterial({uniforms:u,vertexShader:seaVertex,fragmentShader:seaFragment,
+    side:T.DoubleSide,transparent:true,depthWrite:true,toneMapped:false,name:"Eden / currents"});
+  sea.forceSinglePass=true;
+  function apply(state:Light){
+    u.dark.value=Number(state.night);
+    u.dusk.value=Number(state.sunset);
+    u.rain.value=Number(state.storm);
+    u.skyTint.value.set(...(state.night?[.089,.146,.309]:state.storm?[.532,.657,.739]:
+      state.sunset?[.94,.671,.622]:[.657,.838,.978]) as [number,number,number]);
+  }
+  return {u,solid,shade,dome,sea,apply,dispose(){for(const m of [solid,shade,dome,sea])m.dispose()}};
+}
+export type Palette=ReturnType<typeof palette>;
+
+const skyVertex=/* glsl */`
+  varying vec3 ray;
+  void main(){
+    ray=position;
+    gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;
+  }
+`;
+const skyFragment=/* glsl */`
+  ${tones}
+  uniform sampler2D summer,ranges,abyss;
+  uniform float time,immersed;
+  varying vec3 ray;
+  void main(){
+    vec3 dir=normalize(ray);
+    float a=atan(dir.x,-dir.z)/3.14159265+.617;
+    float b=asin(dir.y);
+    float ground=max(.0,cameraPosition.y)*.00084;
+    vec2 uv=vec2(a+time*.000821,(b+.047)*1.99);
+    vec3 rgb=texture2D(summer,uv).rgb;
+    if(dusk>.5){
+      float depth=smoothstep(.19,.82,rgb.r);
+      vec3 evening=mix(vec3(.926,.565,.487),vec3(.377,.367,.733),smoothstep(.0,.732,b));
+      vec3 clouds=mix(vec3(.904,.589,.713),vec3(1.,.893,.621),depth);
+      float sun=max(0.,dot(dir,normalize(vec3(-.87,.207,-.73))));
+      rgb=mix(evening,clouds,smoothstep(.12,.77,rgb.r));
+      rgb+=vec3(.37,.28,.132)*pow(sun,8.)+vec3(.17,.34,.32)*pow(sun,263.);
+      rgb=mix(rgb,vec3(1.,1.,.926),smoothstep(.99936,.99946,sun));
+    }else if(dark>.5){
+      float moon=max(.0,dot(dir,normalize(vec3(.14,.301,-.69))));
+      vec2 p=vec2(a*710.,b*211.);
+      float id=fract(sin(dot(floor(p),vec2(23.8,11.7)))*523.13);
+      float star=step(.988,id)*(1.-smoothstep(.0,.24,length(fract(p)-.5)));
+      rgb=rgb*vec3(.128,.193,.337)+vec3(.016,.039,.085);
+      rgb+=vec3(.519,.693,.967)*(.827*star+.322*pow(moon,33.)+smoothstep(.99928,.99943,moon));
+    }else if(rain>.5)rgb=vec3(.294,.343,.419)+rgb.g*.387;
+    vec4 hills=texture2D(ranges,vec2(a+.157,(b+ground+.022)*5.318));
+    float shore=smoothstep(-.358,.421,-dir.z+.168*dir.x);
+    vec3 mountain=mix(hour(hills.rgb),skyTint,.606);
+    rgb=mix(rgb,mountain,hills.a*shore*(1.-smoothstep(.139,.159,b+ground)));
+    rgb=mix(skyTint,rgb,smoothstep(-.11,.036,b+ground));
+    if(immersed>.5){
+      float glow=pow(max(.0,dot(dir,normalize(vec3(.152,.616,-.75)))),7.);
+      float shaft=texture2D(summer,vec2(a*1.4+time*.004,.37+.18*dir.y)).r;
+      rgb=mix(vec3(.016,.106,.283),vec3(.064,.589,.813),smoothstep(-.51,.64,dir.y));
+      rgb+=vec3(.147,.25,.277)*glow*shaft;
+      vec3 distanceWater=texture2D(abyss,vec2(a+.08,.483+.927*b)).rgb;
+      float depth=smoothstep(-.65,.068,dir.y);
+      rgb=mix(rgb,distanceWater,.851*depth+.128);
+      rgb=hour(rgb);
+    }
+    gl_FragColor=vec4(rgb,1.);
+  }
+`;
+const seaVertex=/* glsl */`
+  uniform float time,rain;
+  varying vec3 point;
+  varying float crest;
+  void main(){
+    point=(modelMatrix*vec4(position,1.)).xyz;
+    float t=time*mix(1.15,1.85,rain);
+    crest=sin(dot(point.xz,vec2(.085,.03))+t)+.75*cos(dot(point.xz,vec2(-.025,.105))+.82*t)
+          +.28*sin(dot(point.xz,vec2(.16,-.16))+1.4*t);
+    point.y+=min(.58,crest*mix(.22,.56,rain));
+    gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
+  }
+`;
+const seaFragment=/* glsl */`
+  ${tones}
+  uniform sampler2D tide;
+  uniform vec4 washA,washB;
+  uniform float time,immersed;
+  float trail(vec2 p,vec4 w){
+    float d=length(p-w.xy)/max(.01,w.z);
+    return w.w*(1.-smoothstep(.03,1.81,abs(d-2.1)));
+  }
+  varying vec3 point;
+  varying float crest;
+  void main(){
+    vec2 p=point.xz;
+    vec3 view=cameraPosition-point;
+    float d=length(view);
+    view/=max(.01,d);
+    vec3 surface=texture2D(tide,p*vec2(.048,.063)+vec2(.006,-.017)*time).rgb;
+    float ribbon=texture2D(tide,(p+vec2(-.052,.314)*time)*.157).g;
+    float shallow=(1.-smoothstep(51.,81.,p.y))*smoothstep(-47.,-29.,p.x);
+    float wash=p.y-50.7+1.07*sin(.23*p.x)+.838*sin(time+p.x*.058)-ribbon*2.4;
+    float foam=(1.-smoothstep(.09,.83,abs(wash)))*smoothstep(-32.,-29.,p.x)*(1.-smoothstep(45.,52.,p.x));
+    float glints=smoothstep(.793,.984,surface.r+.127*ribbon);
+    vec3 water=surface*vec3(.84,.907,.986)+vec3(.045,.12,.08)*shallow;
+    water+=vec3(.047,.054,.063)*(crest*.39+ribbon-.49);
+    water=hour(water);
+    float track=pow(max(.0,dot(normalize(view.xz),normalize(vec2(.87,.73)))),49.);
+    water=mix(water,vec3(1.,.635,.467),dusk*(.22+.31*track));
+    water+=vec3(1.,.855,.663)*track*step(.751,ribbon-.11*crest)*(.36*dusk+.128*dark);
+    water=mix(water,vec3(.976,1.,1.),clamp(glints+.954*foam,0.,1.)*(1.-.59*dark));
+    float washFoam=trail(p,washA)+trail(p,washB);
+    water+=vec3(.575,.644,.68)*washFoam*smoothstep(.431,.906,ribbon);
+    if(immersed>.5){
+      float sun=pow(max(0.,dot(-view,normalize(vec3(.28,.867,-.42)))),14.);
+      water=mix(vec3(.034,.457,.693),surface,.542)+vec3(.513,.377,.333)*(sun+.203*ribbon);
+    }
+    float farAway=smoothstep(.58,.98,1.-abs(view.y))*.43;
+    float nearWater=(1.-smoothstep(8.,32.,d))*min(1.,abs(view.y)*2.);
+    float alpha=immersed>.5?1.:1.-.487*nearWater;
+    if(immersed>.5){
+      alpha=1.-smoothstep(9.,63.,d);
+      water=mix(water,vec3(.041,.409,.666),smoothstep(6.,41.,d));
+      gl_FragColor=vec4(hour(water),alpha);
+    }else gl_FragColor=vec4(mix(distanceTint(water,d*.78),skyTint,farAway),alpha);
+  }
+`;

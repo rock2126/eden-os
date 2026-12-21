@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import {faceOf} from "./facialShape";
 
 // Shared by the porcelain profile, wrist target and prop attachment.
 export const lipRadius=.043;
@@ -19,13 +18,8 @@ export function positionCup(cup:THREE.Object3D,hand:THREE.Bone,sip:number){
   cup.rotation.x=sipAngle*sip;
 }
 
-export function lowerLip(mesh:THREE.SkinnedMesh){
-  // UVs survive the optimizer and fit both inherited and founder faces.
-  const i=faceOf(mesh.geometry).landmarks.get(29989*65536+22577);
-  if(i===undefined)throw Error("Resident lacks lower lip landmark");
-  const joint=mesh.geometry.attributes.skinIndex.getX(i);
-  return new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,i)
-    .applyMatrix4(mesh.bindMatrix).applyMatrix4(mesh.skeleton.boneInverses[joint]);
+export function lowerLip(){
+  return new THREE.Vector3(0,.025,.126);
 }
 
 const rim=new THREE.Vector3(),handle=new THREE.Vector3(),axis=new THREE.Vector3(1,0,0);

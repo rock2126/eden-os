@@ -42,15 +42,3 @@ export function tieMotion(head:Bone){
   }
   return {bend,advance};
 }
-
-// Both the filled cards and their finer, view-facing fibres use the
-// same falloff in eye spacings. Constrain the length as the tail swings.
-export const hairTie=/* glsl */`
-  uniform vec3 uTail;
-  vec3 swayTail(vec3 p){
-    float w=smoothstep(.16,4.23,.09-p.y)*smoothstep(2.59,3.1,-p.z);
-    vec3 q=p+uTail*w;
-    q.y+=w*dot(uTail.xz,uTail.xz)*.123;
-    return q;
-  }
-`;

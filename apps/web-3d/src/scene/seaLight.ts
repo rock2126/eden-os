@@ -1,5 +1,4 @@
-// All underwater subjects share the same projected pool of light, including
-// when seen through the refracting water surface. Units are linear scene RGB.
+// Single-pass illustrated underwater light, measured in world metres.
 export const seaLight=/* glsl */`
   uniform float uTime, uAmp, uFreq, uDay, uDusk;
   uniform vec3 uTint, uSun;
@@ -13,66 +12,26 @@ export const seaLight=/* glsl */`
     return normalize(vec3(uSun.x*.54,.87,uSun.z*.54));
   }
   vec3 suspended(vec3 ray,float depth){
-    vec3 s=subsun();
-    float v=pow(max(0.,dot(ray,s)),7.);
-    float sky=pow(.5+.5*ray.y,2.);
-    vec3 fog=mix(vec3(.0016,.024,.053),vec3(.014,.263,.354),sky);
-    fog+=vec3(.003,.053,.061)*exp(-depth*.094);
-    fog+=vec3(.11,.237,.259)*v;
-    return fog*mix(.135,1.,uDay)*exp(-depth*.048);
+    vec3 c=mix(vec3(.013,.12,.332),vec3(.106,.685,.802),smoothstep(-.6,.8,ray.y));
+    return c*mix(.38,1.,uDay)*exp(-.012*depth);
   }
-  // Integrate the light intercepted by suspended particles along the eye ray.
-  // Subtracting the tilt of the refracted sunlight keeps each shaft aligned
-  // in world space for close tracking shots and for the distant background.
-  vec3 shafts(vec3 ray,float lengthInWater){
-    if(cameraPosition.y>-.31)return vec3(0.);
-    vec3 sl=subsun();
-    vec2 tilt=sl.xz/sl.y;
-    vec2 top=cameraPosition.xz+(-.7-cameraPosition.y)*tilt;
-    vec2 uv=top*.062+vec2(.006,.009)*uTime;
-    vec2 stepUV=(ray.xz-ray.y*tilt)*.062;
-    float gleam=0.,sum=0.;
-    float maxD=min(lengthInWater,19.);
-    for(int i=0;i<8;i++){
-      float d=(float(i)+.41)*maxD*.125;
-      vec3 sampleLight=texture2D(uLagoon,uv+stepUV*d).rgb;
-      float strength=pow(smoothstep(.394,.929,sampleLight.g),2.);
-      float glow=strength*(.56+1.65*sampleLight.r);
-      sum+=glow;
-      gleam+=glow*exp(-.066*d);
-    }
-    float facing=max(0.,.39+dot(ray,sl)*.61);
-    float path=1.-exp(-.117*lengthInWater);
-    float a=(gleam*.052+sum*.004)*(.27+.96*facing*facing)*path;
-    return vec3(.226,.598,.62)*a*uDay;
+  vec3 shafts(vec3 ray,float reach){
+    vec2 q=(cameraPosition.xz+ray.xz*min(reach,15.))*.071;
+    float rayfield=texture2D(uLagoon,q+vec2(0.,uTime*.008)).x;
+    return vec3(.196,.434,.536)*rayfield*max(.0,ray.y)*uDay;
   }
-  vec3 scatter(vec3 c,vec3 p){
-    vec3 eye=cameraPosition-p;
-    float d=length(eye);
-    float path=max(0.,-(p.y+.7))/max(.001,eye.y);
-    float waterPath=d*(cameraPosition.y<-.31?1.:min(1.,path));
-    vec3 fog=suspended(-eye/d,max(0.,-.5*(p.y+min(-.7,cameraPosition.y))-1.));
-    return mix(fog,c,exp(-waterPath*vec3(.099,.053,.049)))+shafts(-eye/d,waterPath);
-  }
-  float caustic(vec3 p){
-    vec2 q=p.xz-p.y*subsun().xz;
-    vec2 t=uTime*vec2(.022,.027);
-    vec2 drift=texture2D(uLagoon,.084*q+t*.4).gb-.5;
-    float a=texture2D(uLagoon,.192*q+.11*drift-t*.38).r;
-    float b=texture2D(uLagoon,.141*q.yx+.05*drift+t*.53).r;
-    return a*b*5.9+.53*max(a,b);
-  }
-  vec3 litInWater(vec3 base,vec3 p,vec3 n,float shine){
-    vec3 eye=normalize(cameraPosition-p);
-    float d=max(0.,-.7-p.y);
-    vec3 dir=subsun();
-    float diffuse=max(0.,dot(dir,n));
-    float sheen=pow(max(0.,dot(normalize(dir+eye),n)),21.)*shine;
-    vec3 direct=mix(vec3(.81,1.04,1.),vec3(1.01,.91,.74),uDusk);
-    vec3 color=base*(vec3(.295,.46,.52)*(.8+.31*n.y)+.24);
-    color+=(base*diffuse+.75*sheen)*direct*(.51+1.81*caustic(p));
-    color*=mix(.157,1.,uDay)*exp(-d*vec3(.115,.05,.044));
-    return scatter(color,p);
+  vec3 litInWater(vec3 base,vec3 p,vec3 n,float gloss){
+    vec3 light=subsun();
+    vec3 ray=normalize(p-cameraPosition);
+    float rim=pow(max(0.,dot(reflect(light,n),ray)),23.);
+    vec3 body=base*(.747+.243*smoothstep(-.09,.113,dot(n,light)));
+    float mark=texture2D(uLagoon,p.xz*.153+vec2(.011,.043)*uTime).r;
+    body+=vec3(.043,.128,.162)*mark+gloss*rim;
+    float depth=max(0.,-.7-p.y);
+    float lightness=.356+.644*uDay;
+    body*=lightness*exp(-depth*vec3(.036,.017,.009));
+    float d=distance(cameraPosition,p);
+    return mix(body,suspended(ray,depth),1.-exp(-.032*d));
   }
 `;
 
@@ -107,106 +66,37 @@ export const whaleVertex=/* glsl */`
 
 export const whaleFragment=seaLight+/* glsl */`
   uniform float pattern;
+  uniform sampler2D fauna;
   varying vec3 vWorld,vNormal,vBody;
   varying vec4 vData;
   void main(){
     vec3 V=normalize(cameraPosition-vWorld);
+    vec3 n=normalize(vNormal);
     float code=vData.z;
-    vec2 uv=vec2(vBody.z,vBody.x*.58+vBody.y*.674)+pattern*.271;
-    vec3 marks=texture2D(uLagoon,uv*.173).rgb;
-    vec3 fine=texture2D(uLagoon,uv*.728).rgb;
-    float weathering=marks.y-.5+(fine.y-.5)*.44;
-    vec3 n=normalize(vNormal+.076*(fine.bgr-vec3(.5,.5,.186))+.024*(marks.bgr-.37));
-    float gloss=.51;
-    vec3 dark=vec3(.019,.027,.036)*(.823+1.19*marks.y);
-    vec3 cream=vec3(.674,.715,.722)*(.81+.26*fine.g);
-    vec3 base=dark;
+    float h=vData.y;
+    vec2 p=clamp(vec2(.495-vBody.z*.065,.626+vBody.y*.137),.042,.951);
+    vec4 tex=texture2D(fauna,(p+vec2(0.,2.))/vec2(2.,3.));
+    vec3 base=mix(vec3(.081,.176,.308),tex.rgb,tex.a*.934);
     if(code<.5){
-      float top=vData.y;
-      float edge=.56+.17*pattern+.12*sin(vBody.z*1.018+1.7*pattern)+.49*weathering;
-      float white=smoothstep(edge,edge+.072,-top)*smoothstep(-4.31,-1.36,vBody.z-2.5*weathering);
-      float mouth=smoothstep(2.38,2.79,vBody.z)*(1.-smoothstep(.008,.053,abs(top)));
-      float rib=pow(.5+.5*cos(62.*atan(vData.x,top)),3.)*white;
-      base=mix(base,cream*(.96-.323*rib),white)*(1.-.78*mouth);
-      base+=.026*smoothstep(.675,.82,fine.g)*smoothstep(.45,.71,marks.g);
-    } else if(code>1.5&&code<3.5){
-      float edge=code<2.5?smoothstep(.13,.23,vData.x+.33*weathering+.214*vData.y):
-        smoothstep(.04,.1,-vNormal.y-.47+weathering*.79-.62*vData.x);
-      base=mix(dark,cream,edge*(1.-.79*smoothstep(.775,.915,fine.g)));
-    }else if(code>5.5){
-      base=vec3(.35,.335,.266)*(.52+marks.b);
-    }else if(code>3.5){
-      base=code<4.5?vec3(.121,.066,.035):vec3(.002);
-      gloss=2.68;
-    }
-    vec3 glint=normalize(V+uSun);
-    float spec=.067*pow(max(0.,dot(n,glint)),12.)+
-               1.51*pow(max(0.,dot(n,glint)),174.);
+      float white=smoothstep(.35,.484,-h)*smoothstep(-4.3,-1.3,vBody.z);
+      float fold=.913+.085*cos(51.*atan(vData.x,h));
+      base=mix(base,vec3(.827,.893,.905)*fold,white);
+      base*=1.-.546*smoothstep(2.34,2.81,vBody.z)*(1.-smoothstep(.006,.042,abs(h)));
+    }else if(code==2.||code==3.){
+      base=mix(vec3(.106,.242,.412),vec3(.861,.916,.93),smoothstep(.036,.12,vData.x+.25*vData.y));
+    }else if(code>=4.)base=code==4.?vec3(.685,.549,.382):code==5.?vec3(.011,.021,.032):vec3(.633,.732,.789);
     float water=surfaceHeight(vWorld.xz);
-    float rim=pow(1.-max(.0,dot(n,V)),3.);
-    vec3 c=litInWater(base,vWorld,n,gloss)+vec3(.026,.058,.064)*rim;
-    if(vWorld.y>water&&cameraPosition.y>-.32){
-      float ndl=max(0.,dot(n,uSun));
-      vec3 reflected=reflect(-V,n);
-      float horizon=smoothstep(-.145,.27,reflected.y);
-      vec3 sky=mix(vec3(.014,.073,.111),mix(vec3(.35,.59,.82),vec3(.38,.209,.153),uDusk),horizon);
-      c=base*(vec3(.344,.405,.481)+uTint*(.183+1.14*ndl))+uTint*spec*gloss;
-      c+=sky*(.067+.66*rim);
-      c*=mix(.12,1.,uDay);
-      c+=vec3(.62,.76,.83)*(1.-smoothstep(0.,.101,vWorld.y-water))*fine.b;
+    float fresnel=1.-abs(dot(n,V));
+    vec3 c=litInWater(base,vWorld,n,.162);
+    if(vWorld.y>water&&cameraPosition.y>-.7){
+      c=base*(.761+.419*smoothstep(.1,.255,dot(n,uSun)));
+      c+=vec3(.125,.236,.353)*fresnel;
+      c+=vec3(.75,.83,.79)*(1.-smoothstep(.0,.073,vWorld.y-water));
+      c*=.373+.627*uDay;
     }
     gl_FragColor=vec4(c,1.);
   }
 `;
-export const deepSkyVertex=/* glsl */`
-  varying vec3 ray;
-  void main(){
-    ray=position;
-    gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;
-  }
-`;
-
-export const deepSkyFragment=seaLight+/* glsl */`
-  varying vec3 ray;
-  void main(){
-    if(cameraPosition.y>-.31) discard;
-    vec3 dir=normalize(ray);
-    float d=max(0.,-.7-cameraPosition.y);
-    vec3 fog=suspended(dir,d);
-    vec3 c=fog;
-    if(dir.y>.014) {
-      // View through Snell's window from below. At grazing incidence the
-      // underside of the wave is a mirror instead of a clear view of the sky.
-      float path=d/max(.032,dir.y);
-      vec3 hit=cameraPosition+path*dir;
-      for(int i=0;i<2;i++){
-        path=max(.01,surfaceHeight(hit.xz)-cameraPosition.y)/max(.032,dir.y);
-        hit=cameraPosition+path*dir;
-      }
-      vec2 uv=hit.xz;
-      vec2 rippleA=texture2D(uRipples,.038*uv+uTime*vec2(.014,.007)).xy-.5;
-      vec2 rippleB=texture2D(uRipples,.14*uv.yx-uTime*.015).xy-.5;
-      vec2 rippleC=texture2D(uRipples,.362*uv+uTime*.023).xy-.5;
-      vec2 r=(rippleA+.51*rippleB+.24*rippleC)*.548;
-      vec3 n=normalize(vec3(r.x,-1.,r.y));
-      vec3 skyRay=refract(dir,n,1.333);
-      float window=smoothstep(.03,.65,length(skyRay));
-      float light=pow(max(0.,dot(uSun,skyRay)),32.);
-      float streaks=.37+1.64*length(rippleA)+.62*length(rippleB);
-      vec3 skyColor=mix(vec3(.221,.626,.658),vec3(.659,.69,.621),uDusk);
-      vec3 lightColor=mix(vec3(.81,.94,1.),vec3(1.,.717,.392),uDusk);
-      vec3 reflected=suspended(reflect(dir,n),d)*(.57+.51*streaks);
-      vec3 above=(skyColor*streaks+lightColor*(2.94*light+5.3*pow(light,26.)))*mix(.068,1.,uDay);
-      vec3 transmission=exp(-path*vec3(.13,.067,.058));
-      c=mix(fog,mix(reflected,above,window),transmission);
-      c+=fog*pow(max(0.,dot(dir,subsun())),15.)*.832;
-      c=mix(fog,c,smoothstep(.034,.277,dir.y));
-    }
-    c+=shafts(dir,dir.y>.01?min(42.,d/dir.y):42.);
-    gl_FragColor=vec4(c,1.);
-  }
-`;
-
 export const siltVertex=/* glsl */`
   uniform float uTime,px;
   varying float alpha;

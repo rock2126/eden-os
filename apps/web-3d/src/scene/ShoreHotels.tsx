@@ -1,3 +1,4 @@
+import {Panel} from "./anime/Panel";
 import {Pillows} from "./Pillows";
 import {Surface} from "./Surface";
 import {useFrame} from "@react-three/fiber";
@@ -129,11 +130,11 @@ function suite(room:Hotel){
   return {wall:wall.build(),timber:timber.build(),soft:soft.build(),metal:metal.build(),lights:lights.build()};
 }
 
-function painting(h:Hotel,sign=false){
-  const c=document.createElement("canvas"),w=c.width=1024,r=c.height=sign?192:512;
+function hotelSign(h:Hotel){
+  const c=document.createElement("canvas"),w=c.width=1024,r=c.height=192;
   const g=c.getContext("2d")!;
   const luna=h.id==="luna";
-  if(sign){
+  {
     g.fillStyle=luna?"#37211c":"#102828";
     g.fillRect(0,0,w,r);
     g.fillStyle="#ffe0a4";
@@ -143,32 +144,6 @@ function painting(h:Hotel,sign=false){
     g.font="500 38px system-ui";
     g.fillText(h.name.split("").join("  "),512,160);
     for(const x of [61,781])g.fillRect(x,74,182,2);
-  }else{
-    const rand=randomStream(luna?63:84);
-    const sea=g.createLinearGradient(0,0,0,r);
-    sea.addColorStop(0,luna?"#573041":"#396662");
-    sea.addColorStop(.541,luna?"#e78c56":"#e8be98");
-    sea.addColorStop(.543,luna?"#bc7560":"#599996");
-    sea.addColorStop(1,"#192525");
-    g.fillStyle=sea;g.fillRect(0,0,w,r);
-    const sun=luna?517:766;
-    g.fillStyle="#fff1c2";
-    g.beginPath();g.arc(sun,186,68,0,Math.PI*2);g.fill();
-    for(let i=0;i<4;i++){
-      g.fillStyle=["#b0634777","#71324986","#43314ac9","#1f3637"][i];
-      g.beginPath();g.moveTo(0,302);
-      for(let x=0;x<=w;x+=2){
-        const e=Math.abs(x-sun)/680;
-        g.lineTo(x,235+i*21+e*(-131+64*Math.cos(.015*x+i)+31*Math.sin(.043*x+i*.397)+rand()*8));
-      }
-      g.lineTo(w,296);g.lineTo(0,296);g.fill();
-    }
-    for(let k=0;k<4800;k++){
-      const y=rand(),x=rand()*w;
-      g.fillStyle=Math.abs(x-sun)<(1+y)*rand()*74?"#fee2a9ad":rand()<.4?"#fff4b530":"#15334436";
-      g.fillRect(x,297+y*217,2+rand()*26*y,rand()*2.8);
-    }
-    for(let i=1;i<=2;i++)g.clearRect(w*i/3-14,0,28,r);
   }
   const map=new THREE.CanvasTexture(c);
   map.anisotropy=4;
@@ -210,8 +185,8 @@ function SuiteDoors({h}:{h:Hotel}){
 
 function Room({h}:{h:Hotel}){
   const g=useMemo(()=>suite(h),[h]);
-  const [sign,art]=useMemo(()=>[painting(h,true),painting(h)],[h]);
-  useEffect(()=>()=>{art.dispose();sign.dispose();},[art,sign]);
+  const sign=useMemo(()=>hotelSign(h),[h]);
+  useEffect(()=>()=>{sign.dispose();},[sign]);
   return <group name={h.name} position={[h.x,.14,h.z]} onClick={event=>{
     const state=useEdenStore.getState();
     if(state.gamePhase==="playing"&&state.cameraMode!=="first_person"){
@@ -233,7 +208,7 @@ function Room({h}:{h:Hotel}){
     <mesh geometry={g.lights}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(2.36)}/></mesh>
     <mesh position={[0,2.128,-h.d/2+.209]}>
       <planeGeometry args={[2.655,1.193]}/>
-      <meshBasicMaterial map={art} alphaTest={.5} color={new THREE.Color().setScalar(.813)}/>
+      <Panel picture={h.id==="luna"?4:0}/>
     </mesh>
     <mesh position={[0,2.977,h.d/2+.19]}>
       <planeGeometry args={[3.1,.58]}/><meshBasicMaterial map={sign}/>

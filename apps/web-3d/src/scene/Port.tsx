@@ -7,7 +7,6 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { MeshBuilder, ground, randomStream, type XYZ } from "./geometry";
 import { useAtmosphere } from "./Atmosphere";
-import { useCityTextures } from "./cityTextures";
 import { useEdenStore } from "../store";
 import {applyHull,buoyancy,courses,hull,navigate} from "./seamanship";
 import {BoatWake} from "./BoatWake";
@@ -168,7 +167,6 @@ function wharf(){
 
 export const Port=memo(function Port(){
   const {cargo,top}=useMemo(wharf,[]);
-  const {sidewalk,sidewalkNormal}=useCityTextures();
   return (
     <>
       <mesh position={[-50,-.963,28]} receiveShadow castShadow>
@@ -176,15 +174,13 @@ export const Port=memo(function Port(){
         <Surface kind="cement" vertexColors={false} color="#676970" roughness={.72}/>
       </mesh>
       <mesh position={[-50,-.053,28]} geometry={top} receiveShadow>
-        <meshStandardMaterial map={sidewalk} normalMap={sidewalkNormal} roughness={.8}/>
+        <Surface kind="tile" vertexColors={false} color="#c2d6e1"/>
       </mesh>
       <mesh position={[0,-.353,0]} geometry={cargo} receiveShadow castShadow><Surface kind="enamel" roughness={.59} metalness={.24}/></mesh>
       {[-56.7,-44.9].map(x=><group key={x} position={[x,.007,37.08]} rotation={[0,Math.PI/2,0]}><Gantry active={x===-56.7}/></group>)}
       <Pier/>
       <FishingBoat/>
       <Vessel/>
-      <Vessel offset={.023}/>
-      <Vessel offset={.48}/>
     </>
   );
 });

@@ -1,157 +1,22 @@
-import {broadleaf} from "./canopy";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame, useLoader } from "@react-three/fiber";
-import * as THREE from "three";
-import { MeshBuilder, randomStream, TAU, type XYZ } from "./geometry";
-import { palmTrunk, palmCrown } from "./palm";
-import { Surface } from "./Surface";
-import { getWindForce } from "./worldPhysics";
-import { useEdenStore } from "../store";
+import {memo,useMemo} from "react";
+import {Forms,Swatch as S} from "./anime/forms";
+import {tree} from "./anime/architecture";
+import {useArt} from "./anime/Illustration";
+import {useDrawing} from "./anime/drawing";
+export type Tree=[x:number,y:number,z:number,scale:number];
+type Species="pine"|"oak"|"palm"|"bush";
 
-export type Tree = [x: number, y: number, z: number, scale: number];
-type Species = "pine" | "oak" | "palm" | "bush";
-
-
-function makePine(far=false) {
-  const batch = new MeshBuilder();
-  const rand = randomStream(740);
-  if(far){
-    // Three irregular cones retain a volumetric silhouette in side light.
-    // Individual branch fans and trunks cover less than a pixel here.
-    for(let j=0;j<3;j++){
-      const y=.83+j*1.13,r=1.34-j*.266;
-      const point=(i:number):XYZ=>[r*Math.sin(i*TAU/6+j),y-.09*(i%2),r*Math.cos(i*TAU/6+j)];
-      for(let i=0;i<6;i++)batch.triangle(point(i),point(i+1),[0,y+2.18,0],
-        ["#2a4325","#304625","#375430","#2f4527"][Math.floor(rand()*4)]);
-    }
-    return batch.build();
-  }
-  batch.beam([0,0,0],[0,4.1,0],.093,"#604832",true);
-  for (let ring=0;ring<7;ring++) {
-    const y = 1+ring*.51;
-    const r = 1.28-ring*.124;
-    for (let i=0;i<9;i++){
-      const t = i/9*TAU + ring*1.2;
-      const point = (a:number,d:number,h:number):XYZ => [Math.sin(a)*d,h,Math.cos(a)*d];
-      batch.quad(point(t-.55,.64*r,y+.16),point(t,r*(.83+rand()*.36),y-rand()*.42),
-        point(t+.55,.64*r,y+.16), [0,y+1.2,0],
-        ["#344924","#263e24","#2f4a2e","#415e32","#334728"][Math.floor(rand()*5)]);
-    }
-  }
-  return batch.build();
-}
-
-// Instancing gives the same placement to two independent batches. In
-// particular a wind gust never detaches the root of a leaf from its trunk.
-function useInstances(trees: Tree[]) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  useLayoutEffect(()=>{
-    const mesh=ref.current;
-    if(!mesh) return;
-    const dummy = new THREE.Object3D();
-    const tint = new THREE.Color();
-    const rand = randomStream(912);
-    trees.forEach(([x,y,z,s],i)=>{
-      dummy.position.set(x,y,z);
-      dummy.rotation.y=rand()*TAU;
-      dummy.scale.set(s,s*(.9+rand()*.22),s);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i,dummy.matrix);
-      mesh.setColorAt(i,tint.setRGB(.62+rand()*.56,.69+rand()*.49,.73+rand()*.25));
+export const Trees=memo(function Trees({trees,type}:{trees:Tree[];type:Species}){
+  const art=useArt();
+  const mesh=useMemo(()=>{
+    const g=new Forms();
+    trees.forEach(([x,y,z,size],i)=>{
+      const leaf=type==="palm"?S.Palm:type==="pine"?S.Pine:type==="oak"?i%5?S.Shade:S.Cherry:
+        i%3===0?S.Hydrangea:i%3===1?S.Citrus:S.Bougainvillea;
+      tree(g,leaf,x,y,z,size*(type==="bush"?.866:type==="palm"?7.63:5.82));
     });
-    mesh.instanceMatrix.needsUpdate=true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
-    mesh.computeBoundingSphere();
-  },[trees]);
-  return ref;
-}
-
-type Wind = {value:THREE.Vector4};
-
-function sway(shader: THREE.WebGLProgramParametersWithUniforms, wind: Wind) {
-  shader.uniforms.edenWind = wind;
-  shader.vertexShader = "uniform vec4 edenWind;\n" + shader.vertexShader.replace("#include <begin_vertex>", /* glsl */ `
-    #include <begin_vertex>
-    // Project the world breeze back into the randomly rotated instance.
-    vec2 wind = vec2(dot(instanceMatrix[0].xz,edenWind.xy),dot(instanceMatrix[2].xz,edenWind.xy));
-    wind /= max(.001,dot(instanceMatrix[0].xz,instanceMatrix[0].xz));
-    float phase = dot(instanceMatrix[3].xz,vec2(.49,.73)) + 1.75*edenWind.z - 1.9*uv.y;
-    float ripple = sin(phase+position.x) + .38*sin(phase*2.8+position.z*2.);
-    float flex = edenWind.w==1. ? uv.y : fract(uv.y*2.);
-    float weight = flex*flex*edenWind.w;
-    transformed.xz += wind * weight * (.031+.012*ripple);
-    transformed.y += length(wind) * weight * (.012*ripple+.005*sin(position.z*3.+phase));
-  `);
-}
-
-type Leafy = Exclude<Species, "pine">;
-const models: Partial<Record<Leafy,ReturnType<typeof broadleaf>>> = {};
-
-function LeafyTrees({type,trees}:{type:Leafy;trees:Tree[]}) {
-  const palm=type==="palm";
-  const tree=models[type] ??= palm ? {trunk:palmTrunk(),crown:palmCrown()} : broadleaf(type==="bush");
-  const stems = useInstances(trees);
-  const leaves = useInstances(trees);
-  const frond = useLoader(THREE.TextureLoader,palm?"/materials/frond.webp":"/materials/sprigs.webp");
-  frond.colorSpace=THREE.SRGBColorSpace;
-  frond.anisotropy=palm?4:3;
-  const wind = useMemo(()=>({value:new THREE.Vector4()}),[]);
-  const depth = useMemo(()=>{
-    const mat=new THREE.MeshDepthMaterial({
-      depthPacking:THREE.RGBADepthPacking, side:THREE.DoubleSide, map:frond, alphaTest:.41
-    });
-    mat.onBeforeCompile=shader=>sway(shader,wind);
-    return mat;
-  },[frond,wind]);
-  useEffect(()=>()=>depth.dispose(),[depth]);
-  useFrame(({clock})=>{
-    const w=getWindForce(clock.elapsedTime,useEdenStore.getState().snapshot?.cityState?.activeWeather ?? "clear");
-    wind.value.set(w.vx,w.vz,clock.elapsedTime,palm?1:type==='bush'?.071:.166);
-  });
-  return <>
-    <instancedMesh ref={stems} args={[tree.trunk, undefined, trees.length]} castShadow receiveShadow>
-      <Surface kind={palm?"palm":"bark"} side={THREE.DoubleSide} roughness={.92} bevel={0} />
-    </instancedMesh>
-    <instancedMesh ref={leaves} args={[tree.crown, undefined, trees.length]}
-      castShadow receiveShadow customDepthMaterial={depth}>
-      <meshStandardMaterial vertexColors map={frond} side={THREE.DoubleSide} shadowSide={THREE.DoubleSide}
-        alphaTest={.41} roughness={.71} onBeforeCompile={shader=>{
-          sway(shader,wind);
-          shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>", /* glsl */ `
-            #if NUM_DIR_LIGHTS > 0
-              // Backlighting is warmest at glancing angles through the blade.
-              float transmitted = max(0.,-dot(normal,directionalLights[0].direction));
-              float forward = max(0.,-dot(geometryViewDir,directionalLights[0].direction));
-              outgoingLight += diffuseColor.rgb * directionalLights[0].color * vec3(1.12,.88,.43)
-                * transmitted * (.083+.18*forward*forward);
-            #endif
-            #include <opaque_fragment>
-          `);
-        }}/>
-    </instancedMesh>
-  </>;
-}
-
-let pine:THREE.BufferGeometry|undefined,canopy:THREE.BufferGeometry|undefined;
-function Pines({trees}:{trees:Tree[]}) {
-  const ref = useInstances(trees);
-  const bounds=useMemo(()=>{
-    const box=new THREE.Box3(),point=new THREE.Vector3();
-    for(const [x,y,z] of trees)box.expandByPoint(point.set(x,y,z));
-    return box;
-  },[trees]);
-  useFrame(({camera})=>{
-    const batch=ref.current;
-    if(!batch)return;
-    const radius=batch.geometry===pine?114:103;
-    batch.geometry=bounds.distanceToPoint(camera.position)>radius?(canopy??=makePine(true)):pine!;
-  });
-  return <instancedMesh ref={ref} args={[pine ??= makePine(),undefined,trees.length]} receiveShadow>
-    <meshStandardMaterial vertexColors roughness={.87} side={THREE.DoubleSide} />
-  </instancedMesh>;
-}
-
-export const Trees = memo(function Trees({ type, trees }: { type: Species; trees: Tree[] }) {
-  if (!trees.length) return null;
-  return type==="pine" ? <Pines trees={trees}/> : <LeafyTrees key={type} type={type} trees={trees}/>;
+    return g.mesh(art.solid,"绿化");
+  },[trees,type,art]);
+  useDrawing(mesh);
+  return <primitive object={mesh}/>;
 });

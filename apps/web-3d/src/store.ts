@@ -57,7 +57,7 @@ export const CAMERA_PRESETS: Record<
   CameraPresetId,
   { label: string; shortLabel: string; shortcut: string; pos: [number, number, number]; target: [number, number, number] }
 > = {
-  overview: { label: "开放世界全景", shortLabel: "全景", shortcut: "1", pos: [54, 19.2, 98], target: [-10, 18.8, -6] },
+  overview: { label: "开放世界全景", shortLabel: "全景", shortcut: "1", pos: [49,23.5,106], target: [-7,17,-4] },
   downtown: { label: "都市 CBD", shortLabel: "CBD", shortcut: "2", pos: [-8, 9.2, 8], target: [1, 8, -19] },
   beach: { label: "星湾海滩", shortLabel: "海滩", shortcut: "3", pos: [-22, 5.25, 72], target: [5, 5.6, 44] },
   countryside: { label: "东境风车谷", shortLabel: "农庄", shortcut: "4", pos: [21, 9.6, 23], target: [35, 2.1, 11.5] },
@@ -163,7 +163,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   pointerLocked: false,
   playerPose: { x: 0, y: 1.72, z: 22, yaw: 0 },
   leftTab: "events",
-  dayNightMode: "sunset",
+  dayNightMode: "day",
   showLabels: false,
   activeModal: null,
   commandPaletteOpen: false,

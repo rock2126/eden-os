@@ -47,7 +47,7 @@ export const Desks=memo(function Desks({floors}:{floors:number}){
     const [food,open,pixels,cover]=objects.children as THREE.InstancedMesh[];
     for(const mesh of objects.children as THREE.InstancedMesh[])mesh.count=0;
     for(const {number,matrix,closed} of tables){
-      if(Math.abs(p.y-matrix.elements[13])>17)continue;
+      if(Math.abs(p.y-matrix.elements[13])>2.643)continue;
       const prop=choices.get(number);
       if(prop==="meal")food.setMatrixAt(food.count++,matrix);
       else if(prop==="laptop"){

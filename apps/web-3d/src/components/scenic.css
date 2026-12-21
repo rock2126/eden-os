@@ -76,7 +76,7 @@
   text-shadow: 0 1px 4px #001114;
   border: 1px solid #efffff23;
 }
-.scenic-cards img,.scenic-cards button::before {
+.scenic-postcard,.scenic-cards button::before {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -90,7 +90,7 @@
   background: linear-gradient(transparent 16%, #031d2f2d 42%,#031a2ebd 100%);
 }
 .scenic-cards button[aria-pressed=true],.scenic-cards button:hover { border-color: #90f3e2; }
-.scenic-cards button:hover img { filter: brightness(1.2); }
+.scenic-cards button:hover .scenic-postcard { filter: brightness(1.2); }
 .scenic-cards kbd { font: 11px var(--font-mono); background:#03102180; border: 1px solid #e1f4ff70; padding: 1px 5px; border-radius: 4px; }
 .scenic-menu footer { padding: 13px 0 0; color: #acc4d2; text-align:center; font-size: 11px; }
 .sailing-status { pointer-events:none; border-radius: 22px; font-size: 12px; padding: 7px 13px; gap: 7px; }
@@ -130,3 +130,5 @@
 @media(max-width:820px){
   .court-views { top:auto;bottom:calc(max(13px, env(safe-area-inset-bottom)) + 70px); }
 }
+
+.scenic-postcard {background: url("/anime/excursions.webp") no-repeat; background-size: 300% 400%}

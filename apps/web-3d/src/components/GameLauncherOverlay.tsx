@@ -21,13 +21,13 @@ import {
   getWorldSchedulePhase,
 } from "@eden/shared";
 import { speakCyberVoice, useEdenStore, type WorldEntryMode } from "../store";
-import { AMBIENT_CITIZEN_COUNT } from "../scene/AmbientCitizenSystem";
+import { AMBIENT_CITIZEN_COUNT } from "../scene/ambientRoutes";
 
 const LOADING_TIPS = [
-  "按 V 可随时切入第一视角物理漫步，Space 跳跃、Shift 奔跑，支持推动物体、进入室内并走上星湾木质栈桥观海。",
-  "所有 AI 居民均拥有独立记忆、昼夜作息、精力与心情需求，并会自主打工、种菜、建房、恋爱与起诉。",
+  "拖动平移，右键或 Shift 拖动旋转。触控板双指滑动，捏合缩放。",
+  "按 V 步入街道，按 H 隐藏界面，在海边看船只进港。",
   "按 ⌘K / Ctrl+K 可呼出全局空间瞬移台，一秒飞往任意居民、3D 建筑或市政地标。",
-  "台风天气会实时改变风场、海浪浮力、沥青路面反光与全城车辆行驶速度。",
+  "拖动海图可横跨星湾。按 M 展开或收起海图，Home 回到全景。",
 ];
 
 export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
@@ -75,7 +75,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
       } else {
         setGamePhase("title");
       }
-    }, 320);
+    }, 90);
     return () => window.clearTimeout(doneTimer);
   }, [gamePhase, ready, hasAutoEntered, enterWorld, setGamePhase]);
 
@@ -106,10 +106,11 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
       } else if (mode.kind === "follow") {
         const name = useEdenStore.getState().snapshot?.agents.find((a) => a.id === mode.agentId)?.name ?? "居民";
         setToast(`🎯 已切入 ${name} 的实时模拟人生视角（拖拽鼠标可自由环顾）`, "success");
-      } else if(useEdenStore.getState().snapshot&&window.innerWidth>820) {
-        setToast("⌘K 搜索居民或地点 · V 漫步 · H 隐藏界面", "info");
+      } else if(useEdenStore.getState().snapshot) {
+        setToast(window.innerWidth<=820 ? "单指平移 · 双指捏合缩放或旋转" :
+          "拖动平移 · 右键或 Shift 拖动旋转 · 滚轮或捏合缩放", "info");
       }
-    }, 1150);
+    }, 660);
     return () => window.clearTimeout(timer);
   }, [gamePhase, setGamePhase, setCameraMode, setToast]);
 
@@ -179,7 +180,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
                 EDEN<span style={{ color: "#38bdf8" }}>OS</span>
               </div>
               <div style={{ fontSize: 13, fontWeight: 600, color: "#94a3b8", letterSpacing: "0.24em", marginTop: 4 }}>
-                机器人模拟人生 · 真实物理世界加载中
+                星湾漫游 · 正在绘制城市
               </div>
             </div>
           </div>
@@ -426,7 +427,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
                   WebkitTextFillColor: "transparent",
                 }}
               >
-                机器人模拟人生 · 3D 物理世界
+                星湾漫游 · 动漫全景
               </span>
             </h1>
             <p style={{ fontSize: 13, color: "#cbd5e1", lineHeight: 1.65 }}>

@@ -133,7 +133,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
         <meshBasicMaterial color={moodColor} transparent opacity={energyOpacity} side={THREE.DoubleSide} />
       </mesh>}
 
-      <Resident citizen duty={duty} uniform={destination.visit?.venue==="dock"?"quay":destination.visit?.venue==="fishing"?"deck":undefined}
+      <Resident person={agent} citizen duty={duty} uniform={destination.visit?.venue==="dock"?"quay":destination.visit?.venue==="fishing"?"deck":undefined}
         task={task} walker={pose} appearance={look} speed={speed} watering={agent.currentAction?.includes("浇水")||destination.visit?.title.includes("浇水")}
         activity={activity} selected={isSelected} attention={attention}/>
       {/* Clean Hover/Selected/Toggle Nameplate (Human Digital Avatar stays visibly badged!) */}

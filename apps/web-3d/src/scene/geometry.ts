@@ -21,8 +21,10 @@ export function ground(width: number, depth: number, repeat: number, nx = 1, nz 
 }
 
 const box = new THREE.BoxGeometry(1, 1, 1);
-const rod = new THREE.CylinderGeometry(1, 1, 1, 8);
-const ball = new THREE.SphereGeometry(1, 12, 9);
+const rod = new THREE.CylinderGeometry(1, 1, 1, 7);
+const pin = new THREE.CylinderGeometry(1,1,1,5,1,true);
+const ball = new THREE.SphereGeometry(1,10,7);
+const bead=new THREE.SphereGeometry(1,6,4);
 const roundedTemplates=new Map<number,THREE.BoxGeometry>();
 const yAxis = new THREE.Vector3(0, 1, 0);
 
@@ -61,7 +63,8 @@ export class MeshBuilder {
   }
 
   /** A filleted block, with a true world-space corner radius. */
-  cushion(center:XYZ,size:XYZ,radius:number,color:THREE.ColorRepresentation,rotation?:XYZ,n=4){
+  cushion(center:XYZ,size:XYZ,radius:number,color:THREE.ColorRepresentation,rotation?:XYZ,n=3){
+    if(radius<.007)n=1;
     let g=roundedTemplates.get(n);
     if(!g){
       g=new THREE.BoxGeometry(1,1,1,n+1,n+1,n+1);
@@ -87,7 +90,7 @@ export class MeshBuilder {
     if (rotation) this.transform.makeRotationFromEuler(new THREE.Euler(...rotation, "YXZ"));
     else this.transform.identity();
     this.transform.scale(this.vertex.set(...radii)).setPosition(...center);
-    return this.append(ball, color);
+    return this.append(Math.max(...radii)<.08?bead:ball,color);
   }
 
   /** A horizontal section at each height. Points run from the stern to the bow on +X. */
@@ -121,7 +124,7 @@ export class MeshBuilder {
       new THREE.Quaternion().setFromUnitVectors(yAxis, axis.clone().normalize()),
       this.vertex.set(r, axis.length(), r),
     );
-    return this.append(square ? box : rod, color);
+    return this.append(square?box:radius<.041?pin:rod,color);
   }
 
   triangle(a:XYZ,b:XYZ,c:XYZ,color:THREE.ColorRepresentation){

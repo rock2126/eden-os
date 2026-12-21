@@ -1,4 +1,8 @@
+import {Panel} from "./anime/Panel";
 import {StreetDetail} from "./StreetDetail";
+import {shop} from "./anime/architecture";
+import {drawing,useDrawing} from "./anime/drawing";
+import {useArt} from "./anime/Illustration";
 import {publicSeatHeight} from "@eden/shared";
 import {cafeBase,studioRest} from "./seating";
 import {Workstations} from "./Screens";
@@ -218,8 +222,12 @@ const Interior=memo(function Interior({room}:{room:Room}){
   const showLabels=useEdenStore(s=>s.showLabels);
   const visitRoom=useEdenStore(s=>s.visitRoom);
   const g=useMemo(()=>furnish(room),[room]);
-  const name=useMemo(()=>lettering(room,false),[room]),picture=useMemo(()=>lettering(room,true),[room]);
-  useEffect(()=>()=>{name.dispose();picture.dispose();},[name,picture]);
+  const palette=useArt();
+  const distant=useMemo(()=>drawing(palette,b=>shop(b,0,-.043,0,room.w,room.h+.11,room.d,
+    room.id==="interior-cafe"?0:room.id==="interior-lab"?2:1),"临街屋"),[palette,room]);
+  useDrawing(distant);
+  const name=useMemo(()=>lettering(room,false),[room]);
+  useEffect(()=>()=>{name.dispose();},[name]);
   const d=room.d/2,lab=room.id==="interior-lab";
   return <group position={[room.cx,0,room.cz]} onClick={e=>{
     const s=useEdenStore.getState();
@@ -228,14 +236,14 @@ const Interior=memo(function Interior({room}:{room:Room}){
       visitRoom(room);
     }
   }}>
-    <StreetDetail x={room.cx} z={room.cz} mirror={23}>
+    <StreetDetail x={room.cx} z={room.cz} range={45} distant={<primitive object={distant}/>}>
     <mesh geometry={g.oak} castShadow receiveShadow><Surface kind="oak" roughness={.66} color="#bd9b7c"/></mesh>
     <mesh geometry={g.wall} castShadow receiveShadow><Surface kind="plaster" roughness={.86} color="#d6cfc7"/></mesh>
     <mesh geometry={g.steel} castShadow receiveShadow><Surface kind="steel" roughness={.48} metalness={.27}/></mesh>
     <mesh geometry={g.lit}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(2.12+lights*1.68)}/></mesh>
     <mesh geometry={g.glass}><meshStandardMaterial vertexColors transparent opacity={.17} metalness={.31} roughness={.115} depthWrite={false}/></mesh>
     <mesh position={[0,room.h-.35,d+.119]}><planeGeometry args={[4.36,.677]}/><meshBasicMaterial map={name} color={new THREE.Color().setScalar(1.4+lights)}/></mesh>
-    <mesh position={[0,2.141,-d+.184]}><planeGeometry args={[3.12,1.57]}/><meshBasicMaterial map={picture}/></mesh>
+    <mesh position={[0,2.141,-d+.184]}><planeGeometry args={[3.12,1.57]}/><Panel picture={lab?3:room.id==="interior-cafe"?2:1}/></mesh>
     {lab&&<Workstations/>}
     {room.id==="interior-residence"&&<>
       {[-1,0,1].map(i=><group key={i} position={[-1.6+i*.94,0,-1.59]}>
@@ -244,7 +252,6 @@ const Interior=memo(function Interior({room}:{room:Room}){
       </group>)}
     </>}
     </StreetDetail>
-    <pointLight color={lab?"#e5f4ff":"#ffe1ba"} intensity={(lab?10.5:15.7)+3.64*lights} distance={5.7} decay={2} position={[0,room.h-.83,.51]}/>
     {showLabels&&<Html center position={[0,room.h+.85,d]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}><div className="agent-tag">{room.zhName} · 可步入</div></Html>}
   </group>;
 });

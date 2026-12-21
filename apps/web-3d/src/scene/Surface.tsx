@@ -1,117 +1,74 @@
-import {illuminateStreet,type LightMap} from "./streetLight";
-import {addRoomFinish,type RoomFinish} from "./roomFinishes";
 import {useMemo} from "react";
-import {useLoader} from "@react-three/fiber";
-import * as THREE from "three";
+import * as T from "three";
+import {useArt} from "./anime/Illustration";
+import {tones} from "./anime/pigment";
 
-// Atlas tile, photographed span (metres), albedo contrast and normal scale.
-// Y is measured along the grain on floors and vertically on walls.
+// Swatch, grain scale and paint strength in the shared illustrated atlas.
 const surfaces={
-  boards:[0,1.8,.77,.84], walnut:[1,.84,.94,.58],
-  cement:[2,2,.51,.68], stucco:[3,1.32,.41,.72],
-  marble:[4,1.5,.85,.59], steel:[5,1.87,.32,.39],
-  enamel:[6,2.2,.44,.35], palm:[7,1.3,.92,.92],
-  plaster:[8,1.18,.72,.55], cotton:[9,.39,.43,.72],
-  leather:[10,.4,.68,.68], brick:[11,1.44,.94,.84],
-  tile:[12,1.88,.88,.67], rock:[13,2,.87,.96],
-  bark:[14,1.86,.97,1], oak:[15,1.74,.97,.55]
+  soil:[8,2,.93],grass:[0,3,.78],boards:[3,1.8,.76],walnut:[3,.84,.76],cement:[5,2,.42],stucco:[6,1.32,.21],
+  marble:[5,1.5,.48],steel:[4,.7,.132],enamel:[5,2.2,.109],palm:[3,1.3,.44],
+  plaster:[5,1.18,.22],cotton:[9,.64,.42],leather:[10,.6,.34],brick:[2,1.44,.82],
+  tile:[5,1.88,.67],rock:[6,2,.87],bark:[3,1.86,.8],oak:[3,1.74,.74],
 } as const;
 export type Finish=keyof typeof surfaces;
-type Shader=THREE.WebGLProgramParametersWithUniforms;
-const maps=["/materials/details.webp","/materials/details-nr.webp"];
-
-export function useFinishes(){
-  const [dye,relief]=useLoader(THREE.TextureLoader,maps);
-  return useMemo(()=>{
-    for(const tex of [dye,relief]){
-      tex.flipY=false;
-      tex.anisotropy=4;
-    }
-    return {uDye:{value:dye},uRelief:{value:relief}};
-  },[dye,relief]);
-}
-
-// Map each face in object metres, independent of the dimensions of the
-// merged boxes. A moving boat therefore carries its painted finish with it.
+type SurfaceProps=Omit<JSX.IntrinsicElements["meshStandardMaterial"],"attach"|"onBeforeCompile">&{
+  kind:Finish;street?:unknown;room?:string;span?:number;relief?:number;contrast?:number;bevel?:number;
+};
 const vertex=/* glsl */`
-  varying vec3 vFacet;
-  varying vec2 vCorners;
-  varying vec3 vMetres;
-`;
-const fragment=vertex+/* glsl */`
-  uniform sampler2D uDye, uRelief;
-  uniform vec4 uSpec;
-  uniform float uBevel;
-
-  vec3 perturb(vec3 pos,vec3 n,vec2 atlas,vec2 detail) {
-    vec3 dx=dFdx(pos),dy=dFdy(pos);
-    vec2 stx=dFdx(atlas),sty=dFdy(atlas);
-    vec3 first=cross(dy,n),second=cross(n,dx);
-    vec3 t=first*stx.x+second*sty.x;
-    vec3 b=first*stx.y+second*sty.y;
-    float inv=inversesqrt(max(1e-16,max(dot(t,t),dot(b,b))));
-    return normalize(n+(t*detail.x+b*detail.y)*inv);
+  #include <common>
+  #include <morphtarget_pars_vertex>
+  varying vec3 tint,local,facet,point,worldNormal;
+  uniform vec3 base;
+  void main(){
+    tint=base;
+    #ifdef USE_COLOR
+      tint*=color;
+    #endif
+    #include <morphinstance_vertex>
+    #include <beginnormal_vertex>
+    #include <morphnormal_vertex>
+    #include <begin_vertex>
+    #include <morphtarget_vertex>
+    vec4 p=vec4(transformed,1.);
+    vec3 n=objectNormal;
+    #ifdef USE_INSTANCING
+      p=instanceMatrix*p;
+      n=mat3(instanceMatrix)*n;
+    #endif
+    #ifdef USE_INSTANCING_COLOR
+      tint*=instanceColor;
+    #endif
+    worldNormal=normalize(mat3(modelMatrix)*n);
+    local=position;facet=normal;
+    point=(modelMatrix*p).xyz;
+    gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
   }
 `;
-
-const relief=/* glsl */`
-  vec3 faceAxis=abs(vFacet);
-  vec2 coord=faceAxis.y>max(faceAxis.x,faceAxis.z)?vec2(vMetres.x,-vMetres.z):
-    (faceAxis.x>faceAxis.z?vec2(-vMetres.z,vMetres.y):vMetres.xy);
-  coord/=uSpec.y;
-  vec2 tile=vec2(mod(uSpec.x,4.),floor(uSpec.x*.25));
-  vec2 uvPlate=(512.*tile+8.+496.*fract(coord))/2048.;
-  vec2 dx=dFdx(coord)*.2421875,dy=dFdy(coord)*.2421875;
-  // Use the unwrapped gradients. The central 96.875% of each plate
-  // repeats at all four edges and fades out before mips cross the gutter.
-  float weight=1.-smoothstep(.005,.016,max(length(dx),length(dy)));
-  vec3 pigment=textureGrad(uDye,uvPlate,dx,dy).rgb*1.99219;
-  vec3 plate=textureGrad(uRelief,uvPlate,dx,dy).rgb;
-  vec2 edge=min(vCorners,1.-vCorners);
-  vec2 px=fwidth(vCorners);
-  float metresPerPixel=length(fwidth(vViewPosition))*.57;
-  vec2 radius=max(.8*px,px*uBevel/max(1.e-5,metresPerPixel));
-  vec2 rim=(1.-smoothstep(vec2(0.),max(radius,vec2(.00001)),edge))
-    *step(vec2(.0000005),px)*step(vec2(0.),edge)*min(1.,uBevel/max(.00001,metresPerPixel));
-  // Keep the paint tint of each instance while retaining salt stains,
-  // roughness and pores in the finish.
-  diffuseColor.rgb*=mix(vec3(1.),clamp(pigment*pigment,.14,2.94),weight*uSpec.z);
-  diffuseColor.rgb+=.022*max(rim.x,rim.y)*weight*uSpec.z;
+const fragment=/* glsl */`
+  ${tones}
+  uniform sampler2D groundMap,costume;
+  uniform vec3 tile;
+  varying vec3 tint,local,facet,point,worldNormal;
+  void main(){
+    vec3 a=abs(facet);
+    vec2 p=(a.y>max(a.x,a.z)?local.xz:a.x>a.z?local.zy:local.xy)/tile.y;
+    float i=mod(tile.x,9.);
+    vec2 q=(vec2(mod(i,3.),2.-floor(i/3.))+.013+.974*fract(p))/3.;
+    vec3 mark=tile.x>=9.?textureGrad(costume,q,dFdx(p)/3.,dFdy(p)/3.).rgb:
+      textureGrad(groundMap,q,dFdx(p)/3.,dFdy(p)/3.).rgb;
+    float l=dot(worldNormal,sunward);
+    float shade=.733+.243*smoothstep(-.19,.014,l)+.071*max(.0,l);
+    vec3 rgb=pow(tint,vec3(.4545))*mix(vec3(1.),mark*.93+.263,tile.z);
+    gl_FragColor=vec4(distanceTint(hour(rgb*shade),distance(point,cameraPosition)),1.);
+  }
 `;
-
-export function addFinish(shader:Shader,atlas:ReturnType<typeof useFinishes>,
-    spec:THREE.Vector4,bevel:number){
-  Object.assign(shader.uniforms,atlas,{uSpec:{value:spec},uBevel:{value:bevel}});
-  shader.vertexShader=vertex+shader.vertexShader.replace("#include <begin_vertex>",
-    `#include <begin_vertex>
-      vFacet=normal;
-      vCorners=uv;
-      vMetres=position;
-    `);
-  shader.fragmentShader=fragment+shader.fragmentShader
-    .replace("#include <color_fragment>","#include <color_fragment>\n"+relief)
-    .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+weight*.34*(plate.z-.587),.096,1.);`)
-    .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
-      normal=perturb(-vViewPosition,normal,coord,(plate.xy*2.-1.)*uSpec.w*weight);
-      normal=perturb(-vViewPosition,normal,vCorners,sign(vCorners-.5)*rim*.533);
-    `);
-}
-
-type SurfaceProps=Omit<JSX.IntrinsicElements["meshStandardMaterial"],"attach"|"onBeforeCompile"> & {
-  kind:Finish; street?:LightMap; room?:RoomFinish; span?:number; relief?:number; contrast?:number; bevel?:number;
-};
-export function Surface({kind,room,street,span,relief,contrast,bevel=.003,vertexColors=true,...props}:SurfaceProps){
-  const atlas=useFinishes();
-  const [tile,metres,dye,normal]=surfaces[kind];
-  const key=[tile,room,!!street,span,contrast,relief,bevel].join("/");
-  const spec=useMemo(()=>new THREE.Vector4(tile,span??metres,contrast??dye,relief??normal),
-    [tile,span,metres,contrast,dye,relief,normal]);
-  return <meshStandardMaterial key={key} vertexColors={vertexColors}
-    onBeforeCompile={shader=>{
-      addFinish(shader,atlas,spec,bevel);
-      if(room)addRoomFinish(shader,room);
-      if(street)illuminateStreet(shader,street);
-    }}
-    customProgramCacheKey={()=>"eden-surface-v2-"+(room??(street?"street":"base"))} {...props}/>;
+export function Surface({kind,span,contrast,side,color,vertexColors=true}:SurfaceProps){
+  const art=useArt();
+  const uniforms=useMemo(()=>{
+    const [i,metres,weight]=surfaces[kind];
+    return {...art.u,tile:{value:new T.Vector3(i,span??metres,contrast??weight)},
+      base:{value:new T.Color((color??0xffffff) as T.ColorRepresentation)}};
+  },[art,kind,span,contrast,color]);
+  return <shaderMaterial uniforms={uniforms} vertexShader={vertex} fragmentShader={fragment}
+    vertexColors={vertexColors} side={side} toneMapped={false}/>;
 }

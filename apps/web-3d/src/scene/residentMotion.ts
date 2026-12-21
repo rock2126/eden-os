@@ -37,7 +37,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   const restY=.5*(left.restHeight+right.restHeight);
   let field:ReturnType<typeof attachment>|undefined;
   let tablet:ReturnType<typeof readingPose>|undefined;
-  const lip=lowerLip(mesh);
+  const lip=lowerLip();
   const articulation=new THREE.Vector2(),seat=new THREE.Vector2();
   const moveLeft=armRig(bones,"Left",1,lip,mesh),moveRight=armRig(bones,"Right",-1,lip,mesh);
   const ease=.15+((seed>>>6)%71)*.01;
@@ -121,14 +121,16 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const a=left.contact({frame:sample,phase,run,walk,distance,turn:turning,sit,drive,root});
     const b=right.contact({frame:other,phase:opposite,run,walk,distance,turn:turning,sit,drive,root});
     const reach=softMinimum(a,b,.012);
-    const rise=sample[C.Rise]*length/.823;
-    const dip=.021+.018*smoothstep(velocity,1,1.94)+.057*run;
+    // The illustrated head is larger, so damp vertical bob on longer
+    // strides before solving both legs against the planted soles.
+    const rise=sample[C.Rise]*length/.823*(.812+.15*run);
+    const dip=.026+.018*smoothstep(velocity,1,1.94)+.057*run;
     const standing=restY-length*.006+walkPower*(rise-length*dip)-.114*tend;
     // A rounded reach limit keeps knee velocity continuous instead of
     // snapping to full extension or dragging the head down at contact.
     seat.set((root?.seatHeight??.469)/scale.y,smoothstep(sit,.81,.987)*(1-drive));
     const sitting=seat.x+.137*length+(.028-.04*drive);
-    hips.position.y=softMinimum(reach,lerp(standing,sitting,sit),.028);
+    hips.position.y=softMinimum(reach,lerp(standing,sitting,sit),.037);
     left.pose();right.pose();
 
     const pressing=pose.task==="roll"?pinDepth(t)-.421:0;

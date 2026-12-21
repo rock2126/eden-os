@@ -1,3 +1,4 @@
+import {Panel} from "./anime/Panel";
 import {beforeCut} from "./ShotPreparation";
 import {Desks} from "./Desks";
 import {Pillows} from "./Pillows";
@@ -5,7 +6,7 @@ import {beachHeight} from "./terrain";
 import {readingLamp} from "./roomFinishes";
 import {Surface} from "./Surface";
 import {memo,useMemo,useRef} from "react";
-import {useFrame,useLoader} from "@react-three/fiber";
+import {useFrame} from "@react-three/fiber";
 import * as THREE from "three";
 import {APARTMENTS as A,benches,LIFT,publicSeatHeight} from "@eden/shared";
 import {useEdenStore} from "../store";
@@ -19,7 +20,7 @@ const linen="#ede4d3",trim="#303937",brass="#bb9059",cream="#f3eee0",glow="#ffdb
 const wood="#bd8763",black="#30373b",warm="#dbb888",honey="#ad7551";
 const palette=["#758d7c","#426674","#b87255","#757d8b","#b99d6c","#9c756a"];
 const w=A.width*.5,d=A.depth*.5;
-function furnishings(floors:number){
+function furnishings(floors:number,storey:number){
   const walls=new MeshBuilder(),oak=new MeshBuilder(),metal=new MeshBuilder();
   const lights=new MeshBuilder(),cloth=new MeshBuilder(),glass=new MeshBuilder();
   const prints=Array.from({length:4},()=>new MeshBuilder());
@@ -30,7 +31,9 @@ function furnishings(floors:number){
 
   // Open frontage. Solid returns and seats have the same dimensions as
   // the navigation obstacles. A cutout in each slab forms one lift shaft.
+  // The lobby/roof and a reusable four-suite floor are different batches.
   for(let floor=0;floor<=floors;floor++){
+    if(floor!==storey)continue;
     const y=floor===0?.14:A.lobbyHeight+(floor-1)*A.floor+.14;
     const h=floor===0?A.lobbyHeight:A.floor;
     const width=w-1.05;
@@ -138,6 +141,7 @@ function furnishings(floors:number){
       lights.beam([x,y+2.78,z],[x,y+2.753,z],.262,"#ffdbad");
     }
   }
+  if(storey===0){
   const roof=A.lobbyHeight+A.floor*floors+.14;
   walls.box([A.x,roof,A.z],[A.width+.58,.287,A.depth+.853],"#d4ccbf");
   metal.box([A.x,roof+.162,A.z],[A.width+.37,.078,A.depth+.72],black);
@@ -199,7 +203,8 @@ function furnishings(floors:number){
       for(let i=0;i<4;i++)oak.box(p(0,.574+i*.108,-.229-.016*i),[2.113,.089,.054],warm,[-.14,b.yaw,0]);
     }
   }
-  return {prints:prints.map(g=>g.build()),walls:walls.build(),oak:oak.build(),cloth:cloth.build(),glass:glass.build(),metal:metal.build(),lights:lights.build()};
+  }
+  return {prints:storey===0?[]:prints.map(g=>g.build()),walls:walls.build(),oak:oak.build(),cloth:cloth.build(),glass:glass.build(),metal:metal.build(),lights:lights.build()};
 }
 
 function Lift({floors}:{floors:number}){
@@ -237,20 +242,10 @@ function Lift({floors}:{floors:number}){
   </group>;
 }
 
-export const BayHouse=memo(function BayHouse(){
-  const floors=useEdenStore(s=>Math.max(6,...(s.snapshot?.agents??[]).map(a=>Math.ceil((a.citizenNumber??1)/4))));
+function Fitted({floor,floors}:{floor:number;floors:number}){
   const {lights}=useAtmosphere();
-  const g=useMemo(()=>furnishings(floors),[floors]);
-  const photographs=useLoader(THREE.TextureLoader,["/views/quay.webp","/views/reef.webp","/views/fishing.webp","/views/whales.webp"]);
-  for(const map of photographs){map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4}
-  return <group userData={beforeCut} name="Bay House" onClick={e=>{
-    const s=useEdenStore.getState();
-    if(s.gamePhase==="playing"&&s.cameraMode!=="first_person"&&e.point.y<3.7&&
-      Math.abs(e.point.x-A.x)<4&&Math.abs(e.point.z-A.z)<4.37){
-      e.stopPropagation();
-      s.visitRoom(ENTERABLE_INTERIORS.find(r=>r.id==="interior-lobby")!);
-    }
-  }}>
+  const g=useMemo(()=>furnishings(floors,floor),[floors,floor]);
+  return <>
     <mesh geometry={g.walls} castShadow receiveShadow>
       <Surface room="apartment" kind="plaster" roughness={.872} color="#d6cfc7"/>
     </mesh>
@@ -262,8 +257,34 @@ export const BayHouse=memo(function BayHouse(){
     <mesh geometry={g.glass} raycast={()=>{}}><meshStandardMaterial vertexColors metalness={.375} roughness={.127} transparent opacity={.29} depthWrite={false}/></mesh>
     <mesh geometry={g.lights}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(1.38+lights*1.42)}/></mesh>
     {g.prints.map((geometry,i)=><mesh key={i} geometry={geometry}>
-      <meshBasicMaterial map={photographs[i]} color="#b8b6af"/>
+      <Panel picture={[0,4,5,1][i]}/>
     </mesh>)}
+  </>;
+}
+
+export const BayHouse=memo(function BayHouse(){
+  const floors=useEdenStore(s=>Math.max(6,...(s.snapshot?.agents??[]).map(a=>Math.ceil((a.citizenNumber??1)/4))));
+  const floor=useRef<THREE.Group>(null);
+  useFrame(({camera})=>{
+    if(!floor.current)return;
+    // Translate the fitted floor as a unit. Ascending in the lift must
+    // not rebuild furniture or upload new geometry at every landing.
+    const n=Math.floor((camera.position.y-A.lobbyHeight)/A.floor);
+    floor.current.visible=n>=0&&n<floors;
+    floor.current.position.y=Math.max(0,n)*A.floor;
+  },-.05);
+  return <group userData={beforeCut} name="Bay House" onClick={e=>{
+    const s=useEdenStore.getState();
+    if(s.gamePhase==="playing"&&s.cameraMode!=="first_person"&&e.point.y<3.7&&
+      Math.abs(e.point.x-A.x)<4&&Math.abs(e.point.z-A.z)<4.37){
+      e.stopPropagation();
+      s.visitRoom(ENTERABLE_INTERIORS.find(r=>r.id==="interior-lobby")!);
+    }
+  }}>
+    <Fitted floor={0} floors={floors}/>
+    <group ref={floor} visible={false}>
+      <Fitted floor={1} floors={1}/>
+    </group>
     <Lift floors={floors}/>
     <Desks floors={floors}/>
     <Pillows floors={floors}/>

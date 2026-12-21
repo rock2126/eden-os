@@ -19,7 +19,7 @@ describe("West Bay tennis",()=>{
     const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
       .register(()=>({name:"test",loadMaterial:async()=>new MeshStandardMaterial()}));
     for(const name of ["mei","shawn"]){
-      const glb=readFileSync(new URL("../public/tennis/"+name+".glb",import.meta.url));
+      const glb=readFileSync(new URL("../public/anime/"+name+".glb",import.meta.url));
       const {scene}=await loader.parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),"");
       const mesh=scene.getObjectByName("Citizen");
       const gait=createGait(mesh,name==="mei"?8075268:3307117);
@@ -61,10 +61,10 @@ describe("West Bay tennis",()=>{
     for(const {scene} of actors){
       for(const name of ["Citizen","Distant"]){
         const props=scene.getObjectByName(name).geometry.attributes;
-        for(const field of ["_kit","_shelter"]){
+        for(const field of ["skinIndex","skinWeight"]){
           expect(props[field].count).toBe(props.position.count);
           expect(props[field].itemSize).toBe(4);
-          expect(props[field].normalized).toBe(true);
+          expect(props[field].array.every(Number.isFinite)).toBe(true);
         }
       }
     }

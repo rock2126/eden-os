@@ -1,94 +1,88 @@
-import {useMemo,useRef} from "react";
+import {useEffect,useMemo} from "react";
 import {useFrame} from "@react-three/fiber";
-import * as THREE from "three";
-import {useAtmosphere} from "./Atmosphere";
-import {Vehicle,type DriveState} from "./Vehicles";
-import {MeshBuilder} from "./geometry";
+import * as T from "three";
 import {motorHeight} from "./driving";
 import type {VehicleType} from "./routes";
-
-function carsAtDistance(){
-  const paint=new MeshBuilder(),glass=new MeshBuilder(),lights=new MeshBuilder();
-  paint.cushion([0,.641,0],[1.85,.862,4.52],.24,"#ffffff",undefined,2);
-  paint.cushion([0,1.123,-.069],[1.68,.871,2.69],.315,"#ffffff",undefined,2);
-  glass.cushion([0,1.23,-.044],[1.739,.523,2.543],.146,"#203643",undefined,1);
-  for(const s of [-1,1]){
-    glass.box([0,.418,2.21*s],[1.38,.168,.086],"#282729");
-    lights.box([s*.649,.822,2.229],[.38,.182,.09],"#fafadc");
-    lights.box([s*.621,.824,-2.227],[.497,.169,.087],"#ff472b");
-    for(const j of [-1,1]){
-      glass.beam([s*.668,.348,j*1.378],[s*.948,.348,j*1.378],.343,"#282827");
-      glass.beam([s*.945,.348,j*1.378],[s*.953,.348,j*1.378],.213,"#9ea9ad");
-    }
-  }
-  return {paint:paint.build(),glass:glass.build(),lights:lights.build()};
-}
+import {Forms,Swatch as S,type Point} from "./anime/forms";
+import {useArt} from "./anime/Illustration";
 
 interface Car {
   spec:{paint:string;type:VehicleType;length:number};
   pose:{x:number;z:number;y?:number;yaw?:number};
   pitch?:number;
-  motion:DriveState;
+  motion:{speed:number;distance:number;steer:number;acceleration:number};
+}
+function style(type:VehicleType){
+  return type==="yellow-taxi"?1:type==="electric-gt"?2:type==="pickup-truck"||type==="suv"?3:0;
 }
 
-// All cars still drive, signal and collide at the same rate. At long range
-// submit paint, glazing and lamps in three instanced batches per district.
+// The side drawings wrap the broad faces of a tapered volume. The roof,
+// front lights, screen, bumpers, wheel wells and tail are actual geometry.
+function automobile(i:number){
+  const g=new Forms(),base=[0x98dcc8,0xffbd35,0xe85352,0x93cdef][i];
+  const end=i===3?1.97:i===2?1.34:1.687;
+  const h=i===2?.784:.916,r=i===3?1.931:1.226;
+  const dark=0x233b51;
+  const span:[number,number,number][]=[
+    [2.13,.259,.716],[2.13,h-.211,.785],[1.162,h,.847],
+    [.576,end-.118,.692],[-r,end-.104,.701],[-1.976,h+.03,.843],[-2.187,h-.16,.793],[-2.187,.245,.751],
+  ];
+  for(let j=1;j<span.length;j++){
+    const pt=(k:number,s:number):Point=>[s*span[k][2],span[k][1],span[k][0]];
+    g.quad(pt(j-1,-1),pt(j-1,1),pt(j,1),pt(j,-1),S.Paint,j===3||j===5&&i!==3?dark:base);
+  }
+  g.block(0,.197,0,1.596,h-.274,3.899,dark);
+  const w=i===3?5.94:4.741,high=i===3?2.244:i===2?1.796:1.885;
+  for(const side of [-1,1]){
+    // In the atlas +U points to the rear bumper.
+    const x=side*.875;
+    g.quad([x,-.051,w*.5],[x,-.051,-w*.5],[x,high-.051,-w*.5],[x,high-.051,w*.5],S.Mint+i);
+    g.block(.537*side,h-.406,2.137,.341,.132,.04,0xfff6bf,S.Lamp);
+    g.block(.546*side,h-.33,-2.19,.291,.144,.053,0xf83644);
+    for(const k of [-1,1]){
+      const a:Point=[side*.59,.34,k*1.443],b:Point=[side*.829,.34,k*1.443];
+      g.tube(a,b,.333,0x202436,.338,12);
+    }
+  }
+  g.block(0,.273,2.163,1.589,.143,.146,dark);
+  g.block(0,.29,-2.193,1.517,.12,.094,dark);
+  if(i===1)g.block(0,end-.103,.182,.489,.134,.218,0xffc555,S.Lamp);
+  return g.geometry();
+}
+
 export function FleetDisplay({cars,west=false}:{cars:Car[];west?:boolean}){
-  const dummy=useMemo(()=>new THREE.Object3D(),[]);
-  const geo=useMemo(carsAtDistance,[]);
-  const metal=useRef<THREE.InstancedMesh>(null);
-  const dark=useRef<THREE.InstancedMesh>(null);
-  const lights=useRef<THREE.InstancedMesh>(null);
-  const detail=useRef<THREE.Group>(null);
-  const group=useRef<THREE.Group>(null);
-  const colors=useMemo(()=>cars.map(c=>new THREE.Color(c.spec.paint)),[cars]);
-  const {lights:glow}=useAtmosphere();
+  const art=useArt();
+  const {root,fleets,shade,dummy}=useMemo(()=>{
+    const root=new T.Group();
+    const instance=(geo:T.BufferGeometry,material:T.Material)=>{
+      const group=new T.InstancedMesh(geo,material,cars.length);
+      group.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      group.frustumCulled=false;
+      group.raycast=()=>{};
+      root.add(group);
+      return group;
+    };
+    const fleets=[0,1,2,3].map(i=>instance(automobile(i),art.solid));
+    const shade=instance(new Forms().blob(0,.036,0,3.128,5.83,.738).geometry(),art.shade);
+    return {root,fleets,shade,dummy:new T.Object3D()};
+  },[cars,art]);
+  useEffect(()=>()=>{for(const mesh of [...fleets,shade]){mesh.geometry.dispose();mesh.dispose()}},[fleets,shade]);
   useFrame(({camera})=>{
-    if(!metal.current||!dark.current||!lights.current||!detail.current||!group.current)return;
-    const visible=west?camera.position.x< -87:camera.position.x> -295;
-    group.current.visible=visible;
-    if(!visible)return;
-    let count=0;
-    for(let i=0;i<cars.length;i++){
-      const {pose:{x,y,z,yaw},pitch,spec}=cars[i];
-      const near=detail.current.children[i];
-      dummy.position.set(x,y===undefined?motorHeight(x,z):y+.004,z);
+    root.visible=west?camera.position.x< -63:camera.position.x> -226;
+    if(!root.visible)return;
+    for(const fleet of fleets)fleet.count=0;
+    shade.count=0;
+    for(const {pose:{x,z,y,yaw},spec,pitch} of cars){
+      if((x-camera.position.x)**2+(z-camera.position.z)**2>246**2)continue;
+      dummy.position.set(x,y??motorHeight(x,z),z);
       dummy.rotation.set(pitch??0,yaw??0,0,"YXZ");
-      // Schmitt trigger avoids swapping meshes every frame near a bend.
-      const limit=near.visible?55:51;
-      const far=dummy.position.distanceToSquared(camera.position)>limit*limit;
-      near.visible=!far;
-      if(!far){
-        near.position.copy(dummy.position);
-        near.quaternion.copy(dummy.quaternion);
-      }else{
-        dummy.scale.set(1,spec.type==="suv"||spec.type==="pickup-truck"?1.17:spec.type==="electric-gt"?.916:1,spec.length/4.68);
-        dummy.updateMatrix();
-        metal.current.setMatrixAt(count,dummy.matrix);
-        metal.current.setColorAt(count,colors[i]);
-        lights.current.setMatrixAt(count,dummy.matrix);
-        dark.current.setMatrixAt(count,dummy.matrix);
-        count++;
-      }
+      dummy.scale.set(1,1,spec.length/4.42);
+      dummy.updateMatrix();
+      const group=fleets[style(spec.type)];
+      group.setMatrixAt(group.count++,dummy.matrix);
+      shade.setMatrixAt(shade.count++,dummy.matrix);
     }
-    if(metal.current.instanceColor)metal.current.instanceColor.needsUpdate=true;
-    for(const mesh of [metal.current,dark.current,lights.current]){
-      mesh.count=count;
-      mesh.instanceMatrix.needsUpdate=true;
-    }
-  },-.25);
-  return <group ref={group}>
-    <group ref={detail}>{cars.map(({spec,motion},i)=><group key={i}>
-      <Vehicle type={spec.type} color={spec.paint} motion={motion}/>
-    </group>)}</group>
-    <instancedMesh args={[geo.paint,undefined,cars.length]} ref={metal} frustumCulled={false} castShadow receiveShadow>
-      <meshStandardMaterial vertexColors metalness={.425} roughness={.363}/>
-    </instancedMesh>
-    <instancedMesh args={[geo.glass,undefined,cars.length]} ref={dark} frustumCulled={false}>
-      <meshStandardMaterial vertexColors metalness={.317} roughness={.218}/>
-    </instancedMesh>
-    <instancedMesh args={[geo.lights,undefined,cars.length]} ref={lights} frustumCulled={false}>
-      <meshBasicMaterial vertexColors color={new THREE.Color().setScalar(.23+glow*2.49)}/>
-    </instancedMesh>
-  </group>;
+    for(const mesh of [...fleets,shade])mesh.instanceMatrix.needsUpdate=true;
+  },-.27);
+  return <primitive object={root}/>;
 }

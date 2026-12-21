@@ -1,4 +1,5 @@
-import {useFrame,useLoader} from "@react-three/fiber";
+import {useArt} from "./anime/Illustration";
+import {useFrame} from "@react-three/fiber";
 import {useMemo,useRef} from "react";
 import * as THREE from "three";
 import type {Hull} from "./seamanship";
@@ -51,7 +52,7 @@ const fragment=/* glsl */`
  * spreads laterally, rides the waves and fades, even after a tight turn. */
 export function BoatWake({boat,width,bow}:{boat:Hull;width:number;bow:number}){
   const mesh=useRef<THREE.Mesh>(null);
-  const map=useLoader(THREE.TextureLoader,"/materials/ripples.webp");
+  const map=useArt().u.tide.value;
   const {night,storm}=useAtmosphere();
   const uniforms=useMemo(()=>({time:{value:0},amp:{value:.22},brightness:{value:1},bubbles:{value:map}}),[map]);
   const trail=useMemo(()=>Array.from({length:rows},()=>({x:0,z:0,s:0,c:0,power:0})),[]);

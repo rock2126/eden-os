@@ -1,41 +1,36 @@
 import * as THREE from "three";
-import {randomStream} from "../geometry";
 import {court} from "./rally";
+import {tones,type Palette} from "../anime/pigment";
 
-// Acrylic and silica over asphalt. Paint shares the same geometry and
-// granularity as the underlying coat, including the doubles alleys.
-export function acrylic(){
-  const random=randomStream(21481);
-  const n=512,bytes=new Uint8Array(n*n*4);
-  for(let i=0;i<bytes.length;i+=4){
-    const grain=random(),pore=random()>.96;
-    bytes[i]=Math.floor(255*grain);
-    bytes[i+1]=Math.floor(255*random());
-    bytes[i+2]=Math.floor(255*random());
-    bytes[i+3]=pore?243:73;
-  }
-  const grain=new THREE.DataTexture(bytes,n,n);
-  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
-  grain.generateMipmaps=true;
-  grain.magFilter=THREE.LinearFilter;
-  grain.minFilter=THREE.LinearMipmapLinearFilter;
-  grain.anisotropy=8;
-  grain.needsUpdate=true;
-  const material=new THREE.MeshStandardMaterial({roughness:.847});
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.uQuartz={value:grain};
-    shader.uniforms.uCourt={value:new THREE.Vector4(court.halfLength,court.doubles,court.singles,court.service)};
-    shader.vertexShader="varying vec2 courtXY;\n"+shader.vertexShader
-      .replace("#include <begin_vertex>","#include <begin_vertex>\n courtXY=position.xz;");
-    shader.fragmentShader=`
-      varying vec2 courtXY;
+// Draw line widths in metres. The lines and the physics share the same
+// boundaries, even as the camera moves from a baseline to the other end.
+function coating(art:Palette,screen:boolean){
+  return new THREE.ShaderMaterial({
+    uniforms:{...art.u,uCourt:{value:new THREE.Vector4(court.halfLength,court.doubles,court.singles,court.service)}},
+    side:THREE.DoubleSide,
+    defines:screen?{CURTAIN:1}:{},
+    vertexShader:`
+      varying vec2 courtXY,st;
+      varying vec3 point;
+      void main(){
+        courtXY=position.xz;
+        st=uv;
+        point=(modelMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
+      }
+    `,fragmentShader:`
+      ${tones}
+      varying vec2 courtXY,st;
+      varying vec3 point;
       uniform vec4 uCourt;
-      uniform sampler2D uQuartz;
-      float stripe(float x,float radius,float pixel) {
+      uniform sampler2D pitch;
+      float stripe(float x,float radius,float pixel){
         return 1.-smoothstep(radius-.67*pixel,radius+.67*pixel,abs(x));
       }
-    `+shader.fragmentShader
-    .replace("#include <map_fragment>",`
+      void main(){
+      #ifdef CURTAIN
+        vec3 color=texture2D(pitch,vec2(.012)+st*.474).rgb;
+      #else
       vec2 p=abs(courtXY),px=max(fwidth(courtXY),vec2(.0001));
       float base=uCourt.x,side=uCourt.y,singles=uCourt.z,service=uCourt.w;
       float lane=max(p.x-side,p.y-base);
@@ -46,34 +41,23 @@ export function acrylic(){
       edge=max(edge,stripe(p.y-base+.043,.043,px.y));
       edge=max(edge,stripe(p.y-service+.025,.025,px.y)*(1.-smoothstep(singles-px.x,singles,p.x)));
       edge=max(edge,stripe(p.x,.025,px.x)*(1.-smoothstep(service-px.y,service,p.y)+smoothstep(base-.202,base-.18,p.y)));
-      vec4 grit=texture2D(uQuartz,courtXY*.886);
-      float weather=texture2D(uQuartz,courtXY*.009).r-.5;
-      float stain=texture2D(uQuartz,courtXY*.00074).g-.5;
-      float dapple=texture2D(uQuartz,courtXY*.0711).b-.5;
-      float scour=exp(-pow(abs(p.y-base)*.85,2.)-.061*p.x*p.x);
-      float wear=clamp((.44+.24*weather+.11*stain+.18*dapple)*scour,0.,1.);
-      float band=cos(courtXY.x*3.17)*.009;
-      vec3 pool=mix(vec3(.026,.166,.361),vec3(.034,.198,.385),greenway);
-      vec3 resin=mix(pool,vec3(.054,.268,.173),outside);
-      resin=mix(resin,vec3(.863,.88,.855),edge*(1.-outside)*(.995-.099*wear));
-      resin*=1.+.048*weather+.061*stain+.066*dapple+band+.214*wear+.18*(grit.r-.5)-.16*(grit.a-.311);
-      // Ambient occlusion below the tape and near the backstops.
+      vec2 coord=courtXY*.224;
+      vec2 uv=abs(fract(coord*.5)*2.-1.)*.47+.014;
+      vec3 blue=texture2D(pitch,uv+vec2(0.,.5)).rgb;
+      vec3 teal=texture2D(pitch,uv+vec2(.5)).rgb;
+      vec3 color=mix(blue,teal,outside);
+      color=mix(color,vec3(1.,1.,.96),edge*(1.-outside));
       float wall=min(${court.side.toFixed(2)}-p.x,${court.baseline.toFixed(2)}-p.y);
-      resin*=1.-.28*exp(-4.3*max(0.,wall))-.102*exp(-6.*p.y)*step(p.x,6.4);
-      diffuseColor.rgb=resin;
-    `)
-    .replace("#include <normal_fragment_maps>",`
-      vec3 bump=vec3((grit.g-.5)*.121,0.,(grit.b-.5)*.121);
-      normal=normalize(normal+mat3(viewMatrix)*bump);
-    `)
-    .replace("#include <roughnessmap_fragment>",`
-      #include <roughnessmap_fragment>
-      roughnessFactor=clamp(.882+.127*(grit.b-.5)-.256*wear-.046*edge,.55,.98);
-    `);
-  };
-  material.addEventListener("dispose",()=>grain.dispose());
-  return material;
+      float leaves=texture2D(pitch,vec2(.514,.015)+.47*fract(courtXY*.044)).g;
+      color*=1.-.106*exp(-4.*p.y)*step(p.x,6.4)-(.46-.283*leaves)*(1.-smoothstep(.0,3.3,wall));
+      #endif
+      gl_FragColor=vec4(mix(hour(color),color,dark*.68),1.);
+      }
+    `
+  });
 }
+export const acrylic=(art:Palette)=>coating(art,false);
+export const canvasScreen=(art:Palette)=>coating(art,true);
 
 function canvas(w:number,h:number){
   const el=document.createElement("canvas");
@@ -115,35 +99,6 @@ export function meshCloth(diamond:boolean){
   material.forceSinglePass=true;
   material.addEventListener("dispose",()=>texture.dispose());
   return material;
-}
-
-export function canvasScreen(){
-  const {texture,ctx:c}=canvas(2048,256);
-  c.fillStyle="#1f5446";c.fillRect(0,0,2048,256);
-  const dice=randomStream(1201);
-  for(let x=0;x<2048;x++){
-    c.fillStyle="rgba(9,27,19,"+(.035+dice()*.05)+")";
-    c.fillRect(x,0,1,256);
-  }
-  for(let y=0;y<256;y+=2){
-    c.fillStyle="#90ac9f0f";c.fillRect(0,y,2048,1);
-  }
-  for(let i=0;i<9;i++){
-    c.fillStyle="#1a3b38";c.fillRect(i*256,0,3,256);
-    c.fillStyle="#406659";c.fillRect(i*256+3,0,1,256);
-  }
-  c.fillStyle="#143d35";c.fillRect(0,0,2048,6);c.fillRect(0,250,2048,6);
-  c.fillStyle="#e4e4d4";c.textBaseline="middle";c.textAlign="center";
-  c.font="bold italic 72px Helvetica,Arial,sans-serif";
-  c.fillText("WEST BAY",1024,106);
-  c.font="bold 24px Helvetica,Arial,sans-serif";
-  c.fillText("T  E  N  N  I  S    /    E  D  E  N",1024,172);
-  for(const x of [767,1177]){
-    c.fillStyle="#e6e69a";c.fillRect(x,171,106,2);
-  }
-  const mat=new THREE.MeshStandardMaterial({map:texture,side:THREE.DoubleSide,roughness:.864});
-  mat.addEventListener("dispose",()=>texture.dispose());
-  return mat;
 }
 
 export function contactMap(){

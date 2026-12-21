@@ -1,13 +1,18 @@
+import {TownLots} from "./anime/Blocks";
+import {StreetDetail} from "./StreetDetail";
 import { memo, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { CROP_META, type FarmPlotRecord } from "@eden/shared";
 import { useEdenStore } from "../store";
-import { useCityTextures } from "./cityTextures";
+import {Surface} from "./Surface";
 import { MeshBuilder, randomStream, type XYZ } from "./geometry";
 import { Trees, type Tree } from "./Vegetation";
-import { Vehicle } from "./Vehicles";
+import {Forms,Swatch as S} from "./anime/forms";
+import {tree} from "./anime/architecture";
+import {drawing,useDrawing} from "./anime/drawing";
+import {useArt} from "./anime/Illustration";
 import { LowRise } from "./LowRise";
 import { farmRails } from "./streetLayout";
 
@@ -57,7 +62,6 @@ function infrastructure(){
 }
 
 const Farmyard=memo(function Farmyard(){
-  const tex=useCityTextures();
   const fan=useRef<THREE.Mesh>(null);
   const {rails,tower,rotor}=useMemo(infrastructure,[]);
   const weather=useEdenStore(s=>s.snapshot?.cityState?.activeWeather);
@@ -67,9 +71,9 @@ const Farmyard=memo(function Farmyard(){
   return <>
     <mesh position={[35,.034,11.5]} rotation={[-Math.PI/2,0,0]} receiveShadow>
       <planeGeometry args={[24,22]}/>
-      <meshStandardMaterial map={tex.grass} normalMap={tex.grassNormal} roughness={.93}/>
+      <Surface kind="grass" vertexColors={false}/>
     </mesh>
-    <mesh geometry={rails} castShadow receiveShadow><meshStandardMaterial map={tex.woodFloor} normalMap={tex.woodNormal} vertexColors roughness={.85}/></mesh>
+    <mesh geometry={rails} castShadow receiveShadow><Surface kind="oak"/></mesh>
     <group position={[41.5,.04,11.5]} rotation={[0,-Math.PI/2,0]}><LowRise kind="barn" accent="#b64433"/></group>
     <group position={[44.84,.04,11.01]} rotation={[0,-.45,0]}>
       <mesh geometry={tower} castShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} metalness={.55} roughness={.51}/></mesh>
@@ -77,65 +81,50 @@ const Farmyard=memo(function Farmyard(){
     </group>
     <Trees type="oak" trees={orchard}/>
     <Trees type="bush" trees={border}/>
-    <group position={[36.65,.048,19.3]} rotation={[0,Math.PI+.14,0]}><Vehicle type="farm-tractor" color="#51772e"/></group>
+    <group position={[36.65,.048,19.3]} rotation={[0,Math.PI+.14,0]}><Tractor/></group>
   </>;
 });
 
-// Stems, folded leaves and fruit share a single draw call for a whole plot.
-// Jitter only the morphology, never the server's crop type or growth stage.
+function Tractor(){
+  const art=useArt();
+  const kit=useMemo(()=>drawing(art,(g,_,shade)=>{
+    const green=0x679a31,black=0x282e39;
+    g.block(0,.41,0,1.246,.41,2.679,green);
+    g.block(0,.78,.657,1.049,.482,1.347,green);
+    g.block(0,.805,-.646,.773,.217,.566,black);
+    g.block(0,1.02,-.846,.78,.534,.133,black);
+    g.post(.42,1.243,1.127,.056,.714,black);
+    g.block(0,2.237,-.59,1.527,.126,1.563,green);
+    for(const s of [-1,1]){
+      g.post(.611*s,.78,-1.23,.046,1.464,black);
+      g.block(.417*s,.982,1.338,.146,.143,.06,0xffefd6,S.Lamp);
+      for(const z of [-.742,.977]){
+        const r=z<0?.618:.362;
+        g.tube([s*.514,r,z],[s*.951,r,z],r,black,r,18);
+        g.tube([s*.951,r,z],[s*.982,r,z],r*.588,0xffc746,r*.566,14);
+      }
+    }
+    shade.blob(0,.008,0,2.86,3.96,.533);
+  },"农庄拖拉机"),[art]);
+  useDrawing(kit);
+  return <primitive object={kit}/>;
+}
+
+// One shared draw per bed. Soil and growth come from the server.
 function plantRows(crop:FarmPlotRecord["cropType"],stage:number,seed:number){
-  const b=new MeshBuilder();
-  const rng=randomStream(seed);
-  const wheat=crop==="golden_wheat",berry=crop==="strawberry",coffee=crop==="cyber_coffee",flower=crop==="neon_orchid";
-  const ripe=stage>=3;
-  const scale=stage<=1?.32:ripe?1:.68;
-  const count=wheat?16:berry?7:5;
-  for(let i=0;i<count;i++)for(let j=0;j<count;j++){
-    const x=(i+.5*(rng()-.5))/(count-1)*2.35-1.175,z=(j+.5*(rng()-.5))/(count-1)*2.35-1.175;
-    const h=(.77+rng()*.33)*scale*(berry?.43:coffee?1.23:.96);
-    const incline=(rng()-.5)*.17;
-    const p=(u:number,r=0,a=0,offset=0):XYZ=>[x+u*incline+Math.cos(a)*r,.35+u*h+offset,z+Math.sin(a)*r];
-    const hue=wheat&&ripe?["#d9b454","#b6863c","#e0c277"]:["#6d8b3d","#45712e","#a1b954","#41612b"];
-    const color=()=>hue[Math.floor(rng()*hue.length)];
-    b.beam(p(0),p(1),wheat?.009:.019,color(),true);
-    const leaves=wheat?4:coffee?22:14;
-    const a0=rng()*6.28;
-    for(let k=0;k<leaves;k++){
-      const u=.21+.72*k/leaves;
-      const a=k*2.38+a0;
-      const r=(wheat?.153:.32)*(.72+.57*rng())*scale;
-      const tip=p(u,r,a,r*(wheat?1.35:.22));
-      const mid=p(u,r*.5,a,r*.57);
-      const l=p(u,r*.63,a-(wheat?.12:.34),r*.38),rgt=p(u,r*.63,a+(wheat?.12:.34),r*.38);
-      b.quad(p(u),l,tip,mid,color());
-      b.quad(p(u),mid,tip,rgt,color());
-    }
-    if(stage<2)continue;
-    if(wheat){
-      for(let k=0;k<6;k++){
-        const lift=k*.021,side=k%2?1:-1;
-        b.quad(p(1,0,0,lift),p(1,.022*side,0,lift+.021),p(1,.031*side,0,lift+.069),p(1,0,0,lift+.035),color());
-        b.quad(p(1,0,0,lift),p(1,.022*side,1.57,lift+.021),p(1,.031*side,1.57,lift+.069),p(1,0,0,lift+.035),color());
-      }
-    }else if(flower){
-      for(let k=0;k<5;k++)b.ellipsoid(p(1,.061,k*1.257),[.043,.054,.081],k%2?"#c351a8":"#db92c6",[.31,-k*1.257+1.57,0]);
-      b.ellipsoid(p(1),[.043,.066,.042],"#f7cb73");
-    }else{
-      for(let k=0;k<(coffee?6:3);k++){
-        const a=k*2.39+a0;
-        const r=(coffee?.034:berry?.047:.077)*scale;
-        const u=.48+k*.075;
-        const end=p(u,.105*scale,a);
-        b.beam(p(u+.15),end,.01,"#688238",true);
-        b.ellipsoid(end,[r,r*(berry?1.2:.95),r],ripe?(k%3?"#c93f24":"#e7672a"):"#93ac4e");
-      }
-    }
+  const g=new Forms();
+  if(crop==="empty")return g;
+  const random=randomStream(seed);
+  const kind=crop==="golden_wheat"?S.Grain:crop==="neon_orchid"?S.Bougainvillea:crop==="cyber_coffee"?S.Citrus:S.Tomato;
+  const count=crop==="golden_wheat"?6:4;
+  const size=(crop==="strawberry"?.52:crop==="cyber_coffee"?1.1:.859)*(.329+.224*Math.min(3,stage));
+  for(let i=0;i<5;i++)for(let j=0;j<count;j++){
+    tree(g,stage<=1?S.Greens:kind,(i-2)*.567,.316,(j-(count-1)*.5)*2.65/count,size*(.833+random()*.21));
   }
-  return b.build();
+  return g;
 }
 
 const Bed=memo(function Bed({crop,stage,x,z,labels}:{crop:FarmPlotRecord["cropType"];stage:number;x:number;z:number;labels:boolean}){
-  const tex=useCityTextures();
   const bed=useMemo(()=>{
     const rails=new MeshBuilder(),soil=new MeshBuilder();
     for(const s of [-1,1]){
@@ -147,11 +136,13 @@ const Bed=memo(function Bed({crop,stage,x,z,labels}:{crop:FarmPlotRecord["cropTy
     for(let i=-2;i<=2;i++)soil.box([i*.58,.316,0],[.47,.038,2.91],"#e8d9bf");
     return {frame:rails.build(),ground:soil.build()};
   },[]);
-  const plants=useMemo(()=>crop==="empty"?null:plantRows(crop,stage,x*1000+z*10),[crop,stage,x,z]);
+  const art=useArt();
+  const plants=useMemo(()=>plantRows(crop,stage,x*1000+z*10).mesh(art.solid,"种植区"),[crop,stage,x,z,art]);
+  useDrawing(plants);
   return <group position={[x,.04,z]}>
-    <mesh geometry={bed.frame} castShadow receiveShadow><meshStandardMaterial vertexColors map={tex.woodFloor} normalMap={tex.woodNormal} roughness={.93}/></mesh>
-    <mesh geometry={bed.ground} receiveShadow><meshStandardMaterial vertexColors map={tex.soil} roughness={.95}/></mesh>
-    {plants&&<mesh geometry={plants} castShadow receiveShadow><meshStandardMaterial side={THREE.DoubleSide} vertexColors roughness={.79}/></mesh>}
+    <mesh geometry={bed.frame} castShadow receiveShadow><Surface kind="boards"/></mesh>
+    <mesh geometry={bed.ground} receiveShadow><Surface kind="soil"/></mesh>
+    {crop!=="empty"&&<primitive object={plants}/>}
     {labels&&crop!=="empty"&&<Html center position={[0,1.94,0]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}>
       <div className="agent-tag">{CROP_META[crop].zhName} · {stage>=3?"可收获":"生长中"}</div>
     </Html>}
@@ -166,6 +157,7 @@ export function EcoFarmAndBuilds3D(){
     {showLabels&&<Html center position={[33,4.4,2.2]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}>
       <div className="agent-tag">东岸有机农庄</div>
     </Html>}
+    <StreetDetail x={18} z={9} range={76} distant={<TownLots/>}>
     {snapshot?.farmPlots?.map(plot=><Bed key={plot.id} x={plot.posX} z={plot.posZ} crop={plot.cropType} stage={plot.growthStage} labels={showLabels}/>)}
     {snapshot?.builtStructures?.map(item=><group key={item.id} position={[item.posX,.039,item.posZ]}>
       <LowRise kind={item.style} accent={item.accentColor}/>
@@ -173,5 +165,6 @@ export function EcoFarmAndBuilds3D(){
         <div className="agent-tag">{item.name} · {item.roomsCount} 室</div>
       </Html>}
     </group>)}
+    </StreetDetail>
   </group>;
 }

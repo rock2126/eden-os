@@ -1387,3 +1387,19 @@ select:focus {
   justify-items:start; gap:14px; background:#0c1823; color:#e1eced;
 }
 .scene-unavailable p {max-width:470px; line-height:1.65; color:#b9cfd6;}
+
+.panorama-home {
+  height:28px;
+  gap:5px;
+  padding:0 10px;
+  font-size:12px;
+  color:#d8f4ff;
+  white-space:nowrap;
+}
+.panorama-home svg {color:#87deeb}
+@media (min-width:821px) and (max-width:1150px){
+  .panorama-home span {display:none}
+}
+@media(max-width:820px){
+  .panorama-home {font-size:11px;height:26px;padding:0 8px}
+}

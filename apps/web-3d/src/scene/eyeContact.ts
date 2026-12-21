@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import {faceOf} from "./facialShape";
+import {eyeY,eyeZ,spacing} from "./anime/head";
 
 export type EyeFrame={
   center:THREE.Vector3;
@@ -20,11 +20,9 @@ export function conversation(){
 }
 export type Seatmate=ReturnType<typeof conversation>[number];
 
-export function eyeFrame(body:THREE.SkinnedMesh,head:THREE.Bone){
-  const {frame}=faceOf(body.geometry);
-  const bind=body.skeleton.boneInverses[body.skeleton.bones.indexOf(head)].clone().multiply(body.bindMatrix);
-  const local=new THREE.Vector3(frame.x,frame.y,frame.z).applyMatrix4(bind);
-  const span=frame.w*bind.getMaxScaleOnAxis();
+export function eyeFrame(body:THREE.SkinnedMesh,head:THREE.Bone,socket?:{origin:THREE.Vector3;span:number}){
+  const local=socket?.origin??new THREE.Vector3(0,eyeY,eyeZ);
+  const span=socket?.span??spacing;
   const center=new THREE.Vector3(),forward=new THREE.Vector3(),up=new THREE.Vector3(),right=new THREE.Vector3();
   const target=new THREE.Vector3(),toHead=new THREE.Matrix3();
   const view:EyeFrame={center,forward,up,right,spacing:span};

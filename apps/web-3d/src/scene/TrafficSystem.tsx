@@ -1,6 +1,5 @@
 import {useEffect,useMemo,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
-import {CuboidCollider,RigidBody,type RapierRigidBody} from "@react-three/rapier";
 import * as THREE from "three";
 import {useEdenStore} from "../store";
 import {vehicles} from "./routes";
@@ -13,7 +12,6 @@ function Motorist({car}:{car:Motor}){
   const {id}=car;
   const touring=car===roadster.car;
   const node=useRef<THREE.Group>(null);
-  const rigid=useRef<RapierRigidBody>(null);
   useEffect(()=>{
     LIVE_VEHICLES.set(id,car.pose);
     return ()=>{
@@ -21,7 +19,7 @@ function Motorist({car}:{car:Motor}){
       if(touring)roadster.release();
     };
   },[id,car,touring]);
-  useFrame(({clock},delta)=>{
+  useFrame(({clock,camera},delta)=>{
     const state=useEdenStore.getState();
     const wet=state.snapshot?.cityState.activeWeather==="typhoon";
     const dt=THREE.MathUtils.clamp(delta,.0001,.066);
@@ -31,18 +29,12 @@ function Motorist({car}:{car:Motor}){
     const {x,z,yaw}=car.pose;
     const root=node.current;
     if(root){
+      root.visible=(camera.position.x-x)**2+(camera.position.z-z)**2<72**2;
       root.position.set(x,motorHeight(x,z),z);
       root.rotation.y=yaw??0;
     }
-    rigid.current?.setNextKinematicTranslation({x,y:.66,z});
-    rigid.current?.setNextKinematicRotation({x:0,y:Math.sin((yaw??0)*.5),z:0,w:Math.cos((yaw??0)*.5)});
   },-2);
-  return <>
-    <RigidBody ref={rigid} type="kinematicPosition" colliders={false} position={[0,-10,0]}>
-      <CuboidCollider args={[.88,.56,car.length*.49]}/>
-    </RigidBody>
-    {touring&&<group ref={node}><Roadster/></group>}
-  </>;
+  return touring?<group ref={node}><Roadster/></group>:null;
 }
 
 export function TrafficSystem(){

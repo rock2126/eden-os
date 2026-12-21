@@ -1,6 +1,5 @@
 import {MathUtils,Vector3,Quaternion,Bone,Euler,type SkinnedMesh,type Object3D} from "three";
-import {faceOf} from "./facialShape";
-import {measureHead} from "./headgear";
+import {eyeY,eyeZ,spacing} from "./anime/head";
 import type {Duty} from "./duty";
 
 const {lerp,smoothstep}=MathUtils;
@@ -26,25 +25,11 @@ export type EquipmentPose=ReturnType<typeof attachment>["frame"];
 // Evaluate in metres relative to the person's floor contact. The camera,
 // hands and LCD all use the same physical frame, including during lift.
 export function attachment(mesh:SkinnedMesh,head:Bone,hip:Bone){
-  const {frame:f}=faceOf(mesh.geometry);
-  const bind=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)].clone().multiply(mesh.bindMatrix);
-  const local=new Vector3(f.x-.5*f.w,f.y,f.z).applyMatrix4(bind);
+  const local=new Vector3(-spacing*.5,eyeY,eyeZ);
   const scale=hip.parent!.scale;
-  // The eyepiece also has to clear the nose, brow and fringe. Project
-  // the backplate against the relaxed face once, even on inherited heads.
-  const {position,skinIndex}=mesh.geometry.attributes;
-  const index=mesh.skeleton.bones.indexOf(head);
-  let relief=eyecup+.014;
-  const v=new Vector3();
-  for(let i=0;i<position.count;i++){
-    if(skinIndex.getX(i)!==index)continue;
-    v.fromBufferAttribute(position,i).applyMatrix4(bind).sub(local).multiply(head.scale).multiply(scale);
-    if(Math.abs(v.x+.008)>.076||v.y<-.09||v.y>.022)continue;
-    const offset=Math.abs(v.x)<.02&&Math.abs(v.y)<.015?eyecup:Math.abs(v.x+.006)<.045&&v.y<-.01?.029:.023;
-    relief=Math.max(relief,v.z+offset+.0024);
-  }
-  const fit=measureHead(mesh,head);
-  const headset=fit.pivot.clone().add(new Vector3(fit.ear+.044,-.024,-.092));
+  // The eyecup rests against the animated brow in head-local metres.
+  const relief=eyecup+.022;
+  const headset=new Vector3(.135,.037,-.063);
   const length=mesh.skeleton.getBoneByName("LeftHandMiddle1")!.position.length();
   const frame={
     length,scale,
