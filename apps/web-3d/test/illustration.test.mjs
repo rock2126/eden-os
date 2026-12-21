@@ -141,15 +141,18 @@ describe("anime residents",()=>{
       for(const level of ["Citizen","Distant"]){
         const {geometry,skeleton,bindMatrix}=rig.getObjectByName(level);
         const transform=skeleton.boneInverses[skeleton.bones.findIndex(b=>b.name==="Head")].clone().multiply(bindMatrix);
-        const {position}=geometry.attributes;
-        let highest=-Infinity,chin=-Infinity;
+        const {position,uv}=geometry.attributes;
+        let highest=-Infinity,chin=-Infinity,rim=-Infinity;
         for(const i of geometry.index.array){
+          if(uv.getX(i)>=.5)continue; // A raised shirt collar is not part of the jaw.
           p.fromBufferAttribute(position,i).applyMatrix4(transform);
           highest=Math.max(highest,p.y);
           if(p.y>-.028)chin=Math.max(chin,p.z);
+          if(p.y>-.06)rim=Math.max(rim,p.z);
         }
         expect(highest,name+"/"+level).toBeLessThan(.0056);
         expect(chin,name+"/"+level).toBeLessThan(.0315);
+        expect(rim,name+"/"+level).toBeLessThan(.0445);
       }
     }
   });

@@ -46,7 +46,10 @@ for(const source of bodies){
     const [u,v]=uv.getElement(i,[]);
     const [,y,z]=pos.getElement(i,[]);
     const h=y*inv[5]+inv[13],ahead=z*inv[10]+inv[14];
-    remove[i]=v>=2/3?u<.5||u>.75:u<.5&&(h>.005||h>-.029&&ahead>.031);
+    // Preserve the throat but remove the original jaw, including its
+    // lower front rim below the pivot of the replacement head.
+    const skull=h>.005||h>-.029&&ahead>.031||h>-.061&&ahead>.044;
+    remove[i]=v>=2/3?u<.5||u>.75:u<.5&&skull;
   }
   const keep=[];
   for(let i=0;i<original.length;i+=3){

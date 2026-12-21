@@ -60,10 +60,12 @@ const headVertex=/* glsl */`
   attribute vec4 paint;
   uniform mat4 collar;
   varying vec4 ink;
+  varying float front;
   varying vec2 st;
   varying vec3 n,point,rest;
   void main(){
     ink=paint;
+    front=normal.z;
     rest=position;
     st=uv;
     n=normalize(mat3(modelMatrix)*normal);
@@ -335,6 +337,7 @@ const headFragment=/* glsl */`
   uniform vec3 hair;
   uniform vec4 effort;
   varying vec4 ink;
+  varying float front;
   void main(){
     float part=floor(ink.w+.5);
     vec3 c=ink.rgb;
@@ -379,11 +382,14 @@ const headFragment=/* glsl */`
       tex=mix(tex,c*vec3(.98,.916,.888),spoken*erase);
       float gap=length(vec2(x/.061,(mouth-.004+min(.012,x*x*2.16))/(open*.034+.001)));
       tex=mix(tex,vec3(.433,.107,.172),smoothstep(.07,.21,open)*(1.-smoothstep(.863,1.022,gap)));
-      float jaw=smoothstep(.0,.051,rest.y);
-      float trimTemple=mix(.802,1.,smoothstep(.052,.084,rest.y));
-      float edge=feature.w*(.314+.658*jaw)*trimTemple;
-      float side=smoothstep(.058,.088,rest.z)*(1.-smoothstep(edge-.044,edge,abs(x)));
-      float face=side*smoothstep(-.009,.009,rest.y)*(1.-smoothstep(.149,.172,rest.y));
+      // Use only the portrait interior. Keep the printed jaw, ears and
+      // background off the real temples even on a broad square head.
+      float eyeBand=smoothstep(.045,.08,rest.y)*(1.-smoothstep(.114,.151,rest.y));
+      float width=mix(.255,.653,smoothstep(-.009,.034,rest.y))+.299*eyeBand;
+      float edge=feature.w*width;
+      float side=smoothstep(.058,.088,rest.z)*(1.-smoothstep(edge-.041,edge,abs(x)));
+      float face=side*smoothstep(.38,.68,front)*smoothstep(-.008,.012,rest.y)
+                     *(1.-smoothstep(.125,.161,rest.y));
       c=mix(c,tex,face);
       float blush=exp(-233.*((abs(x)-.125)*(abs(x)-.125)+(eye-.077)*(eye-.077)));
       c+=vec3(.084,-.055,-.037)*effort.x*blush;
