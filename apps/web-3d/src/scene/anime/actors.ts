@@ -44,10 +44,12 @@ const bodyVertex=/* glsl */`
 const headVertex=/* glsl */`
   attribute vec4 paint;
   varying vec4 ink;
+  varying float front;
   varying vec2 st;
   varying vec3 n,point,rest;
   void main(){
     ink=paint;
+    front=normal.z;
     rest=position;
     st=uv;
     n=normalize(mat3(modelMatrix)*normal);
@@ -157,6 +159,7 @@ const headFragment=/* glsl */`
   uniform vec3 hair;
   uniform vec4 effort;
   varying vec4 ink;
+  varying float front;
   void main(){
     float part=floor(ink.w+.5);
     vec3 c=ink.rgb;
@@ -187,8 +190,13 @@ const headFragment=/* glsl */`
       float open=clamp(speech,0.,1.);
       float gap=length(vec2(x/.056,(mouth-.009)/(open*.035+.001)));
       tex=mix(tex,vec3(.433,.107,.172),smoothstep(.07,.21,open)*(1.-smoothstep(.863,1.022,gap)));
-      float side=smoothstep(.013,.072,rest.z)*(1.-smoothstep(feature.w-.037,feature.w+.009,abs(x)));
-      float face=side*smoothstep(-.011,.009,rest.y)*(1.-smoothstep(.181,.197,rest.y));
+      // Use only the interior of the portrait. Its painted jaw, ears and
+      // background would draw a second profile across the real 3D cheek.
+      float eyeBand=smoothstep(.045,.08,rest.y)*(1.-smoothstep(.114,.151,rest.y));
+      float width=mix(.19,.64,smoothstep(-.012,.035,rest.y))+.27*eyeBand;
+      float side=1.-smoothstep(width-.18,width,abs(x)/feature.w);
+      float face=side*smoothstep(.38,.68,front)*smoothstep(-.008,.012,rest.y)
+                     *(1.-smoothstep(.125,.161,rest.y));
       c=mix(c,tex,face);
       float blush=exp(-233.*((abs(x)-.125)*(abs(x)-.125)+(eye-.077)*(eye-.077)));
       c+=vec3(.084,-.055,-.037)*effort.x*blush;
