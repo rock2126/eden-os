@@ -37,7 +37,7 @@ export function directions(trip:ResidentJourney){
       instruction=Math.abs(corner)<.367?"沿步道直行":
         Math.abs(corner)>2.572?"前方折返":Math.max(1,Math.round(distance(b,next)))+" 米后"+(corner>0?"右转":"左转");
     }else instruction=v?.venue==="home"&&outside?"从大厅乘电梯":"即将到达";
-  }else if(phase==="rest")instruction=b.tennis?.playing?"正在对练":b.tennis?"等待球友":
+  }else if(phase==="rest")instruction=b.tennis?.playing?"正在对练":b.tennis?(b.activityLabel?.includes("雨势")?"暂停训练":"等待球友"):
     b.lying?"睡眠中":b.sitting?"已入座":"已到达";
   else instruction=b.activityLabel??"前往目的地";
   return {destination,title:v?.title??"",reason:v?.reason??"",instruction,

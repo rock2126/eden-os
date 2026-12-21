@@ -1,7 +1,10 @@
+import {BayNeighbours,OffCourt,watchPlayer} from "./BayNeighbours";
+import {playerLook} from "./intent";
+import {bayLife} from "./westLife";
 import {memo,Suspense,useEffect,useMemo,useRef,useState} from "react";
 import {useGLTF} from "@react-three/drei";
 import {useFrame} from "@react-three/fiber";
-import {COMMUNITY_COURT,wardrobe,type AgentProfile,type ResidentAppearance} from "@eden/shared";
+import {COMMUNITY_COURT,type AgentProfile} from "@eden/shared";
 import * as THREE from "three";
 import {currentLook} from "../../residents";
 import {livePedestrians} from "../pedestrians";
@@ -26,14 +29,8 @@ function worldPoint(p:THREE.Vector3,local:boolean){
   return toCity(p);
 }
 function playClock(t:number,club?:ClubSession){
-  return practiceTime(club?club.time%rallyDuration:t);
-}
-
-function lookFor(id:Player):ResidentAppearance{
-  const kit=id?wardrobe(3307117,"fern","#216a76","#ebe5d9"):
-    wardrobe(8075268,"artist","#acafb2","#252228");
-  return {...kit,height:1,width:1,headHeight:1,headWidth:1,
-    complexion:id?.431:.654,pattern:0,hair:id?"#2a1f1e":"#1d171a"};
+  if(club)return practiceTime(club.time%rallyDuration);
+  return bayLife.handoff??practiceTime(bayLife.ready?bayLife.time:t);
 }
 
 function Shade({map}:{map:THREE.Texture}){
@@ -45,7 +42,7 @@ function Shade({map}:{map:THREE.Texture}){
 
 function Athlete({id,map,club}:{id:Player;map:THREE.Texture;club?:ClubSession}){
   const guest=club?.players[id];
-  const look=useMemo(()=>guest?currentLook(guest):lookFor(id),[guest,id]);
+  const look=useMemo(()=>guest?currentLook(guest):playerLook(id,true),[guest,id]);
   const face=guest?illustration(look,guest):id?4:0;
   const name=guest?actors[face&4?1:0]:actors[id];
   const scene=useGLTF("/anime/"+name+".glb",false,true).scene;
@@ -62,20 +59,19 @@ function Athlete({id,map,club}:{id:Player;map:THREE.Texture;club?:ClubSession}){
   useFrame(({camera,clock},delta)=>{
     if(!racket.current||!shadows.current)return;
     const time=clock.elapsedTime;
+    const local=!club&&!bayLife.playing?bayLife.players[id]:undefined;
+    const resident=guest?livePedestrians.get(guest.id):bayLife.players[id].body;
+    rig.root.visible=club?!!(club.active&&resident?.tennis?.playing):bayLife.players[id].sport;
+    if(!rig.root.visible){last.current=-1;return}
     const session=playClock(time,club);
-    const actor=practicePosition(id,session);
+    const actor=local?bayLife.carryRacket(id,session):practicePosition(id,session);
     const {p,x,z,yaw,voice,attention,blend}=actor;
     const d2=camera.position.distanceToSquared(worldPoint(position.set(x,1,z),!!club));
-    const resident=guest&&livePedestrians.get(guest.id);
-    if(club){
-      rig.root.visible=!!(club.active&&resident?.tennis?.playing);
-      if(!rig.root.visible)return;
-    }
     const dt=last.current<0?.3:Math.min(.36,Math.max(delta,time-last.current));
     if(dt<(d2>3400?.117:d2>1764?.053:0))return;
     last.current=time;
     const speed=blend?actor.speed:p.cross*6*p.weight*(1-p.weight)/(p.since+p.until-.393);
-    rig.root.position.set(x,0,z);
+    rig.root.position.set(x,local?local.body.y-court.y:0,z);
     rig.root.rotation.y=yaw;
     rig.animate(d2,time,dt,speed);
     const effort=(1-blend)*(1-smoothstep(Math.abs(p.phase),.066,.49));
@@ -108,10 +104,10 @@ function Athlete({id,map,club}:{id:Player;map:THREE.Texture;club?:ClubSession}){
   return <primitive object={rig.root} onClick={(event:import("@react-three/fiber").ThreeEvent<MouseEvent>)=>{
     const state=useEdenStore.getState();
     if(state.cameraMode==="first_person")return;
+    if(!rig.root.visible)return;
     if(guest){event.stopPropagation();state.selectAgent(guest.id,true);return;}
     event.stopPropagation();
-    if(state.cameraMode!=="tour"||state.scenicView!=="tennis")state.takeTour("tennis");
-    state.setTennisCamera(name);
+    watchPlayer(id);
   }}>
     <group ref={racket}><Racket shawn={!!id}/></group>
     <group ref={shadows}><Shade map={map}/><Shade map={map}/><Shade map={map}/></group>
@@ -129,10 +125,15 @@ export function Practice({club}:{club?:ClubSession}){
     if(!ball.current||!shade.current||!spare.current)return;
     const time=clock.elapsedTime;
     const session=playClock(time,club);
-    if(!club)soundFrame(last.current,time,camera.position,right.set(1,0,0).applyQuaternion(camera.quaternion));
-    last.current=time;
+    const active=club?club.active:bayLife.playing||!!bayLife.handoff;
     const {rest}=session;
-    if(club&&!club.active){ball.current.visible=shade.current.visible=spare.current.visible=false;return;}
+    if(!active){
+      ball.current.visible=shade.current.visible=spare.current.visible=false;
+      last.current=-1;
+      return;
+    }
+    if(!club&&bayLife.playing)soundFrame(last.current,bayLife.time,camera.position,right.set(1,0,0).applyQuaternion(camera.quaternion));
+    last.current=bayLife.time;
     ball.current.visible=shade.current.visible=true;
     const p=drillBall(ball.current.position,session);
     if(rest>basketTime){
@@ -162,15 +163,21 @@ export const TennisClub=memo(function TennisClub(){
   const districtTour=useEdenStore(s=>s.cameraMode==="tour"&&(s.scenicView==="metro"||s.scenicView==="west"||s.scenicView==="canal"));
   const [near,setNear]=useState(false);
   useEffect(()=>touring?silenceCourt:undefined,[touring]);
-  useFrame(({camera})=>{
+  useFrame(({camera},dt)=>{
     const {x,y,z}=camera.position;
+    const {snapshot,simSpeed,gamePhase}=useEdenStore.getState();
+    const now=snapshot?.timestamp;
+    if(snapshot&&now!=null)bayLife.tick(now,gamePhase==="playing"&&simSpeed>0?dt:0,snapshot.cityState.activeWeather);
     const next=!districtTour&&(x-court.x)**2+y*y+(z-court.z)**2<(near?13225:9409);
     if(next!==near)setNear(next);
-  });
-  return <group position={[court.x,court.y,court.z]} rotation={[0,PI/2,0]} name="西湾网球场">
-    <Clubhouse distant={districtTour}/>
-    {!districtTour&&(near||touring)&&<>
-      <Suspense fallback={null}><Practice/></Suspense>
-    </>}
-  </group>;
+  },-1.41);
+  const active=!districtTour&&(near||touring);
+  return <>
+    <group position={[court.x,court.y,court.z]} rotation={[0,PI/2,0]} name="西湾网球场">
+      <Clubhouse distant={districtTour}/>
+      {active&&<Suspense fallback={null}><Practice/></Suspense>}
+    </group>
+    <BayNeighbours/>
+    {active&&<OffCourt/>}
+  </>;
 });

@@ -1,3 +1,4 @@
+import {bayLife} from "../scene/tennis/westLife";
 import {animalPlaces,isAnimal} from "../scene/anime/wildPlaces";
 import {useEffect,useRef,useState,useSyncExternalStore,type PointerEvent} from "react";
 import {
@@ -49,6 +50,30 @@ function MovingStatus({view}:{view:ScenicView}){
   return message?<small>{message}</small>:null;
 }
 
+function ClubFriends(){
+  const who=useEdenStore(s=>s.tennisCamera);
+  const follow=useEdenStore(s=>s.setTennisCamera);
+  const [state,refresh]=useState(()=>bayLife.players.map(p=>p.message));
+  useEffect(()=>{
+    const tick=window.setInterval(()=>refresh(before=>{
+      const next=bayLife.players.map(p=>p.message);
+      return next.some((v,i)=>before[i]!==v)?next:before;
+    }),351);
+    return ()=>clearInterval(tick);
+  },[]);
+  return <div className="bay-friends" aria-label="西湾球友">
+    {bayLife.players.map((p,i)=>{
+      const key=p.id?"shawn":"mei",active=key===who;
+      return <button type="button" key={p.key} aria-label={"跟随 "+p.name}
+        aria-pressed={active} title={p.name+" · "+state[i]+"　"+p.reason}
+        onClick={()=>follow(active?"director":key)}>
+        <i style={{backgroundPositionX:i?"100%":"0%"}}/>
+        <span>{p.name}<small>{state[i]}</small></span>
+      </button>;
+    })}
+  </div>;
+}
+
 function CourtSound(){
   const audio=useSyncExternalStore(subscribeAudio,courtSoundOn);
   if(typeof AudioContext==="undefined")return null;
@@ -71,6 +96,8 @@ export function CoastMap(){
   const paper=useRef<HTMLDivElement>(null);
   const chartGesture=useRef(0);
   const pointer=useRef<number>();
+  const press=useRef<{x:number;y:number}>();
+  const dragged=useRef(false);
   const narrow=window.innerWidth<=820;
   useEffect(()=>{
     function hide(){showHint(false)}
@@ -101,7 +128,9 @@ export function CoastMap(){
       const el=(e.target as Element).closest<HTMLElement>("[data-sight]");
       const id=el?.dataset.sight as ScenicView|undefined;
       if(performance.now()<chartGesture.current)return;
-      if(id&&id!==current&&e.deltaY<0){chartGesture.current=performance.now()+875;focus(id);return}
+      const live=useEdenStore.getState();
+      const view=live.cameraMode==="tour"?live.scenicView:null;
+      if(id&&id!==view&&e.deltaY<0){chartGesture.current=performance.now()+875;focus(id);return}
       if(e.deltaY!==0){
         chartGesture.current=performance.now()+108;
         adjust(e.deltaY>0?"out":"in");
@@ -116,7 +145,7 @@ export function CoastMap(){
       window.removeEventListener("eden:bearing",update);
       pointer.current=undefined;
     };
-  },[enabled,open,current,focus]);
+  },[enabled,open,focus]);
   useEffect(()=>{
     if(!enabled)return;
     function hotkey(e:KeyboardEvent){
@@ -132,6 +161,15 @@ export function CoastMap(){
 
   function move(e:PointerEvent<HTMLDivElement>){
     if(e.pointerId!==pointer.current)return;
+    // A drag can start on a moving marker or photograph. Preserve the
+    // normal click until a genuine drag has crossed the touch slop.
+    if(press.current){
+      if(Math.hypot(e.clientX-press.current.x,e.clientY-press.current.y)<5)return;
+      press.current=undefined;
+      dragged.current=true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setPeek(null);
+    }
     const {left,top,width,height}=e.currentTarget.getBoundingClientRect();
     const [x,z]=inWorld((e.clientX-left)/width,(e.clientY-top)/height);
     moveTo(x,z);
@@ -156,10 +194,24 @@ export function CoastMap(){
           onClick={()=>{setPeek(null);setOpen(false)}}><ChevronDown/></button>
       </header>
       <div className="chart-paper" ref={paper} onPointerDown={e=>{
-        if(e.button!==0||pointer.current!=null||(e.target as Element).closest("button"))return;
-        e.currentTarget.setPointerCapture(e.pointerId);pointer.current=e.pointerId;
-        move(e);
-      }} onLostPointerCapture={()=>{pointer.current=undefined}} onPointerCancel={()=>{pointer.current=undefined}} onPointerMove={move}>
+        if(e.button!==0||pointer.current!=null)return;
+        pointer.current=e.pointerId;
+        dragged.current=false;
+        if((e.target as Element).closest("button")){
+          press.current={x:e.clientX,y:e.clientY};
+        }else{
+          press.current=undefined;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          move(e);
+        }
+      }} onClickCapture={e=>{
+        if(dragged.current&&e.detail){e.preventDefault();e.stopPropagation()}
+        dragged.current=false;
+      }} onLostPointerCapture={e=>{
+        if(e.target===e.currentTarget)pointer.current=undefined;
+      }} onPointerUp={()=>{pointer.current=undefined}} onPointerCancel={()=>{pointer.current=undefined}}
+        onPointerLeave={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))pointer.current=undefined}}
+        onPointerMove={move}>
         <svg viewBox="0 0 1000 800" preserveAspectRatio="none" className="chart-leaders" aria-hidden="true">
           {sights.map(spot=><line key={spot.id} ref={el=>{spot.line=el??undefined}}/>)}
         </svg>
@@ -180,6 +232,7 @@ export function CoastMap(){
         })}
         <button type="button" className="chart-needle" title="朝向北方" aria-label="朝向北方" onClick={()=>adjust("north")} ref={marker}><Navigation2 fill="currentColor"/></button>
       </div>
+      {current==="tennis"&&<ClubFriends/>}
       <div className="chart-tools">
         <button type="button" title="拉远" aria-label="拉远" onClick={()=>adjust("out")}><Minus/></button>
         <button type="button" title="靠近" aria-label="靠近" onClick={()=>adjust("in")}><Plus/></button>

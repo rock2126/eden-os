@@ -1,3 +1,4 @@
+import {lamplight} from "./lamps";
 import * as T from "three";
 import type {getAtmosphere} from "../Atmosphere";
 
@@ -62,6 +63,7 @@ const vertex=/* glsl */`
 `;
 const fragment=/* glsl */`
   ${tones}
+  ${lamplight}
   uniform sampler2D groundMap,fronts,shops,trees,boats,tide;
   uniform sampler2D botany,rooms,mobility,marine,costume,wildlife,districts,companions,highlands,woodland;
   uniform float immersed;
@@ -131,7 +133,7 @@ const fragment=/* glsl */`
     }else if(k>=41.&&k<47.){
       c*=tile(rooms,k-41.,vec2(2.,3.),st).rgb;
       shade=.988;
-      lamp=.57*smoothstep(.53,.863,c.r);
+      lamp=(k==41.?.47:.18)*smoothstep(.53,.863,c.r);
     }else if(k>=47.&&k<53.){
       vec4 vehicle=tile(mobility,k-47.,vec2(2.,3.),st);
       if(vehicle.a<.42)discard;
@@ -193,7 +195,7 @@ const fragment=/* glsl */`
     vec3 under=vec3(.074,.118,.244);
     vec3 tinted=mix(under,c,min(shade,1.))*max(1.,shade);
     tinted*=mix(vec3(.856,.896,1.),vec3(1.012,.995,.948),smoothstep(-.42,.48,light));
-    vec3 rgb=hour(tinted);
+    vec3 rgb=localLight(tinted,point);
     rgb=mix(rgb,vec3(1.,.789,.475)*mix(c,vec3(1.),.84),
       lamp*min(1.,dark+.635*dusk+.27*rain));
     if(immersed>.5){

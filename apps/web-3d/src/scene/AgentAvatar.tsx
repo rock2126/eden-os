@@ -72,12 +72,18 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
     const state=useEdenStore.getState(),body=trip.body;
     trip.advance(agent,destination,layout,pace,Math.min(.066,delta),clock.elapsedTime,
       state.snapshot?.timestamp??0,groundAt,state.gamePhase==="playing"&&state.simSpeed>0);
-    // During a booked match the same resident is drawn by the racket IK
-    // rig. Never leave a second copy standing on the baseline.
-    group.visible=!body.tennis?.playing;
+
     body.duty=duty;
     body.equipment=body.activity==="read"&&activity==="read"&&!body.inHall?fieldKit(duty):undefined;
     body.task=body.activity==="craft"?task:undefined;
+  },-1);
+  // The court commits both players at -0.73. Sample visibility and all
+  // transforms afterwards, so a rally never shows two versions of the
+  // same resident for a frame when the second person arrives.
+  useFrame(()=>{
+    const group=groupRef.current,body=trip.body;
+    if(!group)return;
+    group.visible=!body.tennis?.playing;
     speed.current=body.speed;
     attention.current=trip.attention;
     group.position.set(body.x,body.y+.003*(1-(body.sitting??0)-(body.lying??0)),body.z);
@@ -87,7 +93,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
     }else group.rotation.set(0,body.yaw,0,"YXZ");
     if(label.current&&body.activityLabel&&label.current.textContent!==body.activityLabel)
       label.current.textContent=body.activityLabel;
-  },-1);
+  },-.63);
 
   const ringColor = TIER_RING_COLOR[agent.modelTier];
   const isDating = agent.status === "dating" || agent.status === "intimate";
@@ -106,6 +112,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
     <group
       ref={groupRef}
       onClick={(e) => {
+        if(!groupRef.current?.visible)return;
         e.stopPropagation();
         onSelect(agent.id);
       }}

@@ -200,7 +200,10 @@ export function buildAgentDailyPlan(
   const club=inclinations(agent,day).club&&!night;
   const freeTime=952+residentSeed("north-court/"+day)%16;
   const tea=Math.min(lunch+137+chance("break",49),club?freeTime-38:1440);
-  const supper=1040+chance("supper",61);
+  // Club participants share an end to the reservation window. Otherwise
+  // one player could be heading for supper while the other half of the
+  // same match remained booked on its own.
+  const supper=1040+(club?residentSeed("north-court/close/"+day)%61:chance("supper",61));
   const visit=1140+(meeting?meeting.seed%44:chance("meet",44));
   const windDown=visit+92+(meeting?meeting.seed%35:chance("end",37));
   const bedtime=stay?windDown+72:Math.min(1430,Math.max(windDown+44,1319+(fixed>>>11)%67+chance("sleep",23)));

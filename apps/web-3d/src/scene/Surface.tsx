@@ -1,3 +1,4 @@
+import {lamplight} from "./anime/lamps";
 import {useMemo} from "react";
 import * as T from "three";
 import {useArt} from "./anime/Illustration";
@@ -46,6 +47,7 @@ const vertex=/* glsl */`
 `;
 const fragment=/* glsl */`
   ${tones}
+  ${lamplight}
   uniform sampler2D groundMap,costume;
   uniform vec3 tile;
   varying vec3 tint,local,facet,point,worldNormal;
@@ -59,7 +61,7 @@ const fragment=/* glsl */`
     float l=dot(worldNormal,sunward);
     float shade=.733+.243*smoothstep(-.19,.014,l)+.071*max(.0,l);
     vec3 rgb=pow(tint,vec3(.4545))*mix(vec3(1.),mark*.93+.263,tile.z);
-    gl_FragColor=vec4(distanceTint(hour(rgb*shade),distance(point,cameraPosition)),1.);
+    gl_FragColor=vec4(distanceTint(localLight(rgb*shade,point),distance(point,cameraPosition)),1.);
   }
 `;
 export function Surface({kind,span,contrast,side,color,vertexColors=true}:SurfaceProps){

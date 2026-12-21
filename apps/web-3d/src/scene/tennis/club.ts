@@ -1,4 +1,4 @@
-import {COMMUNITY_COURT as court,type AgentProfile} from "@eden/shared";
+import {COMMUNITY_COURT as court,hasAutonomy,type AgentProfile} from "@eden/shared";
 import {distance,livePedestrians} from "../pedestrians";
 import {rallyDuration,type Player} from "./rally";
 import {practicePosition,practiceTime} from "./session";
@@ -7,7 +7,7 @@ import type {ClubSession} from "./TennisClub";
 // Server bookings are mutual. An early arrival warms up on their own side,
 // and the ball stays in the basket until both walks actually finish.
 export function bookedPlayers(agents:AgentProfile[]):[AgentProfile,AgentProfile]|undefined{
-  const booked=agents.filter(a=>a.visit?.kind==="tennis"&&a.status!=="ascended"&&a.status!=="hibernated"&&a.status!=="working");
+  const booked=agents.filter(a=>a.visit?.kind==="tennis"&&a.visit.venue==="tennis"&&hasAutonomy(a));
   const first=booked.find(a=>a.visit?.stop==="tennis/west");
   const second=booked.find(a=>a.visit?.stop==="tennis/east");
   if(!first||!second||first.visit?.companionId!==second.id||second.visit?.companionId!==first.id)return;
@@ -15,20 +15,28 @@ export function bookedPlayers(agents:AgentProfile[]):[AgentProfile,AgentProfile]
   return [first,second];
 }
 
+export function leaveMatch(match:ClubSession,storm=false){
+  match.active=false;
+  for(const [i,agent] of match.players.entries()){
+    const b=livePedestrians.get(agent.id);
+    if(!b?.tennis||b.tennis.peer!==match.players[1-i].id)continue;
+    if(b.tennis.playing){
+      b.speed=b.effort=0;
+      if(b.partnerId===b.tennis.peer)b.partnerId=undefined;
+    }
+    b.tennis.playing=false;
+    if(b.tennis.ready)b.activityLabel=storm?"雨势太大，暂停训练":"在底线热身，等球友到场";
+  }
+}
+
 export function advanceMatch(match:ClubSession,delta:number,storm:boolean){
   const poses=match.players.map(a=>livePedestrians.get(a.id));
   const ready=poses.every((b,i)=>b?.tennis?.ready&&b.tennis.peer===match.players[1-i].id);
-  // Finish a point before retiring. A closed court cannot start a new one.
-  if(!ready||storm){
-    for(const b of poses)if(b?.tennis){
-      b.tennis.playing=false;
-      if(b.tennis.ready&&storm)b.activityLabel="雨势太大，暂停训练";
-    }
-    match.active=false;
-    return;
-  }
+  // Preserve the exact phase on a weather hold. Rewinding to the
+  // opening shot would move the players several metres on resumption.
+  if(!ready||storm){leaveMatch(match,storm);return}
   const step=Math.max(0,Math.min(.066,delta));
-  if(!match.active){match.time=0;match.active=true}
+  if(!match.active)match.active=true;
   else match.time+=step;
   const clock=practiceTime(match.time%rallyDuration);
   for(let i=0;i<2;i++){

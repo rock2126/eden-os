@@ -1,3 +1,4 @@
+import {atCrossing} from "./tennis/clubWalk";
 import { WEST_BAY as zone } from "@eden/shared";
 import { MeshBuilder,type XYZ } from "./geometry";
 import { bridgeApron,avenues,streetsWest,walkTop,roadHalf,marinaGrade,westLights,roadsWest,blocks } from "./westBay";
@@ -35,6 +36,7 @@ export function roadFinish(){
       else paint.quad(at(b,l,0),at(b,r,0),at(a,r,0),at(a,l,0),color);
     };
     for(let i=from+.263;i<to;i+=.526){
+      if(east&&atCrossing(i,c))continue;
       if(spans.some(x=>Math.abs(i-x)<roadHalf+.15))continue;
       const clear=spans.every(x=>Math.abs(i-x)>7.58);
       for(const s of [-1,1]){
@@ -46,6 +48,7 @@ export function roadFinish(){
       }
     }
     for(let i=from+.73;i<=to-.62;i+=1.46){
+      if(east&&atCrossing(i,c))continue;
       if(spans.some(x=>Math.abs(i-x)<7.43))continue;
       for(const side of [-1,1]){
         const edge=(roadHalf+.012)*side;

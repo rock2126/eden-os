@@ -1,4 +1,4 @@
-import {Suspense,useMemo,useRef} from "react";
+import {Suspense,useMemo,useLayoutEffect,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
 import {COMMUNITY_COURT as c} from "@eden/shared";
 import {useEdenStore} from "../../store";
@@ -9,7 +9,7 @@ import {Swatch as S} from "../anime/forms";
 import {tree} from "../anime/architecture";
 import {Clubhouse} from "./Clubhouse";
 import {Practice,type ClubSession} from "./TennisClub";
-import {advanceMatch,bookedPlayers} from "./club";
+import {advanceMatch,bookedPlayers,leaveMatch} from "./club";
 
 export function NeighborhoodCourt(){
   const art=useArt();
@@ -18,7 +18,10 @@ export function NeighborhoodCourt(){
   const session=useRef<ClubSession>();
   const key=players?.map(p=>p.id+"/"+p.visit?.day+"/"+p.visit?.id).join("|");
   const match=useMemo(()=>players?{players,time:0,active:false}:undefined,[key]);
-  session.current=match;
+  useLayoutEffect(()=>{
+    session.current=match;
+    return ()=>{if(match)leaveMatch(match)};
+  },[match]);
   const gardens=useMemo(()=>drawing(art,(g,leaves)=>{
     g.block(c.x,-.67,c.z,36.9,c.y+.667,18.835,0xe7e3da,S.Stone,4);
     for(const k of [-1,1])for(let i=0;i<10;i++){

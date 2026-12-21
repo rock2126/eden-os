@@ -1,3 +1,4 @@
+import {awayFromCourt,followNeighbour,practiceClock,clearRoom} from "./tennis/lifeCamera";
 import {animalCamera,clearHabitat} from "./anime/nature";
 import {isAnimal} from "./anime/wildPlaces";
 import {gullCamera,constrainGull} from "./gullCamera";
@@ -28,7 +29,8 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
   if(isAnimal(id)){
     animalCamera(id,t,weather==="typhoon",aspect,position,aim,lens,true);
   }else if(id==="tennis"){
-    courtCamera(t,portrait,aspect,position,aim,lens);
+    if(awayFromCourt())followNeighbour(position,aim,lens,aspect,true);
+    else courtCamera(practiceClock(t),portrait,aspect,position,aim,lens);
   }else if(id==="gulls"){
     gullCamera(t,weather,night,portrait,aspect,position,aim,lens);
   }else if(id==="city"){
@@ -108,6 +110,7 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
   position.y+=lens.tilt*position.length();
   position.add(aim);
   if(isAnimal(id))clearHabitat(id,position);
+  else if(id==="tennis"&&awayFromCourt())clearRoom(position,aim);
   else if(id==="tennis")position.y=Math.max(1.018,position.y);
   else if(id==="west"||id==="canal")constrainBay(position,aim,lens,id==="west");
   else if(id==="gulls")constrainGull(position);

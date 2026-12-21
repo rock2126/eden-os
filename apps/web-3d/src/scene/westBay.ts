@@ -1,3 +1,4 @@
+import {houseX,roomZ,houseWidth,houseDepth,place,promenade} from "./tennis/clubWalk";
 import { inMarina,inWestBay,onMarinaBridge,WEST_BAY } from "@eden/shared";
 import { randomStream } from "./geometry";
 import {court,onCourt} from "./tennis/rally";
@@ -208,6 +209,21 @@ for(const k of [-1,1]){
   }
 }
 solid(court.x,court.z,.112,2*court.post+.091,court.end);
+
+for(const id of [0,1] as const){
+  const x=houseX(id),back=roomZ-houseDepth*.5,front=roomZ+houseDepth*.5;
+  solid(x,back,houseWidth,.17,3.24);
+  for(const k of [-1,1]){
+    solid(x+k*houseWidth*.5,roomZ,.117,houseDepth,3.26);
+    solid(x+k*2.118,front,2.801,.214,3.174);
+  }
+  const bed=place(id,"sleep"),desk=place(id,"work"),seat=place(id,"tea");
+  solid(bed.x,bed.z,1.371,2.31,.509);
+  solid(desk.x,desk.z+.737,1.71,.671,.791);
+  solid(desk.x,desk.z,.54,.512,.896);
+  solid(seat.x,seat.z,.54,.512,.913);
+}
+solid(promenade,roomZ+.184,1.286,1.286,.771);
 
 // A spatial lookup keeps remote buildings out of the inner-city walk solver.
 const cells=new Map<string,typeof westObstacles>();

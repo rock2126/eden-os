@@ -34,6 +34,7 @@ export interface ResidentProps {
   citizen?: boolean;
   seatmate?: Seatmate;
   visitor?:Visitor;
+  west?:0|1;
   uniform?:Uniform;
   duty?:Duty;
   task?:Task;
@@ -45,14 +46,14 @@ export interface ResidentProps {
 
 const position=new THREE.Vector3(),palm=new THREE.Vector3();
 
-function Character({appearance,person,visitor,seatmate,uniform,citizen,task,duty="everyday",watering=false,speed,
+function Character({appearance,person,visitor,west,seatmate,uniform,citizen,task,duty="everyday",watering=false,speed,
   activity,selected=false,attention,headshot,walker,prepare}:ResidentProps){
   const art=useArt();
-  const face=illustration(appearance,person,visitor,uniform);
-  const type=figureType(face,appearance.seed,visitor,uniform);
+  const face=west==null?illustration(appearance,person,visitor,uniform):west?4:0;
+  const type=west==null?figureType(face,appearance.seed,visitor,uniform):west?"shawn":"mei";
   const {scene}=useGLTF("/anime/"+type+".glb",false,true);
-  const rig=useMemo(()=>figure(scene,art,appearance,face,type,visitor,uniform),
-    [scene,art,appearance,face,type,visitor,uniform]);
+  const rig=useMemo(()=>figure(scene,art,appearance,face,type,visitor,uniform,false,west!=null),
+    [scene,art,appearance,face,type,visitor,uniform,west]);
   useEffect(()=>{
     if(!walker)return;
     walker.current.headY=rig.headY;
@@ -172,7 +173,7 @@ function Character({appearance,person,visitor,seatmate,uniform,citizen,task,duty
     {uniform&&<group ref={crate} visible={false}><FishBox/></group>}
     {citizen&&walker&&<Bedding body={walker.current} seed={appearance.seed} height={appearance.height}/>}
     {walker&&task&&<CraftTools task={task} body={walker.current} pose={rig.gait.pose}/>}
-    {activity==="meal"&&<group ref={cup} visible={false}><PorcelainCup/></group>}
+    {(activity==="meal"||west!=null)&&<group ref={cup} visible={false}><PorcelainCup/></group>}
     {activity==="carry"&&<group ref={bag}>
       <mesh position={[0,-.047,0]} rotation={[0,Math.PI/2,0]}><torusGeometry args={[.078,.006,5,18]}/><meshStandardMaterial color="#785439"/></mesh>
       <mesh position={[0,-.274,0]} castShadow><boxGeometry args={[.166,.347,.309]}/><meshStandardMaterial color="#ceab7a" roughness={.88}/></mesh>
@@ -180,7 +181,7 @@ function Character({appearance,person,visitor,seatmate,uniform,citizen,task,duty
       <mesh position={[0,-.108,0]}><boxGeometry args={[.144,.004,.286]}/><meshStandardMaterial color="#664934"/></mesh>
     </group>}
     {activity==="tend"&&<group ref={gardenTool} visible={false}><GardenTool water={watering}/></group>}
-    {(activity==="read"||uniform==="deck")&&<group ref={device} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet pose={rig.gait.pose} app={uniform?"cargo":screenFor(duty)}/>}</group>}
+    {(activity==="read"||uniform==="deck"||west!=null)&&<group ref={device} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet pose={rig.gait.pose} app={uniform?"cargo":screenFor(duty)}/>}</group>}
   </>;
 }
 

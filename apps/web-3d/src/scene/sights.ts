@@ -1,3 +1,4 @@
+import {awayFromCourt,followNeighbour,focusNeighbour,practiceClock,clearRoom} from "./tennis/lifeCamera";
 import {animalCamera,animalPoint,clearHabitat,grounds} from "./anime/nature";
 import {isAnimal} from "./anime/wildPlaces";
 import {currentLine} from "./metroCamera";
@@ -68,6 +69,11 @@ export function sightAt(id:ScenicView,time:number,weather:MacroWeather,night:boo
 // attraction's deck as the pointer enters its footprint. Otherwise a
 // short map drag after riding the train can crop the entire rooftop.
 export function chartElevation(x:number,z:number){
+  const wing=birdMarker?.position;
+  if(wing&&x>65&&x<98&&z>18&&z<46){
+    const d=Math.hypot(x-wing.x,z-wing.z);
+    if(d<8)return MathUtils.lerp(Math.max(2.1,wing.y),2.1,smoothstep(d,1.3,8));
+  }
   if(z<-143&&x> -319)return grounds.north(x,z)+1.11;
   const atWheel=Math.hypot(x-wheel.x,z-wheel.z);
   const atRoof=Math.hypot(x-terrace.x,z-terrace.z-terrace.tableZ);
@@ -94,13 +100,14 @@ export function liveFrame(id:ScenicView,t:number,weather:MacroWeather,night:bool
       return;
     }
     case "tennis":{
-      const s=practiceTime(t);
+      if(awayFromCourt())return followNeighbour(eye,aim,lens,aspect);
+      const s=practiceTime(practiceClock(t));
       if(lens.selected==="mei"||lens.selected==="shawn"){
         const side=lens.selected==="mei"?0:1;
         const player=practicePosition(side,s);
         toCity(aim.set(player.x,1.084-.335*player.blend,player.z));
         const theta=player.yaw+Math.PI*.5+(side?.493:-.493);
-        eye.set(aim.x+sin(theta)*3.26,aim.y+.47,aim.z+cos(theta)*3.26);
+        eye.set(aim.x+sin(theta)*3.26,aim.y+(side?.24:.091),aim.z+cos(theta)*3.26);
         return;
       }
       // Keep both baselines in frame, then walk in along the sideline on
@@ -153,6 +160,7 @@ export function clearView(id:ScenicView,eye:Vector3,aim:Vector3){
     eye.z=clamp(eye.z,metroZ-6.37,metroZ+6.37);
     eye.y=Math.max(eye.y,platform+.61+3.31*smoothstep(r,3,10));
   }else if(id==="tennis"){
+    if(awayFromCourt())return clearRoom(eye,aim);
     const fence=Math.max(Math.abs(eye.x-court.x)-16.3,Math.abs(eye.z-court.z)-7.6);
     eye.y=Math.max(eye.y,court.y+.57+4.1*smoothstep(fence,0,2.36));
   }else if(id==="city"){
@@ -164,8 +172,9 @@ export function clearView(id:ScenicView,eye:Vector3,aim:Vector3){
 }
 
 export function trackSubject(id:ScenicView,time:number,weather:MacroWeather,night:boolean,out:Vector3,lens:Lens){
+  if(id==="tennis"&&awayFromCourt()){focusNeighbour(out,lens);return out}
   if(id==="tennis"&&(lens.selected==="mei"||lens.selected==="shawn")){
-    const player=practicePosition(lens.selected==="mei"?0:1,practiceTime(time));
+    const player=practicePosition(lens.selected==="mei"?0:1,practiceTime(practiceClock(time)));
     return toCity(out.set(player.x,1.084-.335*player.blend,player.z));
   }
   return sightAt(id,time,weather,night,out);
@@ -218,6 +227,7 @@ export interface Sight {
 export const sights:Sight[]=scenicKeys.map(id=>({
   id,position:new Vector3(),px:0,py:0,visible:false,lastU:0,lastV:0
 }));
+const birdMarker=sights.find(s=>s.id==="birds");
 const screen=new Vector3();
 const placed:Sight[]=[];
 let focus:ScenicView|undefined;

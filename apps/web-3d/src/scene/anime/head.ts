@@ -246,7 +246,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
     });
     strip(g,far?8:32,2,(s,t)=>{
       const a=(s-.5)*(gold?TAU:2.37),u=sin(a),v=cos(a);
-      g.vertex([u*(.117+.026*t),.121+.026*v-.011*t,.021+v*(.119+t*(gold?.054:.095))],
+      g.vertex([u*(.117+.026*t),.121+.026*v+(hat==="visor"?.009:-.011)*t,.021+v*(.119+t*(gold?.054:hat==="visor"?.078:.095))],
         [u*.26,1,.09],6,color,s,t);
     });
     g.post(0,.246,.018,.009,.008,color,.006,8,6);

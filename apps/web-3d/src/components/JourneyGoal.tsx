@@ -12,11 +12,14 @@ export function JourneyGoal({agent}:{agent:AgentProfile}){
   useEffect(()=>{
     const read=()=>{
       const trip=journeys.get(agent.id);
-      if(!trip)return;
+      if(!trip){setGoal(undefined);return;}
       const next=directions(trip);
       next.metres=Math.ceil(next.metres);
+      const state=useEdenStore.getState();
+      if(next.phase==="rest"&&state.selectedAgentId===agent.id&&state.routeView)
+        useEdenStore.setState({routeView:false});
       setGoal(old=>old?.metres===next.metres&&old.instruction===next.instruction&&old.title===next.title&&
-        old.crossings===next.crossings&&old.destination===next.destination&&old.phase===next.phase?old:next);
+        old.reason===next.reason&&old.walking===next.walking&&old.crossings===next.crossings&&old.destination===next.destination&&old.phase===next.phase?old:next);
     };
     read();
     const timer=window.setInterval(read,277);

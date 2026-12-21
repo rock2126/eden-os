@@ -1,3 +1,4 @@
+import {lamplight} from "./lamps";
 import {garmentZones} from "./tailoring";
 import {silhouette} from "./silhouette";
 import {pillowContact} from "../pillowContact";
@@ -77,6 +78,7 @@ const headVertex=/* glsl */`
 `;
 const common=/* glsl */`
   ${tones}
+  ${lamplight}
   uniform sampler2D costume,locks,wardrobe;
   varying vec2 st;
   varying vec3 n,point,rest;
@@ -103,7 +105,7 @@ const common=/* glsl */`
     float rim=abs(dot(norm,normalize(cameraPosition-point)));
     vec3 rgb=mix(color*lit+vec3(.019,.023,.049)*max(0.,1.-lit),color,softness);
     rgb=mix(vec3(.115,.073,.153),rgb,.68+.32*smoothstep(.016,.227,rim));
-    return vec4(distanceTint(hour(rgb),length(cameraPosition-point)),1.);
+    return vec4(distanceTint(localLight(rgb,point),length(cameraPosition-point)),1.);
   }
 `;
 const bodyFragment=/* glsl */`
@@ -318,7 +320,7 @@ const bodyFragment=/* glsl */`
     if(throatArea>0.)color=mix(color,throat(skin),throatArea);
     color*=1.-effort.z*.146;
     vec4 lit=lightInk(color,.159+.841*throatArea);
-    if(throatArea>0.)lit.rgb=mix(lit.rgb,distanceTint(hour(color),length(cameraPosition-point)),throatArea);
+    if(throatArea>0.)lit.rgb=mix(lit.rgb,distanceTint(localLight(color,point),length(cameraPosition-point)),throatArea);
     gl_FragColor=lit;
   }
 `;
@@ -396,7 +398,7 @@ const headFragment=/* glsl */`
     }
     if(part==7.){
       c=throat(c)*(1.-effort.z*.146);
-      gl_FragColor=vec4(distanceTint(hour(c),length(cameraPosition-point)),1.);
+      gl_FragColor=vec4(distanceTint(localLight(c,point),length(cameraPosition-point)),1.);
       return;
     }
     gl_FragColor=lightInk(c,.137);
@@ -432,7 +434,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const pattern=athlete||visitor?0:look.pattern===2?6:look.pattern===3?8:look.pattern?2:0;
 
   const color=rgb(look.outfit),trim=rgb(look.accent);
-  if(!athlete&&!visitor){
+  if(!athlete&&!visitor&&!featured){
     color.lerp(rgb(0xffeee5),.148);
     trim.lerp(rgb(0x293452),.574);
     // Maintain a legible distinction between skin and a skin-coloured tee.
@@ -445,7 +447,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const collar={value:new T.Matrix4()},neutral=head.matrix.clone(),neckFrame={value:new T.Matrix4()};
   const thread=new T.ShaderMaterial({vertexShader:bodyVertex,fragmentShader:bodyFragment,uniforms:{
     ...art.u,effort:{value:response.state},uBind:{value:rest},uLag:{value:motion?.offset??new T.Vector4()},uForm:{value:motion?.shape??new T.Vector3()},
-    neckFrame,ankle,form,trousers:{value:Number(type==="artist"||type==="fern"||type==="broker")},role,athlete:{value:featured?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
+    neckFrame,ankle,form,trousers:{value:Number(type==="artist"||type==="fern"||type==="broker")},role,athlete:{value:featured&&athlete?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
   },defines:visitor?{COAST:face-31}:{},side:T.DoubleSide,toneMapped:false});
   body.material=thread;
   body.frustumCulled=false;
