@@ -88,6 +88,7 @@ function Character({appearance,person,visitor,west,seatmate,uniform,citizen,task
     const reclining=body?.lying??0;
     rig.response.update(delta,physicalLoad(actual,speed.current,body),inRain(!!art.u.rain.value,position,body));
     const reading=rig.gait(time,delta,speed.current/appearance.height,actual,selected,attention?.current,body);
+    rig.coated.value=body?.coated??0;
     rig.animate(d2,time,delta,speed.current,currentDress(duty,actual,body));
     rig.shadow.update(d2,body,headshot||!walker);
     if(!headshot&&posture.current){
@@ -182,7 +183,7 @@ function Character({appearance,person,visitor,west,seatmate,uniform,citizen,task
       <mesh position={[0,-.108,0]}><boxGeometry args={[.144,.004,.286]}/><meshStandardMaterial color="#664934"/></mesh>
     </group>}
     {activity==="tend"&&<group ref={gardenTool} visible={false}><GardenTool water={watering}/></group>}
-    {(activity==="read"||uniform==="deck"||west!=null)&&<group ref={device} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet pose={rig.gait.pose} app={uniform?"cargo":screenFor(duty)}/>}</group>}
+    {(activity==="read"||uniform==="deck"||west!=null)&&<group ref={device} visible={false}>{kit?<FieldKit pose={rig.gait.pose} kind={kit}/>:<Tablet pose={rig.gait.pose} app={visitor?"notes":uniform?"cargo":screenFor(duty)}/>}</group>}
   </>;
 }
 

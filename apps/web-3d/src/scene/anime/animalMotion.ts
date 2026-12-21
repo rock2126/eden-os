@@ -10,6 +10,7 @@ export type Ground=(x:number,z:number)=>number;
 export type AnimalFrame={
   kind:Species;x:number;y:number;z:number;yaw:number;scale:number;
   time:number;phase:number;speed:number;forage:number;rest:number;attention:number;
+  curvature?:number;
   flutter:number;fly:number;roll:number;leap:number;
 };
 
@@ -68,12 +69,18 @@ export function pawStep(phase:number,stance:number,stride:number){
   return stride*(-stance*.5+u*u*(3-2*u)-u*(1-stance));
 }
 
+// One stride per full cycle. A walking hind paw arrives about three
+// quarters of a cycle after the same-side forepaw, near its last print.
+export function strideFor(kind:Species){
+  const m=markings(kind);
+  return m.rabbit?.92:m.long?1.013:m.tiger?1.068:m.tabby?.828:.948;
+}
 export function buildAnimalPose(kind:Species,seed:number){
   const pose=poseOf(),m=markings(kind),{chest:y,height,snout:z}=m;
   const legs=feet(kind);
   const lateral=new V(),up=new V(),back=new V();
   const chain=tailJoints(kind).map(p=>new V(...p)),a=new V(),b=new V();
-  const stride=m.rabbit?.92:m.long?1.013:m.tiger?1.145:.948;
+  const stride=strideFor(kind);
   const slope=(s:AnimalFrame,ground:Ground,dx:number,dz:number)=>{
     const cs=cos(s.yaw),sn=sin(s.yaw);
     return (ground(s.x+(dx*cs+dz*sn)*s.scale,s.z+(dz*cs-dx*sn)*s.scale)-s.y)/s.scale;
@@ -86,11 +93,11 @@ export function buildAnimalPose(kind:Species,seed:number){
     const pitch=-Math.atan(grade)+.146*forage-.244*rest;
     const wave=sin(2*phase*TAU);
     const spring=m.rabbit?.212*gait*Math.max(0,-cos(phase*TAU))**2:0;
-    const bob=.013*sin(3.82*time)+.024*wave*gait+spring+s.leap;
+    const bob=(m.cat?.006:.013)*sin(3.82*time)+(m.cat?.011:.022)*wave*gait+spring+s.leap;
     const bend=forage*(m.long?.127:.147)+rest*(m.long?.29:.316);
     hinge(pose[0],undefined,0,y,0,pitch,.031*sin(phase*TAU)*gait,.033*cos(phase*TAU)*gait);
     pose[0].elements[13]+=bob-bend;
-    const neck=forage*(m.long?1.786:1.358)+.058*gait*wave-.419*attention+.19*rest;
+    const neck=forage*(m.long?1.786:1.358)+(m.cat?.021:.058)*gait*wave-.419*attention+.19*rest;
     hinge(pose[1],pose[0],0,y,m.tiger?.425:.295,neck,.162*sin(time*1.29)*forage);
     const look=.131*sin(time*.672)+.056*sin(time*2.78)+.356*attention;
     hinge(pose[2],pose[1],0,height,z,-neck*.358+(m.tiger?.19:0)+.092*cos(time*1.28)+.131*forage,
@@ -104,19 +111,26 @@ export function buildAnimalPose(kind:Species,seed:number){
     for(let i=0;i<4;i++){
       const {a,b,c,d,start,knee,heel,end,reach}=legs[i];
       const front=i<2,sign=i%2===0?-1:1;
-      const cycle=(phase+(m.rabbit?(front?.29:0)+i%2*.041:((i%2===0?0:.5)+(front?0:m.tiger?.724:.526))))%1;
-      const stance=m.rabbit?.44:.609;
+      const trot=smoothstep(s.speed/s.scale,m.cat?2.25:1.24,m.cat?3.31:2.1);
+      const lag=lerp(m.cat?.253:.217,.5,trot);
+      const cycle=(phase+(m.rabbit?(front?.29:0)+i%2*.041:i%2*.5+(front?0:lag)))%1;
+      const stance=m.rabbit?.44:lerp(m.cat?.644:.619,.526,trot);
       const swing=Math.max(0,(cycle-stance)/(1-stance));
       const rise=sin(swing*PI)**2;
       const dz=pawStep(cycle,stance,stride)*gait;
-      const stepZ=d.z+dz+rest*(front?.228:.061);
-      const stepX=d.x+sign*(rest*(front?.032:.121)+.013*rise);
+      // Transport a planted pad along the local arc. A straight backwards
+      // slide would drag the outside paw through the turn.
+      const curve=s.curvature??0,angle=curve*dz;
+      const lateral=curve?(1-cos(angle))/curve:0;
+      const advance=curve?sin(angle)/curve:dz;
+      const stepZ=advance+d.z*cos(angle)-d.x*sin(angle)+rest*(front?.228:.061);
+      const stepX=lateral+d.x*cos(angle)+d.z*sin(angle)+sign*(rest*(front?.032:.121)+.013*rise);
       const floor=slope(s,ground,stepX,stepZ+.028);
-      end.set(stepX,d.y+floor+gait*rise*(m.long?.096:.127)+s.leap+spring*.76,stepZ);
+      end.set(stepX,d.y+floor+gait*rise*(m.long?.096:m.cat?.077+.024*trot:.127)+s.leap+spring*.76,stepZ);
       start.copy(a).applyMatrix4(pose[0]);
-      if(m.tiger&&front){
+      if(m.cat&&front){
         start.z+=.24*dz;
-        start.y+=.026*gait*Math.cos(cycle*TAU);
+        start.y+=.019*gait*Math.cos(cycle*TAU);
       }
       const span=direction.subVectors(end,start).length();
       direction.normalize();
@@ -133,7 +147,7 @@ export function buildAnimalPose(kind:Species,seed:number){
       // Register the pad centre and the toe, not just the ankle,
       // against the same local triangle as the visible grass.
       const gradeFoot=clamp((slope(s,ground,stepX,stepZ+.106)-floor)/.078,-.62,.62);
-      const turn=-Math.atan(gradeFoot)+rise*.354;
+      const turn=-Math.atan(gradeFoot)+rise*(m.cat?.19+.327*cos(PI*swing):.354);
       const bottom=d.y*(1-cos(turn))-.031*sin(turn);
       end.y-=bottom;
       const j=5+i*4;

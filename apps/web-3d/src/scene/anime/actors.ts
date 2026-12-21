@@ -18,7 +18,7 @@ import {cutNumber,type Duty} from "../duty";
 import {Forms,Swatch as S,type Point} from "./forms";
 import {fibersGLSL,tones,type Palette} from "./pigment";
 import {landmarks,skinTones} from "./casting";
-import {eyeY,eyeZ,spacing,sculpt,ponytail,jawProfile,hairCells,type Headwear} from "./head";
+import {eyeY,eyeZ,spacing,sculpt,ponytail,fullness,jawProfile,hairCells,type Headwear} from "./head";
 
 const bodyVertex=/* glsl */`
   #include <common>
@@ -26,6 +26,8 @@ const bodyVertex=/* glsl */`
   attribute float garment;
   varying float zone;
   uniform mat4 uBind,neckFrame;
+  uniform float fullness;
+  uniform mat3 fromRest;
   uniform vec2 form;
   uniform vec3 uForm;
   uniform vec4 uLag;
@@ -51,6 +53,15 @@ const bodyVertex=/* glsl */`
     #ifdef COAST
       ${coastVertex}
     #endif
+    // In bind space the garments and skin share the same waist.
+    // Taper to zero at wrists, knees and collar before applying the rig.
+    float level=rest.y/form.x;
+    float waist=exp(-pow(abs(level-.655)*8.4,2.));
+    float torso=(1.-smoothstep(.17,.248,abs(rest.x)))*smoothstep(.49,.608,level)*(1.-smoothstep(.829,.936,level));
+    float thigh=smoothstep(.32,.49,level)*(1.-smoothstep(.562,.658,level))*(1.-smoothstep(.139,.211,abs(rest.x)));
+    vec3 delta=vec3(rest.x*(.11+.154*waist)*torso+(rest.x-sign(rest.x)*.082)*.122*thigh,
+      0.,rest.z*((.114+.187*waist)*torso+.122*thigh)+.017*waist*torso);
+    transformed+=fromRest*(delta*fullness);
     #include <skinning_vertex>
     n=normalize(mat3(modelMatrix)*objectNormal);
     point=(modelMatrix*vec4(transformed,1.)).xyz;
@@ -128,6 +139,7 @@ const bodyFragment=/* glsl */`
   varying float zone;
   uniform float trousers,jacket;
   uniform vec3 skin,dye,trim;
+  uniform float coated;
   uniform float pattern,role,athlete,variation;
   uniform sampler2D courtKnit;
   uniform vec4 ankle;
@@ -351,13 +363,13 @@ const bodyFragment=/* glsl */`
         float sun=max(0.,dot(N,normalize(vec3(.578,.719,.432))));
         float glint=pow(max(0.,dot(N,normalize(normalize(cameraPosition-point)+sunward))),31.);
         color*=mix(vec3(1.),vec3(1.,.936,.915),warmth*.48);
-        color+=vec3(1.,.814,.602)*(.018*sun+.111*glint)*(1.-rain);
+        color+=vec3(1.,.814,.602)*(.018*sun+(.111+.159*coated*smoothstep(.15,.235,ax))*glint)*(1.-rain);
       #endif
     }
     float throatArea=zone<.5?smoothstep(.902,.943,rest.y/form.x)*(1.-smoothstep(.064,.105,abs(rest.x))):0.;
     if(throatArea>0.)color=mix(color,throat(skin),throatArea);
     color*=1.-effort.z*.146;
-    float skinLight=zone<.5?.374:.154;
+    float skinLight=zone<.5?.46:.154;
     if(zone<.5){
       float sideLight=1.-abs(dot(normalize(n),normalize(cameraPosition-point)));
       color+=vec3(.036,.012,.006)*sideLight*(1.-throatArea);
@@ -438,7 +450,7 @@ const headFragment=/* glsl */`
       c=mix(c,mix(tex,c,.37*tint),face);
       // Keep the shadow under the nose local, even under backlighting.
       float noseShadow=length(vec2(rest.x/.012,(rest.y-.046)/.004));
-      c*=mix(vec3(1.),vec3(.883,.739,.714),face*(1.-smoothstep(.34,1.22,noseShadow)));
+      c*=mix(vec3(1.),vec3(.928,.821,.805),face*(1.-smoothstep(.34,1.22,noseShadow)));
       float jaw=smoothstep(-.012,.049,rest.y);
       c*=mix(vec3(.957,.88,.879),vec3(1.),jaw);
       float brow=smoothstep(.101,.141,rest.y);
@@ -505,9 +517,10 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const ankle={value:new T.Vector4(a.x,a.z,b.x,b.z)};
   const form={value:new T.Vector2(head.getWorldPosition(new T.Vector3()).y,hips.position.y)};
   const collar={value:new T.Matrix4()},neutral=head.matrix.clone(),neckFrame={value:new T.Matrix4()};
+  const coated={value:0};
   const thread=new T.ShaderMaterial({vertexShader:bodyVertex,fragmentShader:bodyFragment,uniforms:{
     ...art.u,effort:{value:response.state},uBind:{value:rest},uLag:{value:motion?.offset??new T.Vector4()},uForm:{value:motion?.shape??new T.Vector3()},
-    neckFrame,ankle,form,jacket:{value:Number(type==="broker")},trousers:{value:Number(type==="artist"||type==="fern"||type==="broker")},role,athlete:{value:featured&&athlete?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
+    fromRest:{value:new T.Matrix3().setFromMatrix4(rest).invert()},fullness:{value:featured?0:fullness(look)},coated,neckFrame,ankle,form,jacket:{value:Number(type==="broker")},trousers:{value:Number(type==="artist"||type==="fern"||type==="broker")},role,athlete:{value:featured&&athlete?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
   },defines:visitor?{COAST:face-31}:{},side:T.DoubleSide,toneMapped:false});
   body.material=thread;
   body.frustumCulled=false;
@@ -582,6 +595,6 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
     bones.dispose();
     if(low.skeleton!==bones)low.skeleton.dispose();
   }
-  return {root,body,head,hips,left,right,gait,speech,vision,emotions,animate,headY,dispose,pillow,response,shadow};
+  return {root,coated,body,head,hips,left,right,gait,speech,vision,emotions,animate,headY,dispose,pillow,response,shadow};
 }
 export type Figure=ReturnType<typeof figure>;

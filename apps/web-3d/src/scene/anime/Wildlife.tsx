@@ -19,10 +19,10 @@ function residents(art:Palette){
   contact.frustumCulled=false;
   contact.raycast=()=>{};
   root.add(contact);
-  function select(kind:Species,far:boolean){
-    const key=kind+(far?"-low":"");
+  function select(kind:Species,far:boolean,condition?:number){
+    const key=kind+(far?"-low":"")+"/"+(condition??"default");
     let mesh=surfaces.get(key);
-    if(!mesh)surfaces.set(key,mesh=animalMesh(kind,far));
+    if(!mesh)surfaces.set(key,mesh=animalMesh(kind,far,condition));
     return mesh;
   }
   const group=wildlife.map(route=>{
@@ -58,7 +58,7 @@ function residents(art:Palette){
       high=d2<(scale*(high?31:26))**2;
       const shown=body.visible;
       body.visible=true;
-      body.geometry=select(kind,!high);
+      body.geometry=select(kind,!high,start.condition);
       body.position.set(x,y,z);
       body.rotation.y=yaw;
       if(!shown||high||time-last>.042){

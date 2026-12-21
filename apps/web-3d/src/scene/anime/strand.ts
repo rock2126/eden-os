@@ -45,8 +45,8 @@ function deckChair(g:Forms,shade:Forms,index:number,side:number,tint:number){
   const seat=sandSeats.find(a=>a.index===index&&a.side===side);
   const x=post+side*.923,z=root+.607;
   const top=seat?.y??y+.353,depth=seat?.606:1.391;
-  const rear=z-(seat?.291:.306),front=rear+depth;
-  const to=rear-(seat?.136:.749),end=top+(seat?.697:.453);
+  const rear=z-(seat?.112:.306),front=rear+depth;
+  const to=rear-(seat?.698:.749),end=top+(seat?.523:.453);
   const w=.357;
   const profile=(d:number):Point=>[d,top,rear];
   for(const k of [-1,1]){
@@ -69,6 +69,9 @@ function deckChair(g:Forms,shade:Forms,index:number,side:number,tint:number){
     const a=(n:number,t:number):Point=>[u+n*.022,top+(end-top)*t+.009,rear+(to-rear)*t+.008];
     g.quad(a(-1,0),a(1,0),a(1,.99),a(-1,.99),S.Fabric,cream);
     g.plane(u,top+.003,(front+rear)*.5,.044,depth,S.Fabric,cream);
+  }
+  if(seat){
+    g.tube([x-.247,end-.024,to+.169],[x+.247,end-.024,to+.169],.071,cream,.071,12,S.Fabric);
   }
   if(!seat){
     const hue=(index+side)%2===0?0x4978a1:0xf9db98;

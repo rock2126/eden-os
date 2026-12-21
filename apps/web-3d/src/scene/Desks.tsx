@@ -6,8 +6,8 @@ import {livePedestrians} from "./pedestrians";
 import {suite} from "./residentJourney";
 import {breakfast,notebook} from "./deskProps";
 import {Surface} from "./Surface";
-import {applicationAttribute,useScreen} from "./Screens";
-import {apps,screenFor,type Desktop} from "./desktop";
+import {applicationAttribute,cursor,useScreen} from "./Screens";
+import {apps,screenFor} from "./desktop";
 
 const names=["meal","laptop","screen","closed"] as const;
 type Item=typeof names[number];
@@ -29,7 +29,7 @@ export const Desks=memo(function Desks({floors}:{floors:number}){
     return {number,matrix,closed};
   }),[floors]);
   const choices=useMemo(()=>new Map<number,Item>(),[]);
-  const software=useMemo(()=>new Map<number,Desktop>(),[]);
+  const software=useMemo(()=>new Map<number,{page:number;progress:number}>(),[]);
   useFrame(({camera:{position:p}})=>{
     const objects=group.current;
     if(!objects)return;
@@ -40,7 +40,8 @@ export const Desks=memo(function Desks({floors}:{floors:number}){
       if(!body.apartment||!body.seatId||body.inHall)continue;
       if(body.activity==="computer"){
         choices.set(body.apartment,"laptop");
-        software.set(body.apartment,screenFor(body.duty));
+        const app=screenFor(body.duty??"everyday");
+        software.set(body.apartment,{page:apps.indexOf(app),progress:cursor(app,body.typed??0)});
       }
       if(body.activity==="meal")choices.set(body.apartment,"meal");
     }
@@ -52,9 +53,9 @@ export const Desks=memo(function Desks({floors}:{floors:number}){
       if(prop==="meal")food.setMatrixAt(food.count++,matrix);
       else if(prop==="laptop"){
         open.setMatrixAt(open.count++,matrix);
-        const page=apps.indexOf(software.get(number)!);
-        if(applications.getX(pixels.count)!==page){
-          applications.setX(pixels.count,page);
+        const {page,progress}=software.get(number)!;
+        if(applications.getX(pixels.count)!==page||applications.getY(pixels.count)!==progress){
+          applications.setXY(pixels.count,page,progress);
           applications.needsUpdate=true;
         }
         pixels.setMatrixAt(pixels.count++,matrix);

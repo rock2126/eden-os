@@ -305,32 +305,32 @@ export function tailJoints(kind:Species){
 
 // The same rings carry the brow, nose, chin and occiput. The UV pair
 // records face coordinates and the red channel selects the front hemisphere.
-function skull(g:AnimalForm,kind:Species,rx:number,rz:number){
+function skull(g:AnimalForm,kind:Species,rx:number,rz:number,condition:number){
   const {cat,tiger,sheep,fox,deer,rabbit,long,height:h,snout:z,coat}=markings(kind);
   const ry=tiger?.167:cat?.143:sheep?.168:deer?.145:rabbit?.136:.139;
-  const reach=deer?.142:fox?.148:sheep?.102:rabbit?.031:tiger?.068:cat?.029:kind==="shiba"?.089:kind==="collie"?.133:.115;
+  const reach=deer?.142:fox?.148:sheep?.102:rabbit?.031:tiger?.037:cat?.017:kind==="shiba"?.089:kind==="collie"?.109:.115;
   const nose=cat?-.249:rabbit?-.306:long?-.523:-.373;
   const shape=(a:number,b:number):T.Vector3=>{
     const x=sin(a)*cos(b),y=sin(b),d=cos(a)*cos(b),side=Math.abs(x);
     const jaw=smoothstep(-y,.19,.96);
-    const width=long?.515:fox?.294:tiger?.524:cat?.463:.379;
+    const width=long?.515:fox?.294:tiger?.524:cat?.463:kind==="collie"?.448:.379;
     const forward=smoothstep(d,.1,.76);
     const muzzle=Math.exp(-((side/width)**2.7)-(((y-nose)/.411)**2));
     const stop=Math.exp(-((x/.257)**2)-((y-.09)/.36)**2);
     const socket=Math.exp(-(((side-.449)/.163)**2)-(((y-.146)/.133)**2));
     const arch=Math.exp(-(((side-.49)/.28)**2)-(((y-.328)/.144)**2));
-    const cheek=1+.069*Math.exp(-(((y+.145)/.267)**2))-(cat?.231:.34)*jaw;
+    const cheek=1+(.069+.081*condition)*Math.exp(-(((y+.145)/.267)**2))-(cat?.231:.34)*jaw;
     const rise=reach*muzzle+.018*stop+.009*arch-.009*socket;
     if(tiger){
       const whisker=Math.exp(-(((side-.265)/.255)**2)-(((y+.44)/.244)**2));
-      return new T.Vector3(x*rx*(cheek+.15*whisker),h+y*ry,
-        z+rz*d+forward*(rise+.037*whisker+.006*stop)+.117*jaw);
+      return new T.Vector3(x*rx*(cheek+.22*whisker+.056*forward),h+y*ry,
+        z+rz*d+forward*(rise+.023*whisker+.005*stop)+.051*jaw);
     }
     if(cat||fox||kind==="shiba"||kind==="collie"||kind==="retriever"){
       const pad=Math.exp(-(((side-(cat?.216:.18))/.258)**2)-(((y-nose+.131)/.238)**2));
-      const jowl=kind==="retriever"?.079:cat?.042:.058;
+      const jowl=kind==="retriever"?.079:cat?.027:.058;
       return new T.Vector3(x*rx*(cheek+.139*pad),h+y*ry,z+rz*d+
-        forward*(rise+pad*jowl)+jaw*(cat?.057:.104));
+        forward*(rise+pad*jowl)+jaw*(cat?.034:.104));
     }
     return new T.Vector3(x*rx*cheek,h+y*ry,z+rz*d+rise*forward+(cat?.044:.081)*jaw);
   };
@@ -345,7 +345,7 @@ function skull(g:AnimalForm,kind:Species,rx:number,rz:number){
 
 // The dorsal and ventral rails turn at different rates. The brisket can
 // therefore curve up into the throat without a separate intersecting collar.
-function trunk(g:AnimalForm,kind:Species){
+function trunk(g:AnimalForm,kind:Species,condition:number){
   const {chest:y,height:h,snout:z,coat,long,sheep,tiger,rabbit,cat,fox}=markings(kind);
   const build=sheep?1.39:tiger?1.16:long?1.1:1;
   const neck=long?.081:fox?.092:rabbit?.099:cat&&!tiger?.103:.116;
@@ -378,6 +378,14 @@ function trunk(g:AnimalForm,kind:Species){
       [.786,.522,.447,.552,.154],[.744,.616,.495,.646,.136],
       [h,z,h,z,0]);
   }
+  // Keep the attachment rings at the tail and nape fixed. Most of
+  // the extra volume sits below the ribs and around the flanks.
+  for(const row of rails){
+    const k=condition*smoothstep(row[4],.035,.131)*Math.exp(-(((row[1]+.045)/.308)**2));
+    row[4]*=1+.266*k;
+    row[2]-=.082*k;
+    row[0]+=.017*k;
+  }
   const wool=sheep&&!g.far;
   const rows=(rails.length-1)*(g.far?1:wool?6:4);
   const rings=Array.from({length:rows+1},(_,i)=>{
@@ -401,16 +409,16 @@ function trunk(g:AnimalForm,kind:Species){
   });
 }
 
-function quadruped(g:AnimalForm,kind:Species){
+function quadruped(g:AnimalForm,kind:Species,condition:number){
   const {goat,tabby,cat,tiger,dog,sheep,deer,long,rabbit,coat,height:h,snout:z,chest:y,fox}=markings(kind);
   const far=g.far;
   const face=long&&!goat?S.Paint:coat;
   const skin=goat?base:sheep?0xe4bc8b:deer?0xbe7341:base;
-  const width=tabby?.148:tiger?.177:rabbit?.139:long?.118:fox?.134:.146;
-  const depth=tiger?.176:cat?.131:long?.183:rabbit?.146:.175;
-  trunk(g,kind);
+  const width=(tabby?.151:tiger?.195:rabbit?.139:long?.118:fox?.134:.146)*(1+.088*condition);
+  const depth=tiger?.158:cat?.117:long?.183:rabbit?.146:.175;
+  trunk(g,kind,condition);
   const first=g.count;
-  skull(g,kind,width,depth);
+  skull(g,kind,width,depth,condition);
   if(goat){
     for(const s of [-1,1]){
       const horn=(t:number):Point=>[s*(.065+t*.073),h+.096+.313*t-.107*t*t,z-.038-.211*t*t];
@@ -441,8 +449,9 @@ function quadruped(g:AnimalForm,kind:Species){
       g.fur(u,v,z-.028,rabbit?.051:droop?.048:.069,rabbit?.215:droop?.144:.127,droop?.071:.049,skin,face,-sign*r,1);
       if(!far&&!droop)g.fur(u,v,z+.004,.032,rabbit?.158:.097,.023,pink,S.Paint,-sign*r,1);
     }else if(tiger){
-      g.fur(a,h+.127,z-.064,.054,.066,.036,black,S.Paint,0,1);
-      g.fur(a,h+.127,z-.044,.039,.05,.026,cream,S.Paint,0,1);
+      g.fur(a,h+.127,z-.064,.054,.066,.036,0x482b21,S.Paint,0,1);
+      if(!far)g.fur(a,h+.135,z-.091,.029,.032,.016,cream,S.Paint,0,1);
+      g.fur(a,h+.127,z-.039,.039,.05,.026,0xe9bc93,S.Paint,0,1);
     }else{
       // Cupped pinna with a recessed inner fold and a rounded apex.
       g.surface(far?5:14,far?8:24,(u,v)=>{
@@ -484,7 +493,7 @@ function quadruped(g:AnimalForm,kind:Species){
       const [y,axis,width,bone]=sectionAt(sections,v,true);
       const root=smoothstep(y,top-.195,top+.039);
       const foot=long?0:1-smoothstep(y,.049,.101);
-      const breadth=r*width;
+      const breadth=r*width*(1+condition*.143*smoothstep(y,.098,top));
       const length=breadth*T.MathUtils.lerp(1+(fore?.23:.47)*root,rabbit?1.95:1.28,foot);
       return {y,axis,bone,root,foot,breadth,length};
     };
@@ -586,9 +595,10 @@ function bird(g:AnimalForm,kind:Species){
   g.bind(21);
 }
 
-export function animalMesh(kind:Species,far=false){
+const physique:Partial<Record<Species,number>>={shiba:.77,retriever:.34,collie:-.91,tabby:.64,calico:-.56,silver:.12};
+export function animalMesh(kind:Species,far=false,condition=physique[kind]??0){
   const shape=new AnimalForm(far);
   if(markings(kind).bird)bird(shape,kind);
-  else quadruped(shape,kind);
+  else quadruped(shape,kind,T.MathUtils.clamp(condition,-1,1));
   return shape.skin();
 }

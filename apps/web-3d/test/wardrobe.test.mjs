@@ -289,6 +289,7 @@ describe("dressing and resting at home",()=>{
           }
         }
         expect(through,model).toBeGreaterThan(-.002);
+        expect(body.typed,model).toBeGreaterThan(0);
         expect(Math.max(...contact),model).toBeLessThan(.002);
         expect(Math.min(...lift),model).toBeGreaterThan(.0015);
         expect(edge,model).toBeLessThan(.003);

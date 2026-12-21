@@ -48,3 +48,25 @@ it("walks each visitor up to the correct chair and gets back to the water withou
     expect(top).toBeLessThan(1.47);
   }
 });
+
+it("reclines, spreads sunscreen with each hand, then retracts the footrest before walking",()=>{
+  coast(new Forms(),new Forms(),new Forms());
+  for(const chair of sandSeats){
+    const life=beachLife(chair.name),pose=life.current;
+    let left=false,right=false;
+    for(let i=0;i<30*100;i++){
+      life.tick(1/30);
+      if(pose.lotion){
+        expect(pose.sitting).toBe(1);
+        expect(pose.lounge).toBe(1);
+        expect(pose.activity).toBe("idle");
+        left||=pose.lotion>.99;
+        right||=pose.lotion<-.99;
+      }
+      if(right&&!pose.sitting)break;
+    }
+    expect(left&&right).toBe(true);
+    expect(pose.lounge).toBe(0);
+    expect(pose.coated).toBe(1);
+  }
+});

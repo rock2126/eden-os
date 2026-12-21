@@ -44,11 +44,14 @@ export interface ArmPose {
   drive:number;
   steering:number;
   computer:number;
+  typed:number;
   lab:boolean;
   meal:number;
   sip:number;
   sleep:number;
   embrace:number;
+  lounge:number;
+  lotion:number;
   crate:number;
   haul:number;
   helm:number;
@@ -65,6 +68,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
   const index=middle.position.clone().normalize();
   const axis=finger("Pinky",1).position.clone().sub(finger("Index",1).position).multiplyScalar(s);
   axis.addScaledVector(index,-axis.dot(index)).normalize();
+  const down=[false,false,false,false];
   const fingers=["Index","Middle","Ring","Pinky"].map((name,i)=>({
     base:finger(name,1),middle:finger(name,2),end:finger(name,3),amount:.79+i*.112
   }));
@@ -93,7 +97,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
 
   // Aim the metacarpal at an actual prop or tabletop. The elbow stays below
   // the shoulder and opens to the outside as the hand approaches the face.
-  function reach(amount:number,x:number,y:number,z:number,px:number,py:number,pz:number,raising=0){
+  function reach(amount:number,x:number,y:number,z:number,px:number,py:number,pz:number,raising=0,overShoulder=false){
     if(amount<.001)return;
     aim.set(s*px,py,pz).normalize();
     wristTarget.set(x,y,z).addScaledVector(aim,-middle.position.length());
@@ -101,6 +105,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     const d=clamp(delta.length(),Math.abs(lengthA-lengthB)+.01,lengthA+lengthB-.003);
     delta.normalize();
     pole.set(s*(.62+.26*raising),-1,-.86+.95*raising);
+    if(overShoulder)pole.set(s*.37,.673,1);
     pole.addScaledVector(delta,-pole.dot(delta)).normalize();
     const along=(d*d+lengthA*lengthA-lengthB*lengthB)/(2*d);
     pole.multiplyScalar(Math.sqrt(Math.max(0,lengthA*lengthA-along*along))).addScaledVector(delta,along);
@@ -161,6 +166,19 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       reach(rest,lerp(p.x,x,liftHand),lerp(p.y+.148*u+(seatFit?.offset??0),h,liftHand),
         lerp(p.z,z,liftHand),-.031+liftHand*(.138+.42*pose.address*s),
         lerp(angle,.393+.231*accent,liftHand),1);
+    }
+    const rub=Math.max(0,pose.lotion*s);
+    if(pose.lounge){
+      // Rest one forearm alongside the thigh. The other hand follows
+      // the opposite deltoid, with a small circular spreading motion.
+      reach(pose.lounge,s*.254*u,y+.122*u,.158*u,-.16,-.19,1,.45);
+      if(rub){
+        const opposite=bodyPoint(bones[s>0?"RightArm":"LeftArm"],target);
+        const phase=5.72*t;
+        reach(rub,opposite.x-s*(.024+.018*Math.sin(phase))*u,
+          opposite.y+(.057+.044*Math.cos(phase))*u,opposite.z+(.137-.039*Math.cos(phase))*u,
+          -.93,-.18,-.42,0,true);
+      }
     }
     reach(sleep,s*.21*u,y-.023*u,.074*u,-.14,-1,.04);
     if(pose.embrace){
@@ -251,11 +269,12 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     palm.set(-s*(1-wave)*(1-computer),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
     if(rim&&drive>.001)palm.lerp(rim.face,drive);
     if(pose.tablet&&device)palm.lerp(device.face,read);
-    const lap=rest*(1-wave)*(1-computer)*(1-read)*(1-sleep)*(s<0?1-meal:1);
+    const lap=rest*(1-pose.lounge)*(1-wave)*(1-computer)*(1-read)*(1-sleep)*(s<0?1-meal:1);
     if(lap>.001){
       const roll=liftHand*(2.049+.612*beat);
       palm.lerp(aim.set(-s*(.076+Math.sin(roll)),-Math.cos(roll),.052-.283*liftHand),lap);
     }
+    if(rub)palm.lerp(aim.set(0,-.771,-.637),rub);
     if(task&&craft>.001){
       if(task==="roll"||task==="polish")palm.lerp(aim.set(s*.084,-1,0),craft);
       else if(s<0&&task==="pour"){
@@ -285,6 +304,10 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         const phase=t*6.54+Math.sin(2.85*t)+s*.83+i*1.67;
         const moving=smoothstep(Math.cos(.92*t+s*.37),-.963,-.47);
         const strike=smoothstep(Math.sin(phase),.34,.985)*moving;
+        // Count only a new press, never another frame on a held key.
+        const pressed=computer>.92&&strike>.76;
+        if(pressed&&!down[i])pose.typed++;
+        down[i]=pressed;
         const lift=lerp(.005+.0016*Math.cos(i+t*3),-.0008,strike);
         relaxed=lerp(relaxed,pad(i,lift/hip.parent!.scale.y-rise),computer);
       }

@@ -7,14 +7,14 @@ const {cos,sin,PI}=Math;
 const {lerp,smoothstep}=T.MathUtils;
 type Ring=[number,number,number,number]; // height, half width, front, back
 const round:Ring[]=[
-  [-.014,.012,.103,.076],[-.004,.038,.114,.019],[.016,.057,.115,-.019],
-  [.037,.071,.118,-.046],[.059,.082,.119,-.061],[.09,.087,.121,-.071],
+  [-.014,.012,.091,.062],[-.004,.038,.105,.012],[.016,.057,.108,-.019],
+  [.037,.071,.111,-.046],[.059,.082,.114,-.061],[.09,.087,.121,-.071],
   [.118,.093,.122,-.076],[.147,.093,.112,-.069],[.175,.079,.1,-.054],
   [.196,.054,.077,-.029],[.21,.02,.044,.006],[.212,0,.025,.025],
 ];
 const square:Ring[]=[
-  [-.014,.018,.104,.074],[-.003,.045,.12,.026],[.015,.067,.119,-.016],
-  [.033,.079,.122,-.044],[.058,.085,.123,-.056],[.088,.09,.125,-.065],
+  [-.014,.018,.095,.056],[-.003,.045,.111,.011],[.015,.067,.112,-.016],
+  [.033,.079,.114,-.044],[.058,.085,.117,-.056],[.088,.09,.125,-.065],
   [.122,.095,.125,-.07],[.155,.092,.116,-.065],[.187,.08,.095,-.052],
   [.205,.05,.071,-.03],[.211,.023,.043,.004],[.214,0,.023,.023],
 ];
@@ -42,13 +42,16 @@ function strip(g:Forms,m:number,n:number,fn:(s:number,t:number)=>void){
 
 // An integer jaw profile bounds the number of shared geometries even over
 // many generations. Both sides of the family contribute to the contour.
+export function fullness(look:ResidentAppearance){
+  return T.MathUtils.clamp((look.width-1)*14+(((look.seed>>>12)%9)-4)*.088,-1,1);
+}
 export function jawProfile(id:number,look:ResidentAppearance,athlete=false){
   if(athlete)return id===4?8:1;
   const width=(line:string)=>residentSeed("jaw/"+line)%5;
   const inherited=lerp(width(look.skin[0]),width(look.skin[1]),look.blend);
   const extra=((look.seed>>>19)%5-2)*.16;
   const child=id===10||id===11||id===14||id===15;
-  return Math.round(T.MathUtils.clamp((!child&&(id&4)?3.7:.05)+inherited*(child?.286:.861)+extra,0,8));
+  return Math.round(T.MathUtils.clamp((!child&&(id&4)?3.7:.85)+inherited*(child?.286:.769)+extra+fullness(look)*(child?.44:2.62),0,8));
 }
 export const hairCells=[
   0,1,3,2,6,5,3,6,8,1,0,5,8,7,0,5,
@@ -92,13 +95,14 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
   for(const front of [true,false])strip(g,front?n:far?4:20,rings.length-1,(s,t)=>{
     const [y,r,f,b]=rings[Math.round(t*(rings.length-1))];
     const a=(front?s-.5:s+.5)*PI,c=cos(a);
-    const x=sin(a)*r;
+    const contour=Math.exp(-(((y-.037)/.042)**2));
+    const x=sin(a)*r*(1+((far?(male&&!young?6:1):jaw)/8-.5)*.132*contour);
     const bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
-    const bridge=(young?.005:male?.0094:.0076)*bell(x/.012,(y-.077)/.036);
-    const nose=(young?.0098:male?.0152:.0133)*bell(x/.014,(y-.055)/.011);
+    const bridge=(young?.004:male?.008:.0063)*bell(x/.012,(y-.077)/.036);
+    const nose=(young?.0078:male?.0119:.0104)*bell(x/.014,(y-.055)/.011);
     const socket=-.0029*bell((Math.abs(x)-.0395)/.02,(y-.09)/.016);
-    const cheeks=.0047*bell((Math.abs(x)-.051)/.021,(y-.057)/.02);
-    const mouth=.0032*bell(x/.024,(y-.028)/.004)+.0027*bell(x/.021,(y-.021)/.005)
+    const cheeks=(.0033+.0035*(far?(male&&!young?6:1):jaw)/8)*bell((Math.abs(x)-.051)/.021,(y-.057)/.02);
+    const mouth=.0027*bell(x/.024,(y-.028)/.004)+.0021*bell(x/.021,(y-.021)/.005)
       -.002*bell(x/.021,(y-.012)/.005);
     const z=(b+f)*.5+(f-b)*.5*c+(bridge+nose+cheeks+socket+mouth)*Math.max(0,c);
     const [u,v]=front?portraitUV(face,x,y,principal):[0,0];

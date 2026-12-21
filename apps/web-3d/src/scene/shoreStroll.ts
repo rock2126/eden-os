@@ -65,7 +65,7 @@ export function beachLife(visitor:Visitor){
   function decide(){
     const seed=residentSeed((friends?"sandwalk":visitor)+"/"+round);
     chair=!!seat&&(round===0||s.energy!<71||seed%3!==0);
-    pause=friends?5.14+seed%46*.081:chair?11.56+seed%9:4.75+seed%4;
+    pause=friends?5.14+seed%46*.081:chair?18.56+seed%9:4.75+seed%4;
   }
   function chairStop(x:number,z:number){
     const end=seat!;
@@ -87,6 +87,19 @@ export function beachLife(visitor:Visitor){
     const settled=sit>.97;
     s.activity=settled?visitor==="lagoon"?"read":"meal":"idle";
     s.activityLabel=settled?visitor==="lagoon"?"在遮阳伞下读书":"坐下喝水":back?"回到潮线":"去遮阳伞下歇脚";
+    // Keep the book or cup for the first few seconds. Stow it before
+    // leaning back, and leave time to retract the footrest before rising.
+    const age=dwell-duration;
+    if(settled&&age>3.5){
+      const remaining=pause-age;
+      s.activity="idle";
+      s.lounge=smoothstep(age,4.1,5.87)*smoothstep(remaining,.18,1.96);
+      const stroke=(start:number)=>smoothstep(age,start,start+.86)*(1-smoothstep(age,start+2.66,start+3.56));
+      s.lotion=stroke(6)-stroke(9.82);
+      s.coated=Math.max(s.coated??0,smoothstep(age,6.72,13));
+      s.looking=-.34*s.lotion;
+      s.activityLabel=s.lotion?"在躺椅上涂防晒油":remaining<2?"收起脚托":"靠在躺椅上晒太阳";
+    }
     const wait=duration-.001;
     if(dwell>duration+pause&&t<wait&&t>wait-.182&&!clearToCross(x,landing,speed)&&waiting<3.6){
       dwell-=lastStep;waiting+=lastStep;
@@ -99,7 +112,7 @@ export function beachLife(visitor:Visitor){
     if(!step)return;
     const beforeX=s.x,beforeZ=s.z;
     const t=s.clock+=step;
-    s.speaking=s.nod=0;s.partnerId=undefined;s.sitting=0;s.seatId=undefined;
+    s.speaking=s.nod=0;s.partnerId=undefined;s.sitting=0;s.seatId=undefined;s.lounge=s.lotion=0;
     s.activity="idle";s.activityLabel="沿潮线散步";
     s.looking=friends?sign*(-.215-.186*sin(.82*t)):sin(.78*t)*.243;
     s.interest=friends?.63+.19*sin(1.44*t):.41;

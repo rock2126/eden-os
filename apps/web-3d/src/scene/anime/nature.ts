@@ -1,7 +1,7 @@
 import {CatmullRomCurve3,MathUtils,Vector3} from "three";
 import {northHeight,beachHeight,eastHeight} from "../terrain";
 import {type Species,markings} from "./animalMesh";
-import type {AnimalFrame,Ground} from "./animalMotion";
+import {strideFor,type AnimalFrame,type Ground} from "./animalMotion";
 import type {Lens} from "../tourCamera";
 import {TAU} from "./forms";
 
@@ -17,7 +17,7 @@ export function forestClearing(x:number,z:number,r:number){
 type Site="cafe"|"market"|"beach"|"farm"|"mountain"|"plaza"|"meadow"|"sky";
 type Den={
   kind:Species;site:Site;x:number;z:number;scale:number;rx:number;rz:number;
-  pace:number;linger:number;offset:number;watch?:AnimalPlace;rise?:number;altitude?:number;
+  pace:number;linger:number;offset:number;condition?:number;watch?:AnimalPlace;rise?:number;altitude?:number;
 };
 export const dens:Den[]=[
   {kind:"tabby",site:"cafe",x:sill.x,z:sill.z+.08,scale:.369,rx:1,rz:.83,pace:.815,linger:4.21,offset:0,watch:"cats"},
@@ -52,6 +52,10 @@ for(let i=0;i<15;i++)dens.push({
   pace:5.13+.07*i,linger:0,offset:i*.26,rise:i<6?3:7,altitude:i<6?8.2+i*.35:i<10?55+i:62+i*.73,
 });
 
+// Same route and speed as the first Shiba, half a circuit behind.
+dens.push({kind:"shiba",site:"beach",x:-11.274,z:42.256,scale:.529,rx:7.13,rz:.289,
+  pace:1.508,linger:3.82,offset:13.35,condition:-.86});
+
 function groundOf(den:Den):Ground{
   switch(den.site){
     case "mountain":return (x,z)=>grounds.north(x,z);
@@ -81,7 +85,7 @@ function route(den:Den,seed:number){
   const airborne=den.site==="sky";
   const cycle=airborne?leg:travel+linger+(cat?1.015:0);
   const floor=groundOf(den);
-  const stride=m.rabbit?.92:m.long?1.013:m.tiger?1.145:.948;
+  const stride=strideFor(kind);
   const s:AnimalFrame={kind,x,y:0,z,yaw:0,scale,time:0,phase:0,speed:0,forage:0,rest:0,attention:0,
     fly:0,flutter:0,roll:0,leap:0};
   const bed=cat?()=>s.y:floor;
@@ -102,6 +106,9 @@ function route(den:Den,seed:number){
     const count=Math.floor(q/cycle);
     const sniff=m.long||m.rabbit||m.bird||((seed+count)%3===1);
     s.time=t;s.x=p.x;s.z=p.z;s.y=floor(p.x,p.z);s.yaw=atan2(b.x-a.x,b.z-a.z);
+    const ax=p.x-a.x,az=p.z-a.z,bx=b.x-p.x,bz=b.z-p.z;
+    const product=Math.hypot(ax,az)*Math.hypot(bx,bz)*Math.hypot(ax+bx,az+bz);
+    s.curvature=product>1e-8?clamp(2*scale*(az*bx-ax*bz)/product,-.84,.84):0;
     s.phase=mod((count*length+dist*pace)/(scale*stride),1);
     s.speed=pace*speed;
     s.attention=(.535+.439*cos(.874*t+seed))*(1-.59*speed);

@@ -18,6 +18,10 @@ export interface Movement {
   steering?:number;
   lying?:number;
   embrace?:number;
+  lounge?:number;
+  lotion?:number;
+  coated?:number;
+  typed?:number;
   speaking?:number;
   nod?:number;
   lean?:number;
@@ -246,6 +250,13 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       const roll=lerp(dz*step.support,Math.min(.036,dz),chair);
       ankle.set(footX+Math.sin(yaw)*roll,height+lift+previousFoot+(rest+drive*(root?.footwell?.height??0))/scale.y,
         footZ+Math.cos(yaw)*roll);
+      const lounge=root?.lounge??0;
+      if(lounge){
+        // Lift heels first, then slide the calf support out underneath.
+        ankle.z=lerp(ankle.z,length*.965,lounge);
+        ankle.y=lerp(ankle.y,((root?.seatHeight??.418)+.061)/scale.y,lounge)+.087*Math.sin(Math.PI*lounge);
+        pitch=lerp(pitch,-1.16,lounge);
+      }
       // Split the pressure footprint. At toe-off the heel may be
       // several centimetres above the ground even with a planted toe.
       const angle=pitch-(sole.flat-zero)/resolution;

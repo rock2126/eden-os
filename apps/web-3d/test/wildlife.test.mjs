@@ -32,6 +32,26 @@ describe("wildlife in the panorama",()=>{
       }
     }
   });
+  it("keeps distinct beach dog cheek and chest widths at both distances",()=>{
+    const dogs=wildlife.filter(a=>a.den.kind==="shiba");
+    expect(dogs).toHaveLength(2);
+    for(const far of [false,true]){
+      const [full,lean]=dogs.map(({den})=>{
+        const geo=animalMesh(den.kind,far,den.condition);
+        const {position,joint,paint}=geo.attributes;
+        let chest=0,cheeks=0;
+        for(let i=0;i<position.count;i++){
+          const width=Math.abs(position.getX(i));
+          if(joint.getX(i)===0)chest=Math.max(chest,width);
+          if(paint.getW(i)===120+coats.shiba)cheeks=Math.max(cheeks,width);
+        }
+        geo.dispose();
+        return {chest,cheeks};
+      });
+      expect(full.chest).toBeGreaterThan(lean.chest*1.05);
+      expect(full.cheeks).toBeGreaterThan(lean.cheeks*1.05);
+    }
+  });
   it("wraps each mammal skull in one coat and blends both ends of the neck",()=>{
     for(const kind of Object.keys(coats)){
       if(markings(kind).bird)continue;
@@ -215,4 +235,27 @@ describe("wildlife in the panorama",()=>{
     expect(closest).toBeGreaterThan(.298);
     expect(path).toHaveLength(0);
   });
+});
+
+it("walks cats in four beats and keeps supporting paws still on a circular path",()=>{
+  for(const kind of ["tabby","silver","calico","tiger"]){
+    const actor=buildAnimalPose(kind,7);
+    const feet=[8,12,16,20].map((joint,i)=>({joint,point:new Vector3(...legAnchor(kind,i)),prev:null}));
+    const landings=[];
+    for(let j=0;j<=240;j++){
+      const phase=j/240,angle=.5*actor.stride*phase;
+      const x=2*(1-Math.cos(angle)),z=2*Math.sin(angle);
+      actor.update({kind,scale:1,curvature:.5,x,y:0,z,yaw:angle,time:phase,phase,speed:1.2,forage:0,rest:0,attention:0,leap:0},()=>0);
+      for(const f of feet){
+        const here=f.point.clone().setY(.059).applyMatrix4(actor.pose[f.joint])
+          .applyAxisAngle(new Vector3(0,1,0),angle).add(new Vector3(x,0,z));
+        const planted=here.y<=.05900001;
+        if(planted&&f.prev)expect(f.prev.distanceTo(here),kind).toBeLessThan(.0001);
+        if(planted&&!f.prev&&j)landings.push(j);
+        f.prev=planted?here:null;
+      }
+    }
+    expect(landings).toHaveLength(4);
+    for(let i=1;i<4;i++)expect(landings[i]-landings[i-1]).toBeGreaterThan(54);
+  }
 });

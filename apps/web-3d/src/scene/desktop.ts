@@ -13,6 +13,16 @@ const tasks:Partial<Record<Duty,Desktop>>={
 export function screenFor(duty?:Duty):Desktop{
   return !duty?"sleep":tasks[duty]??"notes";
 }
+// Draw the source once. Each instance reveals only the cells its
+// operator has typed. Page offsets are in the unscaled atlas.
+export const sourceRows=["    const water = forecast(day)","    const berth = water.find(slot => {","        return slot.depth > boat.draft + 1.3","    })","    return berth?.time","}"];
+export const workNotes:Record<Desktop,string>={
+  sleep:"",code:"",notes:"傍晚去东岸记录潮汐，带上望远镜。",brief:"补充第三泊位的交接时间和维修记录。",
+  art:"降低天空饱和度，保留风帆上的暖光。",photo:"选取日落前的第二张，校正海平线。",
+  sound:"保留海浪声，淡出远处的汽笛。",plans:"复核候船厅东侧入口的净宽。",
+  clinic:"体温恢复正常，明早再测一次。",cargo:"核对第七批货物后，通知码头交接。",
+  ledger:"核对今日成交记录，结转下期余额。",nursery:"午后开窗通风，傍晚检查幼苗。"
+};
 const width=640,height=360;
 export function paperAtlas(small:boolean){
   const node=document.createElement("canvas");
@@ -122,11 +132,11 @@ export function paperAtlas(small:boolean){
       rect(0,32,118,306,"#161a20");
       const files=["BAY","  ├─   assets","  ├─   src","     ├─   sea","     ├─   Harbor.ts","     ├─   Buoy.ts","     ├─   tides.ts","     └─   wind.ts","  └─   test"];
       files.forEach((s,i)=>word(s,9,61+i*20,i===4?mint:slate));
-      const lines=["import { forecast } from './tides'","","type Berth = {","    name: string","    draft: number","}","","export function arrival(boat: Berth, day: number) {","    const water = forecast(day)","    const berth = water.find(slot => {","        return slot.depth > boat.draft + 1.3","    })","","    return berth?.time","}"];
+      const lines=["import { forecast } from './tides'","","type Berth = {","    name: string","    draft: number","}","","export function arrival(boat: Berth, day: number) {",...sourceRows];
       lines.forEach((s,i)=>{
         const y=59+17.5*i;
         word(String(i+1),135,y,slate);
-        if(i===13)rect(165,y-12,442,17,dock);
+
         s.split(/(\b(?:import|type|from|export|const|return|function|number|string)\b|forecast|Berth|[0-9.]+)/g).reduce((x,part)=>{
           ctx.font="12px monospace";ctx.fillStyle=/^(return|import|type|from|export|const|function)$/.test(part)?violet:
             /^(number|string|Berth)$/.test(part)?blue:/^(forecast|[0-9.]+)/.test(part)?gold:bright;
@@ -216,6 +226,11 @@ export function paperAtlas(small:boolean){
     ctx.translate(i%4*width,Math.floor(i/4)*height);
     ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
     page(app);
+    if(workNotes[app]){
+      rect(0,338,640,22,dock);
+      word("随手记",18,353,mint,12);
+      Array.from(workNotes[app]).forEach((c,i)=>word(c,83+14*i,354,bright,13));
+    }
     ctx.restore();
   }
   const atlas=new THREE.CanvasTexture(node);
