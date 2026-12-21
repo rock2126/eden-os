@@ -84,6 +84,8 @@ interface EdenUIStore {
   leftDrawerOpen: boolean;
   cameraMode: CameraMode;
   portraitView: boolean;
+  routeView:boolean;
+  toggleRoute:()=>void;
   togglePortrait: () => void;
   scenicView: ScenicView;
   directed:boolean;
@@ -154,6 +156,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   leftDrawerOpen: false,
   cameraMode: "orbit",
   portraitView: false,
+  routeView:false,
   scenicView:"whales",
   directed:false,
   toggleDirector:()=>set(s=>({directed:!s.directed,cameraFlyNonce:s.cameraFlyNonce+1})),
@@ -282,6 +285,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
       const canFollow = Boolean(selectedAgentId) && follow && !targetAscended;
       return {
         selectedAgentId,
+        routeView:false,
         portraitView:!!selectedAgentId && state.cameraMode==="follow" && state.portraitView,
         leftDrawerOpen: isNarrow && selectedAgentId ? false : state.leftDrawerOpen,
         cameraMode:
@@ -302,14 +306,18 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
         selectedAgentId: isNarrow && leftDrawerOpen ? null : state.selectedAgentId,
       };
     }),
+  toggleRoute:()=>set(state=>state.selectedAgentId?{
+    cameraMode:"follow",routeView:!state.routeView,portraitView:false,pointerLocked:false,leftDrawerOpen:false
+  }:{}),
   togglePortrait: () => set(state => state.selectedAgentId ? {
+    routeView:false,
     cameraMode:"follow",portraitView:state.cameraMode!=="follow"||!state.portraitView,
     pointerLocked:false,leftDrawerOpen:false,
   } : state),
-  setCameraMode: (cameraMode) => set({ cameraMode, portraitView:false, pointerLocked: false }),
+  setCameraMode: (cameraMode) => set({ cameraMode, routeView:false, portraitView:false, pointerLocked: false }),
   takeTour: (scenicView)=>set(s=>({
     directed:false,tennisCamera:"director",cameraFlyNonce:s.cameraFlyNonce+1,
-    scenicView,cameraMode:"tour",portraitView:false,pointerLocked:false,leftDrawerOpen:false,
+    routeView:false,scenicView,cameraMode:"tour",portraitView:false,pointerLocked:false,leftDrawerOpen:false,
     selectedAgentId:null,cameraFlyTarget:null,commandPaletteOpen:false,activeModal:null,
   })),
   flyToPreset: (cameraPreset) =>
@@ -317,7 +325,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
       const preset = CAMERA_PRESETS[cameraPreset];
       return {
         cameraMode: "orbit",
-        cameraPreset,
+        cameraPreset,routeView:false,
         cameraFlyTarget: { pos: preset.pos, target: preset.target, label: preset.label },
         cameraFlyNonce: state.cameraFlyNonce + 1,
       };

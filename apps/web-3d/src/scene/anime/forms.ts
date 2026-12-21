@@ -12,6 +12,9 @@ export const enum Swatch {
   Mint,Taxi,Convertible,Van,MetroFront,MetroRear,
   Whale,Turtle,Tang,Blue,Clown,Sardine,
   Fabric,Net,SeaBed,Wake,
+  Feather,Shell,Scaly,
+  GardenFlat,Hotel,Azure,Workshop,Inn,Lilac,Loft,Resort,
+  Ginger,Silver,Calico,Shiba,Golden,Collie,Rabbit,Pigeon,Sparrow,
 }
 const {cos,sin,PI}=Math;
 export const TAU=PI*2;

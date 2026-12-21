@@ -1,3 +1,4 @@
+import {parcel} from "./parcels";
 import type { AgentProfile,BuiltStructureRecord,FarmPlotRecord } from "@eden/shared";
 import { LIVE_VEHICLES, furnitureColliders,STATIC_COLLIDERS,type AabbCollider } from "./worldPhysics";
 import { lamps,marketStalls,cityStands,planterRows,restPods,inStreet,streets } from "./streetLayout";
@@ -19,6 +20,8 @@ export interface WalkerPose extends FootPoint,Movement {
   yieldTime:number;
   sidestep:number;
   turnRate:number;
+  cornerLook?:number;
+  tennis?:{side:0|1;peer:string;ready:boolean;playing:boolean};
   vehicleId?:string;
   deck?:{pitch:number;yaw:number;roll:number};
   indoors?:boolean;
@@ -101,7 +104,10 @@ export class Walkways {
   private passages=new Map<FootPoint,{to:FootPoint;crossing:Crossing}>();
 
   constructor(buildings:BuiltStructureRecord[]=[],readonly beds:Pick<FarmPlotRecord,"posX"|"posZ">[]=[]){
-    const boxes=[...STATIC_COLLIDERS,...buildings.map(b=>box(b.posX,b.posZ,5.3,4.7))];
+    const boxes=[...STATIC_COLLIDERS,...buildings.map(b=>{
+      const {x,z,width,depth}=parcel(b.posX,b.posZ);
+      return box(x,z,width,depth);
+    })];
     const crops=beds.map(b=>box(b.posX,b.posZ,3.14,3.14));
     this.walls=[...boxes,...stalls,box(0,0,2.4,2.4)].map(b=>expand(b,.14));
     this.scenery=[...furnitureColliders,...crops,...planterRows.flatMap(z=>[-5.46,5.46].map(x=>box(x,z,.89,2.32)))]
@@ -262,10 +268,11 @@ export function residentDestinations(agents:AgentProfile[],walkways:Walkways){
       // The server names a bed by its centre. Workers access the plants from
       // the aisle so their feet and clothes stay outside the raised crop rows.
       const onEdge=bed&&(visit?.kind==="tend"||/种菜|播种|浇水|采摘|丰收|耕种|收获/.test(agent.currentAction??""));
+      const target=visit??(agent.status==="working"&&agent.targetPosition?agent.targetPosition:agent.position);
       const goal=onEdge?{x:bed.posX+Math.sin(j*1.57)*1.98,z:bed.posZ+Math.cos(j*1.57)*1.98}:
-        {x:agent.position.x+r*Math.cos(a),z:agent.position.z+r*Math.sin(a)};
+        {x:target.x+r*Math.cos(a),z:target.z+r*Math.sin(a)};
       const spot=walkways.nearest(goal,!agent.traits.isHumanAvatar,occupied);
-      occupied[group[j]]=onEdge?{...spot,visit,yaw:Math.atan2(bed.posX-spot.x,bed.posZ-spot.z)}:{...spot};
+      occupied[group[j]]=onEdge?{...spot,visit,yaw:Math.atan2(bed.posX-spot.x,bed.posZ-spot.z)}:{...spot,visit};
       cx+=spot.x/count;cz+=spot.z/count;
     }
     if(count>1)for(const i of group){
@@ -377,35 +384,41 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
   body.clock=time??body.clock+dt;
   const queued=body.yieldTime;
   body.wait=undefined;
+  body.cornerLook=0;
   if(dt<=0)return;
   if(path.length===0){body.speed=0;body.turnRate=0;body.crossingChoice=undefined;return;}
-  let goal=path[0];
-  const next=path[1];
+  let goal=path[0],next=path[1];
   let d=distance(body,goal);
-  const crossing=goal.crossing;
+  let crossing=goal.crossing;
   if(!crossing)body.crossingChoice=undefined;
   // A queue can share a painted marker without touching its exact centre.
   // Start only beside the actual curb and keep the signal test on the
   // next segment. On exit, clear the lane as soon as the path is safe.
-  if(d<.003||d<.364&&next&&(
+  while(d<.003||d<.364&&next&&(
     (next.crossing&&Math.abs((body.x-goal.x)*next.crossing.nz-(body.z-goal.z)*next.crossing.nx)<.148&&
       layout.walkable(body,goal)&&layout.clear(body,next))||
     (crossing&&!next.crossing&&layout.walkable(body,next))
   )){
     path.shift();
-    if(!path.length)body.speed=0;
     if(crossing)body.crossingChoice=undefined;
-    return;
+    if(!path.length){body.speed=body.turnRate=0;return;}
+    goal=path[0];next=path[1];d=distance(body,goal);crossing=goal.crossing;
   }
   const endsHere=!next||Boolean(next.crossing);
   let desired=pace;
   let corner=0;
+  if(next&&d<2.24&&!crossing){
+    const turn=angleDiff(Math.atan2(next.x-goal.x,next.z-goal.z)-Math.atan2(goal.x-body.x,goal.z-body.z));
+    // Look into the next clear stretch before shifting weight. Only the
+    // head anticipates a crossing; the kerb still gates forward motion.
+    body.cornerLook=clamp(turn*.31,-.493,.493)*clamp((2.24-d)/1.73,0,1);
+  }
   if(next&&!crossing&&!next.crossing&&body.detour!==goal){
     const n=distance(next,goal);
     if(n>.01 && d<1.18){
       const alignment=((goal.x-body.x)*(next.x-goal.x)+(goal.z-body.z)*(next.z-goal.z))/(d*n);
       corner=(1-clamp(alignment,-1,1))*.5;
-      const blend=Math.min(.6*n,.78)*Math.max(0,1-d/.97);
+      const blend=Math.min(.57*n,.84)*Math.max(0,1-d/1.083);
       if(alignment>-.91&&blend>0){
         const point={x:goal.x+(next.x-goal.x)*blend/n,z:goal.z+(next.z-goal.z)*blend/n};
         if(layout.walkable(body,point)){
@@ -518,9 +531,23 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
     }
   }
   body.sidestep+=(avoid-body.sidestep)*(1-Math.exp(-dt*6.4));
-  const current=clamp(desired,Math.max(0,body.speed-dt*4.7),body.speed+dt*2.23);
+  // Turn in place on a reversal when an assignment
+  // changes, and never translate faster than the facing leg can plant.
+  const forward=Math.cos(angleDiff(heading-body.yaw));
+  const current=Math.min(clamp(desired,Math.max(0,body.speed-dt*4.7),body.speed+dt*2.23),
+    pace*clamp((forward+.015)/.68,0,1));
   const step=Math.min(d,current*dt);
   let dx=tx*step,dz=tz*step;
+  if(!crossing&&Math.abs(body.sidestep)<=.005&&step>0&&d>.32&&forward>.08&&forward<.994){
+    // Round an unobstructed corner along the body's heading. If there
+    // isn't room, shorten the stride and stay on the safe segment.
+    const angle=heading+clamp(angleDiff(body.yaw-heading),-.482,.482);
+    const x=step*Math.sin(angle),z=step*Math.cos(angle);
+    const probe={x:body.x+x,z:body.z+z};
+    if(layout.walkable(body,probe)&&layout.walkable(probe,goal)&&layout.walkable(probe,path[0])){
+      dx=x;dz=z;
+    }
+  }
   // A stationary walker may still be turning to face the next aisle.
   // atan2 on signed zero returns a cardinal direction and can cancel
   // the entire turn on every frame while a neighbour is in the way.

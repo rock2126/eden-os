@@ -119,7 +119,7 @@
 }
 .place-spot svg {width:14px;height:14px}
 .place-spot i::after {
-  content:"";position:absolute;left:50%;top:calc(100% + 1px);width:1px;height:6px;background:#fffee3;
+  content:"";position:absolute;left:50%;top:calc(100% + 1px);width:1px;height:var(--tail,6px);background:#fffee3;
 }
 .place-spot span {
   position:absolute;left:0;top:-43px;transform:translateX(-50%);

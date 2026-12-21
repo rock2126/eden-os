@@ -1,7 +1,8 @@
+import {parcel} from "./parcels";
 import {tables} from "./station";
 import {bayHeight,westNear} from "./westBay";
 import {beachFurniture} from "./coastLayout";
-import { APARTMENTS, FISH_PIER, benches, hotels, hotelBed, hotelSeat } from "@eden/shared";
+import { COMMUNITY_COURT, APARTMENTS, FISH_PIER, benches, hotels, hotelBed, hotelSeat } from "@eden/shared";
 import { inStreet,streets,farmRails } from "./streetLayout";
 import { ISLANDS, beachHeight, eastHeight, islandHeight, northHeight, westDeckHeight, pierHeight, smooth } from "./terrain";
 import type { BuiltStructureRecord, FarmPlotRecord, MacroWeather, MapSectorRecord } from "@eden/shared";
@@ -195,7 +196,23 @@ export const roomFurniture=[
 ];
 export const furnitureColliders=roomFurniture.map(([x,z,w,d])=>({minX:x-w*.5,maxX:x+w*.5,minZ:z-d*.5,maxZ:z+d*.5}));
 
+const courtBlocks:AabbCollider[]=[];
+{
+  const {x,z,side,baseline}=COMMUNITY_COURT;
+  const stop=(cx:number,cz:number,w:number,d:number)=>
+    courtBlocks.push({minX:cx-w*.5,maxX:cx+w*.5,minZ:cz-d*.5,maxZ:cz+d*.5});
+  stop(x,z,.096,12.92);
+  for(const sign of [-1,1]){
+    stop(x+sign*baseline,z,.073,2*side);
+    for(const k of [-1,1]){
+      stop(x+sign*(baseline+1)*.5,z+k*side,baseline-1,.081);
+      stop(x+sign*3.61,z+k*8.142,2.9,.657);
+    }
+  }
+}
+
 export const STATIC_COLLIDERS: AabbCollider[] = [
+  ...courtBlocks,
   ...SKYLINE_BUILDINGS.filter(b=>!b.openLobby).map((b) => ({
     minX: b.x - (b.w + 1.1) / 2,
     maxX: b.x + (b.w + 1.1) / 2,
@@ -228,6 +245,8 @@ export const WORLD_BOUNDS = { minX: -543.5, maxX: 375, minZ: -325, maxZ: 275 };
 // Main bridges and highway decks may run above a newly registered district.
 export const onFishingPier=(x:number,z:number)=>Math.abs(x-FISH_PIER.x)<=FISH_PIER.width/2&&z>=40.71&&z<=FISH_PIER.end;
 function roadElevation(x:number,z:number):number|undefined{
+  if(Math.abs(x-COMMUNITY_COURT.x)<=COMMUNITY_COURT.baseline&&Math.abs(z-COMMUNITY_COURT.z)<=COMMUNITY_COURT.side)
+    return COMMUNITY_COURT.y;
   if(onFishingPier(x,z))return FISH_PIER.deck;
   if(x>=-235&&x<=-55&&Math.abs(z-18)<=4.54)return westDeckHeight(x);
   if(Math.abs(x-6)<=(z<63?2.2:2.8)&&z>=40.93&&z<=163)return pierHeight(z);
@@ -485,12 +504,8 @@ export function resolveHorizontalCollision(
   // Resolve against dynamically constructed 3D player/AI houses
   if (builtStructures) {
     for (const b of builtStructures) {
-      const box: AabbCollider = {
-        minX: b.posX - 2.65,
-        maxX: b.posX + 2.65,
-        minZ: b.posZ - 2.35,
-        maxZ: b.posZ + 2.35,
-      };
+      const {x,z,width,depth}=parcel(b.posX,b.posZ);
+      const box: AabbCollider = {minX:x-width/2,maxX:x+width/2,minZ:z-depth/2,maxZ:z+depth/2};
       const res = pushCircleOutOfAabb(rx, rz, radius, box);
       if (res.hit) {
         rx = res.x;

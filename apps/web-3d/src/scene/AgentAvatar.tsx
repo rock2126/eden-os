@@ -8,7 +8,7 @@ import * as THREE from "three";
 import type { AgentProfile } from "@eden/shared";
 import { useEdenStore } from "../store";
 import { ageLabel, citizenCode, currentLook, currentPace, genderOf } from "../residents";
-import {ResidentJourney,dailyActivity} from "./residentJourney";
+import {ResidentJourney,dailyActivity,journeys} from "./residentJourney";
 import { Resident } from "./Resident";
 import { getGroundHeight } from "./worldPhysics";
 import {livePedestrians,type Walkways,type Destination} from "./pedestrians";
@@ -51,7 +51,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const inInspector=cameraMode==="follow"&&isSelected;
 
-  const trip=useMemo(()=>new ResidentJourney(agent,destination,look.seed),[agent.id,agent.citizenNumber,look.seed]);
+  const trip=useMemo(()=>new ResidentJourney(agent,destination,look.seed,useEdenStore.getState().snapshot?.timestamp),[agent.id,agent.citizenNumber,look.seed]);
   const pose=useMemo(()=>({current:trip.body}),[trip]);
   const attention=useRef<number|undefined>(undefined);
   const hidden=cameraMode==="first_person"&&isMyAvatar;
@@ -62,6 +62,7 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
   const label=useRef<HTMLSpanElement>(null);
   useEffect(()=>{
     livePedestrians.set(agent.id,trip.body);
+    journeys.set(agent.id,trip);
     return ()=>trip.dispose();
   },[agent.id,trip]);
 
@@ -71,6 +72,9 @@ export function AgentAvatar({agent,clean,destination,layout,isSelected,onSelect}
     const state=useEdenStore.getState(),body=trip.body;
     trip.advance(agent,destination,layout,pace,Math.min(.066,delta),clock.elapsedTime,
       state.snapshot?.timestamp??0,groundAt,state.gamePhase==="playing"&&state.simSpeed>0);
+    // During a booked match the same resident is drawn by the racket IK
+    // rig. Never leave a second copy standing on the baseline.
+    group.visible=!body.tennis?.playing;
     body.duty=duty;
     body.equipment=body.activity==="read"&&activity==="read"&&!body.inHall?fieldKit(duty):undefined;
     body.task=body.activity==="craft"?task:undefined;

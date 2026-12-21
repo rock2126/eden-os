@@ -1,5 +1,5 @@
 import {
-  buildAgentDailyPlan, eveningMeetings, EXPLORING, hasAutonomy, reserveVisit, worldMoment, WORLD_DAY_MS,
+  arrangeTennis, buildAgentDailyPlan, eveningMeetings, EXPLORING, hasAutonomy, reserveVisit, worldMoment, WORLD_DAY_MS,
   type AgentProfile, type AgentCareerRecord, type DailyPlanSlot, type FarmPlotRecord,
   type MacroWeather, type RelationshipRecord, type ResidentVisit, type RoutineKind,
 } from "@eden/shared";
@@ -68,6 +68,7 @@ function activePlan({agents,careers,relationships,farmPlots,weather,now,bookings
     return hour<9&&!solo&&prior?.day===day-1?overnight(slot,prior):slot;
   }
   const goals=new Map(eligible.map(a=>[a.id,goalFor(a)]));
+  arrangeTennis(eligible,day,hour,weather,relationships,goals,visits);
   // Rotate priority for scarce resources. A double room requires two free
   // sides and a reciprocal plan. One early riser may leave before the other.
   const first=day%Math.max(1,eligible.length);
@@ -116,7 +117,7 @@ export function assignVisits(inputs:Inputs,rows:VisitRow[]) {
 // These effects are applied once on arrival, independent of client tick rate.
 const effects:Record<RoutineKind,[number,number]>={
   sleep:[24,3],meal:[9,2],rest:[12,3],work:[-14,-2],read:[-3,1],tend:[-9,1],
-  craft:[-10,1],shop:[-6,1],walk:[-5,2],jog:[-11,4],meet:[-4,4],drive:[-6,2],
+  tennis:[-11,4],craft:[-10,1],shop:[-6,1],walk:[-5,2],jog:[-11,4],meet:[-4,4],drive:[-6,2],
 };
 const availableSql=`status NOT IN ('working','hibernated','ascended')
   AND (COALESCE(json_extract(traits_json,'$.isHumanAvatar'),0)=0
@@ -131,10 +132,10 @@ export async function advanceDailyLife(env:Env,inputs:Inputs){
   for(const [id,v] of visits){
     if(v.recorded)continue;
     const [energy,mood]=effects[v.kind];
-    if(v.venue==="hotel"&&v.companionId&&v.id!=="overnight"){
+    if((v.venue==="hotel"||v.kind==="tennis")&&v.companionId&&v.id!=="overnight"){
       const peer=v.companionId,other=visits.get(peer);
-      if(!other||other.recorded||peer<id||other.companionId!==id||other.booking?.room!==v.booking?.room)continue;
-      // A single conditional INSERT protects both sides of the bed even when
+      if(!other||other.recorded||peer<id||other.companionId!==id||other.kind!==v.kind||other.venue!==v.venue||other.booking?.room!==v.booking?.room)continue;
+      // A single conditional INSERT protects both bedsides or baselines when
       // two concurrent ticks race for the same room or a guest takes a job.
       writes.push(db.prepare(`WITH guests(id,visit) AS (VALUES (?,?),(?,?)),
         available AS MATERIALIZED (SELECT g.id,g.visit FROM guests g JOIN agents a ON a.id=g.id
@@ -175,7 +176,7 @@ export async function advanceDailyLife(env:Env,inputs:Inputs){
   for(let i=0;i<present.length&&actors.length<3;i++){
     const row=rows.results[i],a=present[i];
     const stay=a.visit.venue==="hotel"&&a.visit.id==="sleep";
-    if(row.acted_at!=null||(!stay&&["sleep","meal","rest","drive","jog"].includes(a.visit.kind)))continue;
+    if(row.acted_at!=null||(!stay&&["sleep","meal","rest","drive","jog","tennis"].includes(a.visit.kind)))continue;
     const other=present.find(p=>p.id===a.visit.companionId);
     if(stay&&(!other||other.visit.id!=="sleep"||other.visit.booking?.room!==a.visit.booking?.room||
       now-Math.max(a.visit.arrivesAt,other.visit.arrivesAt)<24_000))continue;

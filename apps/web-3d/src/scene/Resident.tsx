@@ -70,6 +70,7 @@ function Character({appearance,person,visitor,seatmate,uniform,citizen,task,duty
   useEffect(()=>()=>{seatmate?.()},[seatmate]);
   useFrame(({camera,clock},dt)=>{
     const body=walker?.current;
+    if(body?.tennis?.playing)return;
     const time=clock.elapsedTime;
     rig.root.getWorldPosition(position);
     const d2=camera.position.distanceToSquared(position);

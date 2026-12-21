@@ -1,3 +1,4 @@
+import {useArt} from "./anime/Illustration";
 import {memo,useEffect,useMemo,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
 import * as THREE from "three";
@@ -52,8 +53,9 @@ export const Seabirds=memo(function Seabirds(){
   const pole=useRef<THREE.Group>(null);
   const lamp=useRef<THREE.MeshBasicMaterial>(null);
   const model=useMemo(observationBuoy,[]);
-  const hero=useMemo(()=>gullBatch(true,1),[]);
-  const flock=useMemo(()=>gullBatch(false,14),[]);
+  const plumage=useArt().u.wildlife.value;
+  const hero=useMemo(()=>gullBatch(true,1,plumage),[plumage]);
+  const flock=useMemo(()=>gullBatch(false,14,plumage),[plumage]);
   const bird=useMemo(newGull,[]);
   const {night,storm}=useAtmosphere();
   useEffect(()=>()=>{hero.dispose();flock.dispose()},[hero,flock]);

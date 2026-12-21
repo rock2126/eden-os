@@ -41,7 +41,7 @@ const fishFragment=seaLight+/* glsl */`
   varying vec4 vData;
   varying float tint;
   uniform float species,sight;
-  uniform sampler2D fauna;
+  uniform sampler2D fauna,scales;
   void main(){
     vec3 n=normalize(vNormal);
     vec3 view=normalize(cameraPosition-vWorld);
@@ -53,6 +53,10 @@ const fishFragment=seaLight+/* glsl */`
     vec2 uv=clamp(vec2(.49-.82*vBody.z,.503+height*vBody.y),.027,.973);
     vec4 flank=texture2D(fauna,(uv+cell)/vec2(2.,3.));
     base=mix(base,flank.rgb,flank.a);
+    if(species<.5){
+      vec2 pattern=vec2(.512,.012)+.476*fract(vec2(vBody.z*2.126,vBody.y*4.833));
+      base*=.681+.533*texture2D(scales,pattern).g;
+    }
     float area=vData.z;
     if(area>3.5)base=area<4.5?vec3(.964,.866,.363):vec3(.043,.092,.178);
     float edge=1.-smoothstep(.008,.188,abs(dot(view,n)));

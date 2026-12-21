@@ -1,3 +1,4 @@
+import {parcel} from "../parcels";
 import {useMemo} from "react";
 import {hotels} from "@eden/shared";
 import {useEdenStore} from "../../store";
@@ -24,11 +25,12 @@ export function TownLots(){
   const cropsKey=plots?.map(p=>[p.posX,p.posZ,p.cropType,p.growthStage].join(",")).join("/");
   const painted=useMemo(()=>drawing(art,(g,p)=>{
     for(const lot of lots??[]){
-      const {style,posX:x,posZ:z}=lot;
+      const {style}=lot;
+      const {x,z,scaleX,scaleZ}=parcel(lot.posX,lot.posZ);
       const tall=style==="beach_villa"||style==="cyber_studio";
-      shop(g,x,.02,z,4.51,3.1,4.49,style==="artisan_cafe"?0:2);
-      if(tall)g.block(x,3.161,z,4.29,2.557,4.24,0xffffff,S.Deco,5,.18,S.Tile);
-      roofTop(g,x,tall?5.735:3.331,z,4.53,4.57,1.079);
+      shop(g,x,.02,z,4.51*scaleX,3.1,4.49*scaleZ,style==="artisan_cafe"?0:2);
+      if(tall)g.block(x,3.161,z,4.29*scaleX,2.557,4.24*scaleZ,0xffffff,S.Deco,5,.18,S.Tile);
+      roofTop(g,x,tall?5.735:3.331,z,4.53*scaleX,4.57*scaleZ,1.079);
     }
     for(const a of plots??[]){
       const {posX:x,posZ:z}=a;

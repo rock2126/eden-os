@@ -1,4 +1,6 @@
-import {Arrival,clearView,liveFrame,placeSights,trackSubject,sightAtPixel,highlightSight} from "./sights";
+import {journeys} from "./residentJourney";
+import {routeFrame} from "./wayfinding";
+import {Arrival,chartElevation,clearView,liveFrame,placeSights,trackSubject,sightAtPixel,highlightSight} from "./sights";
 import {viewPosition} from "./anime/chart";
 import {useEffect,useMemo,useRef} from "react";
 import {useFrame,useThree} from "@react-three/fiber";
@@ -23,6 +25,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const scenicView=useEdenStore(s=>s.scenicView);
+  const trace=useEdenStore(s=>s.cameraMode==="follow"&&s.routeView);
   const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const lastTour=useRef("");
   const directed=useEdenStore(s=>s.directed);
@@ -73,6 +76,12 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
     if(!body)return false;
     const mobile=size.width<=820;
     const sheet=mobile&&!cleanView;
+    if(body.tennis?.playing){
+      const side=body.tennis.side?-1:1;
+      desiredCam.set(body.x+3.17*side,body.y+1.584,body.z+1.398);
+      desiredTarget.set(body.x,body.y+(sheet?.671:1.058),body.z-(mobile?0:.46)*side);
+      return true;
+    }
     if(body.liftFloor!=null&&Math.abs(body.z-LIFT.z)<1.5){
       const lead=Math.min(body.z+.811,LIFT.z+.87);
       desiredCam.set(LIFT.x+.73,body.y+1.88,lead);
@@ -194,7 +203,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
     function travel(e:Event){
       if(!begin())return;
       const {x,z}=(e as CustomEvent<{x:number;z:number}>).detail;
-      if(Number.isFinite(x)&&Number.isFinite(z))controls.moveTo(x,z);
+      if(Number.isFinite(x)&&Number.isFinite(z))controls.moveTo(x,z,chartElevation(x,z));
     }
     window.addEventListener("eden:travel",travel);
     window.addEventListener("eden:adjust",adjust);
@@ -339,6 +348,16 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
 
     if (cameraMode === "follow" && selectedAgentId && snapshot) {
       isFlying.current = false;
+      if(trace&&camera instanceof THREE.PerspectiveCamera){
+        const trip=journeys.get(selectedAgentId);
+        if(trip&&routeFrame(trip,size.width,size.height,camera.fov,desiredCam,desiredTarget)){
+          const blend=1-Math.exp(-dt*6.4);
+          camera.position.lerp(desiredCam,blend);
+          controls.target.lerp(desiredTarget,blend);
+          controls.update();
+          return;
+        }
+      }
       if(portrait&&camera instanceof THREE.PerspectiveCamera){
         const body=livePedestrians.get(selectedAgentId);
         const shot=body&&tracker.update(selectedAgentId,body,layout,frame,clock.elapsedTime,dt);

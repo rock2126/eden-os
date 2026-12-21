@@ -146,7 +146,7 @@ export function downtown(g:Forms,plants:Forms,shadow:Forms,highest:number){
     roofTop(g,r.cx,r.h+.418,r.cz,r.w+.6,r.d+.57,1.287);
   }
   for(let j=0;j<7;j++)for(let i=0;i<25;i++){
-    if(i===12||rand()<.2||i<8||i>16||j>0)continue;
+    if(i<=12||rand()<.2||i>16||j>0)continue;
     const x=(i-12)*13.5,z=-56.7-j*12.99;
     const w=6.1+rand()*5.76,d=5.4+rand()*5.88;
     const h=4+Math.pow(rand(),2.2)*(j>1?43:18);

@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react";
 import {Armchair,BookOpen,BriefcaseBusiness,CarFront,Check,ChevronRight,Coffee,Footprints,
-  Handshake,Hammer,MapPin,Moon,ShoppingBasket,Sprout} from "lucide-react";
+  Handshake,Hammer,Volleyball,MapPin,Moon,ShoppingBasket,Sprout} from "lucide-react";
 import {
   buildAgentDailyPlan,eveningMeetings,hasAutonomy,minuteLabel,placeById,places,
   worldMoment,type AgentProfile,type DailyPlanSlot,type WorldSnapshot,
@@ -10,7 +10,7 @@ import {useEdenStore} from "../store";
 import "./itinerary.css";
 
 const icons={
-  sleep:Moon,meal:Coffee,rest:Armchair,work:BriefcaseBusiness,walk:Footprints,jog:Footprints,
+  tennis:Volleyball,sleep:Moon,meal:Coffee,rest:Armchair,work:BriefcaseBusiness,walk:Footprints,jog:Footprints,
   shop:ShoppingBasket,read:BookOpen,meet:Handshake,tend:Sprout,craft:Hammer,drive:CarFront
 };
 const statuses={active:"现在",upcoming:"计划",elapsed:"未记录",done:"已完成"};

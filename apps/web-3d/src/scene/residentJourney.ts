@@ -1,7 +1,7 @@
 import {deckPoint,fishingTrip,sailingTimes} from "./seamanship";
 import * as THREE from "three";
 import {
-  apartmentFor,APARTMENTS,BERTH,LIFT,FISH_PIER,placeById,residentSeed,
+  apartmentFor,APARTMENTS,BERTH,LIFT,FISH_PIER,placeById,residentSeed,hasAutonomy,
   type AgentProfile,type Place
 } from "@eden/shared";
 import {driverSeat,knobAngle,roadster,seatPosition} from "./driving";
@@ -65,6 +65,26 @@ export function dailyActivity(agent:AgentProfile,destination:Destination):Activi
     default:return "idle";
   }
 }
+export const journeys=new Map<string,ResidentJourney>();
+
+// Reconstruct only an uncompleted trip. Older booked visits do not have
+// an origin, so an already-arrived resident can safely keep their seat.
+export function remainingWalk(layout:Walkways,source:FootPoint,path:FootPoint[],budget:number){
+  let last=source;
+  while(path.length>1){
+    const len=distance(last,path[0]);
+    if(len>budget)break;
+    budget-=len;
+    last=path.shift()!;
+  }
+  if(!path.length)return {x:last.x,z:last.z};
+  const next=path[0];
+  // Don't create a pedestrian in live traffic. Re-check the signal when
+  // leaving the kerb, using the current vehicles and crossing clock.
+  const u=next.crossing?0:clamp(budget/Math.max(.001,distance(last,next)),0,.946);
+  const point={x:lerp(last.x,next.x,u),z:lerp(last.z,next.z,u)};
+  return layout.canStand(point)?point:{x:last.x,z:last.z};
+}
 const waits={signal:"等人行绿灯",car:"观察来车，等候过街",queue:"排队等候"};
 function goalKey(d:Destination){
   const v=d.visit;
@@ -100,8 +120,10 @@ export class ResidentJourney {
   private readonly seed:number;
   private readonly id:string;
   private readonly temperamentSeed:number;
+  private opening?:{from:FootPoint;elapsed:number};
+  private excursion=0;
   attention?:number;
-  constructor(agent:AgentProfile,destination:Destination,seed:number){
+  constructor(agent:AgentProfile,destination:Destination,seed:number,now?:number){
     this.seed=seed;
     this.id=agent.id;
     this.temperamentSeed=residentSeed(agent.id+"/habits");
@@ -110,7 +132,15 @@ export class ResidentJourney {
     this.key=goalKey(destination);
     this.body=makePose(destination,destination.yaw??Math.sin(seed)*2.42,temperament(agent.id,agent));
     this.setTarget(destination);
-    const b=this.body;
+    const b=this.body,v=destination.visit;
+    const from=v?.departure??agent.position;
+    if(now!=null&&from&&Number.isFinite(from.x+from.z)&&v&&hasAutonomy(agent)&&
+      now>=v.startedAt&&now<v.arrivesAt&&distance(from,v)>.21){
+      this.opening={from:distance(from,LIFT)<.32?outsideLift:from,elapsed:(now-v.startedAt)/1000};
+      b.x=this.opening.from.x;b.z=this.opening.from.z;
+      this.enter("outside");
+      return;
+    }
     if(destination.visit?.venue==="home"){
       b.apartment=this.unit.number;
       b.y=this.unit.y;
@@ -121,6 +151,7 @@ export class ResidentJourney {
   }
 
   dispose(){
+    if(journeys.get(this.id)===this)journeys.delete(this.id);
     if(roadster.driver===this.id)roadster.release();
     if(fishingTrip.guest===this.id)fishingTrip.guest=undefined;
     if(livePedestrians.get(this.id)===this.body)livePedestrians.delete(this.id);
@@ -130,6 +161,8 @@ export class ResidentJourney {
     this.target=d;
     this.key=goalKey(d);
     const v=d.visit;
+    this.body.tennis=v?.kind==="tennis"&&v.companionId?
+      {side:v.stop==="tennis/west"?0:1,peer:v.companionId,ready:false,playing:false}:undefined;
     this.baseYaw=d.yaw??Math.sin(this.seed)*2.42;
     const chair=v&&placeById.get(v.stop)?.seat;
     this.seat=chair&&{...chair,yaw:this.baseYaw};
@@ -194,14 +227,39 @@ export class ResidentJourney {
 
   private newRoute(layout:Walkways,d:Destination){
     const b=this.body;
+    const continuous=this.phase==="outside"&&this.path.length>0;
+    const priorSpeed=b.speed;
     this.setTarget(d);
+    b.detour=undefined;b.sidestep=0;b.yieldTime=0;
     if(!layout.canStand(b))Object.assign(b,layout.nearest({x:b.x,z:b.z}));
     b.inHall=false;
     if(d.visit?.venue!=="home")b.liftQueue=undefined;
     const target=d.visit?.venue==="home"?placeInLobby(b):d;
     this.path=distance(b,target)>.05?layout.route(b,target):[];
     this.enter("outside");
+    if(continuous&&this.path.length)b.speed=priorSpeed;
     if(!this.path.length&&distance(b,target)<.06)this.arrive();
+  }
+
+  // Free time is a short loop with at least two distinct stops. A public
+  // plaza, shop aisle and a waterfront have different usable directions.
+  private stroll(layout:Walkways,d:Destination,jog:boolean){
+    const b=this.body;
+    const n=++this.excursion;
+    const bearing=residentSeed(this.id+"/"+this.key+"/"+n)%1024*Math.PI/512;
+    for(let i=0;i<18;i++){
+      const angle=bearing+i*2.39996;
+      const reach=(jog?8.62:4.183)*(1-.024*i);
+      const x=reach*Math.cos(angle),z=reach*Math.sin(angle);
+      const a={x:d.x+x,z:d.z+z};
+      const c={x:d.x+x*.49-z*.461,z:d.z+z*.49+x*.461};
+      if(!layout.walkable(b,a)||!layout.walkable(a,c)||!layout.walkable(c,d))continue;
+      if(Math.min(distance(a,b),distance(a,c))<1.027)continue;
+      this.path=[a,c,d];
+      this.enter("outside");
+      return true;
+    }
+    return false;
   }
 
   private arrive(){
@@ -404,7 +462,7 @@ export class ResidentJourney {
       }
       if(!b.sitting)b.yaw=turn(b.yaw,facing,dt*2.47);
     }else if(this.phase==="outside"){
-      b.looking=.098*b.turnRate;
+      b.looking=.062*b.turnRate+(b.cornerLook??0);
     }
   }
 
@@ -424,7 +482,23 @@ export class ResidentJourney {
     const appointment=v&&["work","meet","craft","drive","tend"].includes(v.kind);
     b.habits.urgency=v?clamp((appointment?.21:.034)+deadline*(appointment?.66:.38)+
       (this.temperamentSeed%81)*.002-.09*clamp((40-agent.energy)/30,0,1),0,1):.08;
-    if(this.phase==="boarding"&&changed&&!this.progress)this.newRoute(layout,d);
+    if(this.opening){
+      const {from,elapsed}=this.opening;
+      this.opening=undefined;
+      const nearby=[...livePedestrians.values()].filter(o=>o!==b&&Math.abs(o.y)<.54&&!o.vehicleId);
+      const start=layout.nearest(from,true,nearby);
+      b.x=start.x;b.z=start.z;
+      this.newRoute(layout,d);
+      if(this.path.length){
+        const at=remainingWalk(layout,start,this.path,elapsed*pace);
+        const next=this.path[0];
+        settle(b,at,Math.atan2(next.x-at.x,next.z-at.z));
+      }
+      this.layout=layout;
+    }
+    if((this.phase==="boarding"||this.phase==="sit"||this.phase==="embark")&&changed&&!this.progress)
+      this.newRoute(layout,d);
+    if(this.phase==="lobby"&&changed&&!b.inHall)this.newRoute(layout,d);
     if(this.phase==="rest"&&changed&&!(b.apartment&&floorBusy(b))){
       if(this.seat){b.inHall=!!b.apartment;this.enter("depart");}
       else this.newRoute(layout,d);
@@ -437,7 +511,16 @@ export class ResidentJourney {
     const intent=dailyActivity(agent,this.target);
     b.activity=this.phase==="rest"?(intent==="drive"?"idle":intent):"idle";
     b.activityLabel=this.target.visit?.title??agent.currentAction??"";
+    if(b.tennis)b.tennis.ready=this.phase==="rest"&&!changed;
     if(this.phase==="rest"){
+      if(b.tennis)b.activityLabel=b.tennis.playing?this.target.visit!.title:"在底线热身，等球友到场";
+      if(kind==="meet"&&this.target.visit?.companionId){
+        const peer=livePedestrians.get(this.target.visit.companionId);
+        if(!peer||distance(b,peer)>4.45||Math.abs(b.y-peer.y)>.65){
+          b.activityLabel="在"+this.target.visit.location+"等同伴";
+          b.activity="idle";
+        }
+      }
       if(this.target.visit?.venue==="fishing"){
         b.activity="read";
         b.activityLabel="在码头核对今天的渔获";
@@ -448,13 +531,7 @@ export class ResidentJourney {
         (kind==="walk"||kind==="jog"||(!kind&&agent.status==="active"&&d.yaw==null&&intent!=="tend"))){
         if(!this.nextWalk)this.nextWalk=time+(kind==="jog"?.28:1+this.seed%9);
         if(time>=this.nextWalk){
-          const t=time*.627+this.seed;
-          const r=kind==="jog"?9.96:4.47;
-          const end=layout.nearest({x:d.x+r*Math.sin(t),z:d.z+r*Math.cos(t)});
-          if(distance(b,end)>1.88&&layout.walkable(b,end)){
-            this.path=[end,d];
-            this.enter("outside");
-          }else this.nextWalk=time+1.47;
+          if(!this.stroll(layout,d,kind==="jog"))this.nextWalk=time+1.47;
         }
       }
     }
@@ -544,6 +621,7 @@ export class ResidentJourney {
       b.y=b.groundAt?damp(b.y,y,21,dt):y;
       b.groundAt=ground;
     }else b.groundAt=undefined;
+    b.indoors=!!(b.apartment||b.inHall||b.liftFloor!=null);
     if(this.phase!=="outside")b.effort=0;
     this.interact(dt,layout);
   }

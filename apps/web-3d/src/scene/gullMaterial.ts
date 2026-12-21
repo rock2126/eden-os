@@ -66,6 +66,10 @@ const vertex=/* glsl */`
   }
 `;
 const shade=/* glsl */`
+  if(vQuill.x<1.5||vQuill.x>5.5){
+    vec2 grain=vec2(.012,.512)+.476*fract(vPlumage.xz*vec2(3.73,5.9));
+    diffuseColor.rgb*=.592+.515*texture2D(uFeathers,grain).rgb;
+  }
   if(vQuill.x<1.5){
     vec3 down=vPlumage;
     vec2 uv=vec2((down.y-.105*abs(down.x))*.95-.235*down.z,down.z-.092*down.x);
@@ -95,14 +99,15 @@ function rig(shader:THREE.WebGLProgramParametersWithUniforms){
     poseBird(quillPosition,objectNormal);
   `);
 }
-export function gullBatch(detailed:boolean,capacity:number){
+export function gullBatch(detailed:boolean,capacity:number,plumage?:THREE.Texture){
   const shape=gullShape(detailed);
   const feathers=new THREE.MeshStandardMaterial({
     vertexColors:true,side:THREE.DoubleSide,roughness:.782,metalness:.012,
   });
   feathers.onBeforeCompile=shader=>{
     rig(shader);
-    shader.fragmentShader="varying vec3 vQuill,vPlumage;\n"+shader.fragmentShader
+    shader.uniforms.uFeathers={value:plumage};
+    shader.fragmentShader="uniform sampler2D uFeathers; varying vec3 vQuill,vPlumage;\n"+shader.fragmentShader
       .replace("#include <color_fragment>","#include <color_fragment>\n"+shade)
       .replace("#include <roughnessmap_fragment>",`
         #include <roughnessmap_fragment>

@@ -10,7 +10,7 @@ The shipped art is under [public/anime](public/anime). All WebP images in that d
 | `summer`, `ranges`, `abyss`, `tide` | Panoramic sky, ridgeline, deep sea and moving water |
 | `ground`, `facades`, `shops`, `rooms`, `court` | Roads, beaches, building elevations, interiors and tennis court |
 | `groves`, `botany` | Tree silhouettes, flowers, fruit, crops and coral |
-| `harbor`, `marine`, `mobility` | Ships, articulated sea life and road transport |
+| `harbor`, `marine`, `mobility`, `wildlife` | Ships, articulated sea life, coastal birds and road transport |
 | `portraits`, `neighbors`, `locks` | 32 portrait references, hair and the matching profile cards |
 | `costume`, `wardrobe` | Cloth, everyday outfits, workwear and athletic kits |
 

@@ -1,3 +1,4 @@
+import {freeChoice,inclinations} from "./motivation";
 import { EXPLORING, getProfessionMeta, type AgentProfile, type DistrictId, type MacroWeather, type RelationshipRecord } from "./index";
 import { residentSeed } from "./appearance";
 
@@ -7,6 +8,7 @@ import type {AgentCareerRecord} from "./index";
 export * from "./worldClock";
 
 export const venues = {
+  tennis: ["北岸社区球场", "love_park"],
   dock: ["西港装卸区", "market"],
   fishing: ["渔人码头", "market"],
   hotel: ["海湾情侣酒店", "apartments"],
@@ -23,7 +25,7 @@ export const venues = {
 } as const;
 export type Venue = keyof typeof venues;
 export type RoutineKind = "sleep" | "meal" | "rest" | "walk" | "jog" | "read" | "work" |
-  "tend" | "craft" | "meet" | "shop" | "drive";
+  "tend" | "craft" | "meet" | "shop" | "drive" | "tennis";
 
 export interface DailyPlanSlot {
   id: string;
@@ -48,6 +50,9 @@ export interface ResidentVisit extends DailyPlanSlot {
   stop: string;
   x: number;
   z: number;
+  /** The registry moves its logical position on booking. Retain the
+   * departure point so a new viewer can reconstruct the walk. */
+  departure?: {x:number;z:number};
   startedAt: number;
   arrivesAt: number;
   endsAt: number;
@@ -192,7 +197,9 @@ export function buildAgentDailyPlan(
   const wake=(early?289:355)+(fixed>>>4)%81+chance("wake",26);
   const startWork=wake+99+chance("commute",34);
   const lunch=695+chance("lunch",80);
-  const tea=lunch+137+chance("break",49);
+  const club=inclinations(agent,day).club&&!night;
+  const freeTime=952+residentSeed("north-court/"+day)%16;
+  const tea=Math.min(lunch+137+chance("break",49),club?freeTime-38:1440);
   const supper=1040+chance("supper",61);
   const visit=1140+(meeting?meeting.seed%44:chance("meet",44));
   const windDown=visit+92+(meeting?meeting.seed%35:chance("end",37));
@@ -221,7 +228,7 @@ export function buildAgentDailyPlan(
   const isSenior=ageYears>=55&&!agent.traits.isHumanAvatar;
   const isWealthyAdult=!isYouth&&!isSenior&&agent.balanceCredits>=1800;
   const errand=chance("errand",5);
-  add(tea+38,"errand",isSenior?plan("read","plaza","出席市政议会参政议政与扶持晚辈","步入长老阶段不再追逐生育，多为社区治理与家族传承操心。"):
+  add(club?freeTime:tea+38,"errand",isSenior?plan("read","plaza","出席市政议会参政议政与扶持晚辈","步入长老阶段不再追逐生育，多为社区治理与家族传承操心。"):
     isYouth?plan("walk","coast","海滨草坪奔跑与街角喂橘猫玩耍","少年成长期充满好奇与活力。"):
     errand===0?plan("drive","road","沿海湾开车兜风","忙了一天，沿海边换换心情。"):
     errand===1||agent.balanceCredits<350?plan("shop","market","买晚饭要用的菜","回家前顺路把晚餐备好。"):
@@ -276,8 +283,15 @@ export function buildAgentDailyPlan(
     const status=minute>=end?"elapsed":minute>=start?"active":"upcoming";
     // A tired resident can change the present, never their history.
     let choice=intent;
+    if(status!=="elapsed"&&(id==="morning"||id==="break"||
+      id==="errand"&&!isYouth||id==="visit"&&!meeting&&!isWealthyAdult&&!isYouth&&!isSenior)){
+      choice=freeChoice(agent,day,id,intent,weather);
+    }
+    if(isYouth&&(id==="morning-work"||id==="afternoon")&&!dayOff){
+      choice=plan("read",id==="morning-work"?"lab":"lounge","自选学习 · "+(agent.traits.skills?.[0]||"阅读"),"还在成长，今天先学一件自己感兴趣的事。");
+    }
     if(status!=="elapsed"){
-      if(wet && ["plaza","farm","road","market","coast","dock","fishing"].includes(intent.venue)){
+      if(wet && ["plaza","farm","road","market","coast","dock","fishing"].includes(choice.venue)){
         choice=intent.kind==="meet"?{...intent,venue:"lobby",reason:"风雨太大，约到大厅见面。"}:
           plan("read",intent.kind==="tend"?"home":"lounge",intent.kind==="tend"?"查看作物记录":"在室内读书","台风天留在室内。");
       }

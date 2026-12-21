@@ -1,3 +1,5 @@
+import {RouteGuide} from "../RouteGuide";
+import {NeighborhoodCourt} from "../tennis/NeighborhoodCourt";
 import {WindFarm} from "./WindFarm";
 import {FramePacer} from "./FramePacer";
 import {HotelFronts} from "./Blocks";
@@ -101,7 +103,7 @@ function World({onReady,cleanView}:Props){
     <directionalLight position={[21,28,14]} intensity={1.529}/>
     <Screens small={small}>
       <Homes/><StreetDetail x={19} z={8} range={186}><EcoFarmAndBuilds3D/></StreetDetail>
-      <WestBay/>
+      <WestBay/><NeighborhoodCourt/>
       <StreetDetail x={-412.5} z={-40.5} range={178}><TennisClub/></StreetDetail>
       <StreetDetail x={0} z={11} range={202}>
       <TrafficSystem/><StreetDetail x={0} z={5} range={80}><TrafficLights/></StreetDetail>
@@ -113,7 +115,7 @@ function World({onReady,cleanView}:Props){
         onSelect={id=>{const st=useEdenStore.getState();if(st.gamePhase==="playing")st.selectAgent(id,true)}}/>)}
     </Screens>
     <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
-    <FirstPersonController/>
+    <RouteGuide clean={cleanView}/><FirstPersonController/>
     <FirstFrame onReady={onReady}/>
   </>;
 }

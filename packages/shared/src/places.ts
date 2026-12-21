@@ -18,6 +18,13 @@ export interface Place {
 }
 
 export const APARTMENTS = { x:-29, z:12, width:7.64, depth:7.56, lobbyHeight:3.66, floor:3.09 };
+// Local +Z is east. The two residents walk through the south gate
+// and reach their own baselines before the first exchange.
+export const COMMUNITY_COURT={x:-31.33,y:.249,z:-55.263,baseline:18.32,side:9.36} as const;
+export const courtSpots=[
+  {id:"tennis/west",x:COMMUNITY_COURT.x-11.91,z:COMMUNITY_COURT.z+.94,yaw:Math.PI/2},
+  {id:"tennis/east",x:COMMUNITY_COURT.x+11.981815664292444,z:COMMUNITY_COURT.z-.36967570516029136,yaw:-Math.PI/2}
+] as const;
 export const LIFT = {x:APARTMENTS.x,z:APARTMENTS.z-2.55};
 // Stern faces the quay. Passengers cross the short gangway on the port side.
 export const FISH_PIER={x:-38.48,z:44.81,width:2.18,deck:.037,end:49.39};
@@ -104,6 +111,7 @@ function makePlaces(): Place[] {
     [-41.461,36.996,-Math.PI/2],[-60.91,37.26,Math.PI/2],[-50.98,39.884,0]])stand("dock",x,z,yaw);
   places.push({venue:"fishing",id:"trawler",x:FISH_PIER.x,z:FISH_PIER.z,yaw:Math.PI/2});
   places.push({venue:"road",id:"roadster",x:BERTH.x-1.24,z:BERTH.z,yaw:Math.PI});
+  for(const spot of courtSpots)places.push({...spot,venue:"tennis",pair:"north-court"});
   return places;
 }
 export const places=makePlaces();
@@ -174,7 +182,7 @@ export function reserveVisit(agent:AgentProfile,slot:DailyPlanSlot,day:number,no
     result.companionId=undefined;
     result.date=false;
     if(result.kind==="sleep")result.title="回家睡觉";
-    if(["tend","craft","shop","walk","jog","meet"].includes(result.kind)){
+    if(["tend","craft","shop","walk","jog","meet","tennis"].includes(result.kind)){
       result.kind="read";
       result.title="回家整理手边的事情";
       result.companionId=undefined;
@@ -186,7 +194,8 @@ export function reserveVisit(agent:AgentProfile,slot:DailyPlanSlot,day:number,no
   const endsAt=day*WORLD_DAY_MS+Math.round(slot.endHour*WORLD_HOUR_MS);
   const distance=Math.hypot(agent.position.x-x,agent.position.z-z);
   const travel=Math.min(80,distance/1.22+(place.seat?3:0)+(venue==="home"&&distance>.01?7:0));
-  return {...result,day,stop:place.id,venue,x,z,location,districtId,startedAt:now,endsAt,
+  const departure=distance>.16?{x:agent.position.x,z:agent.position.z}:undefined;
+  return {...result,day,stop:place.id,venue,x,z,location,districtId,departure,startedAt:now,endsAt,
     arrivesAt:Math.min(endsAt,now+Math.round(travel*1000))};
 }
 

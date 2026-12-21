@@ -209,9 +209,9 @@ const rgb=(hex:number|string)=>{
   return new T.Vector3((h>>16)/255,((h>>8)&255)/255,(h&255)/255);
 };
 let tail:T.BufferGeometry|undefined;
-export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:number,type:string,visitor?:Visitor,uniform?:Uniform,athlete=false){
+export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:number,type:string,visitor?:Visitor,uniform?:Uniform,athlete=false,featured=athlete){
   const root=clone(source);
-  const jaw=jawProfile(face,look,athlete);
+  const jaw=jawProfile(face,look,featured);
   const body=root.getObjectByName("Citizen") as T.SkinnedMesh;
   const low=root.getObjectByName("Distant") as T.SkinnedMesh;
   low.removeFromParent();
@@ -235,7 +235,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   if(!athlete&&!visitor){color.lerp(rgb(0xffeee5),.17);trim.lerp(rgb(0x293452),.594)}
   const thread=new T.ShaderMaterial({vertexShader:bodyVertex,fragmentShader:bodyFragment,uniforms:{
     ...art.u,effort:{value:response.state},uBind:{value:rest},uLag:{value:motion?.offset??new T.Vector4()},uForm:{value:motion?.shape??new T.Vector3()},
-    role,kit:{value:Number(kit)},athlete:{value:athlete?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
+    role,kit:{value:Number(kit)},athlete:{value:featured?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
   },defines:visitor?{COAST:1}:{},side:T.DoubleSide,toneMapped:false});
   body.material=thread;
   body.frustumCulled=false;
@@ -246,7 +246,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
     cell:{value:new T.Vector2(face%4,3-Math.floor((face%16)/4))},feature:{value:new T.Vector4(cx,eyes,lips,half)},
     halfSpan:{value:span},mood:{value:emotions.values},blink:emotions.blink,speech,look:{value:emotions.eyes},hair:{value:rgb(look.hair)}
   },side:T.DoubleSide,toneMapped:false});
-  const hat:Headwear=uniform==="quay"?"hardhat":uniform?"captain":athlete&&face===0?"visor":"none";
+  const hat:Headwear=uniform==="quay"?"hardhat":uniform?"captain":athlete&&type==="mei"?"visor":"none";
   const skull=new T.Mesh(sculpt(face,hat,false,jaw),portrait);
   head.add(skull);
   const pillow=pillowContact(body,skull.geometry);
@@ -273,7 +273,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   if(pony){pony.position.set(0,.157,-.077);head.add(pony)}
   const kid=[10,11,14,15].includes(face);
   const size=kid?1.142:1;
-  head.scale.set(look.headWidth*size*(athlete&&face===4?1.064:1),look.headHeight*size,size);
+  head.scale.set(look.headWidth*size*(featured&&face===4?1.064:1),look.headHeight*size,size);
   const build=kid?.877:1;
   root.scale.set(look.width*build,look.height,athlete?1:build*(.969+.006*((look.seed>>>15)%12)));
   root.updateMatrixWorld(true);

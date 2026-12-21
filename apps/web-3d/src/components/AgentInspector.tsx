@@ -1,3 +1,4 @@
+import {JourneyGoal} from "./JourneyGoal";
 import {DailyItinerary,useLiveAction} from "./DailyItinerary";
 import {livePedestrians} from "../scene/pedestrians";
 import { ResidentPortrait } from "./ResidentPortrait";
@@ -653,6 +654,7 @@ export function AgentInspector() {
             <span style={{ fontSize: 10, color: motiveColor, fontWeight: 700 }}>● {lifeSummary.motiveLabel}</span>
           </div>
           {agent.thought}
+          {agent.status!=="ascended"&&<JourneyGoal key={agent.id} agent={agent}/>}
         </div>
       </div>
 

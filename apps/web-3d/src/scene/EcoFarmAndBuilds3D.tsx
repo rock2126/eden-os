@@ -1,3 +1,4 @@
+import {parcel} from "./parcels";
 import {TownLots} from "./anime/Blocks";
 import {StreetDetail} from "./StreetDetail";
 import { memo, useMemo, useRef } from "react";
@@ -159,12 +160,14 @@ export function EcoFarmAndBuilds3D(){
     </Html>}
     <StreetDetail x={18} z={9} range={76} distant={<TownLots/>}>
     {snapshot?.farmPlots?.map(plot=><Bed key={plot.id} x={plot.posX} z={plot.posZ} crop={plot.cropType} stage={plot.growthStage} labels={showLabels}/>)}
-    {snapshot?.builtStructures?.map(item=><group key={item.id} position={[item.posX,.039,item.posZ]}>
+    {snapshot?.builtStructures?.map(item=>{
+      const {x,z,scaleX,scaleZ}=parcel(item.posX,item.posZ);
+      return <group key={item.id} position={[x,.039,z]} scale={[scaleX,1,scaleZ]}>
       <LowRise kind={item.style} accent={item.accentColor}/>
       {showLabels&&<Html center position={[0,item.style==="cyber_studio"||item.style==="beach_villa"?6.8:5.2,0]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}>
         <div className="agent-tag">{item.name} · {item.roomsCount} 室</div>
       </Html>}
-    </group>)}
+    </group>})}
     </StreetDetail>
   </group>;
 }

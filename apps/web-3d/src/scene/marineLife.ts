@@ -10,9 +10,9 @@ import {getOceanWaveHeight} from "./worldPhysics";
 const layer=9;
 type Light=ReturnType<typeof getAtmosphere>;
 
-function seaUniforms(atlas:THREE.Texture,ripples:THREE.Texture){
+function seaUniforms(atlas:THREE.Texture,ripples:THREE.Texture,scales:THREE.Texture){
   return {
-    fauna:{value:atlas},uLagoon:{value:ripples},uRipples:{value:ripples},uTime:{value:0},uDay:{value:1},uDusk:{value:0},
+    scales:{value:scales},fauna:{value:atlas},uLagoon:{value:ripples},uRipples:{value:ripples},uTime:{value:0},uDay:{value:1},uDusk:{value:0},
     uAmp:{value:.22},uFreq:{value:1.15},uTint:{value:new THREE.Color()},
     px:{value:840},uSun:{value:new THREE.Vector3()},
   };
@@ -120,8 +120,8 @@ function makeWhale(geo:THREE.BufferGeometry,uniforms:SeaUniforms,small:boolean,i
 
 // One render of the whales and fish supplies both the view through the
 // water and the submerged view. No mirrored camera or offscreen target.
-export function marineLife(atlas:THREE.Texture,ripples:THREE.Texture,small:boolean){
-  const uniforms=seaUniforms(atlas,ripples);
+export function marineLife(atlas:THREE.Texture,ripples:THREE.Texture,small:boolean,scales:THREE.Texture){
+  const uniforms=seaUniforms(atlas,ripples,scales);
   const group=new THREE.Group();
   const whale=whaleGeometry();
   const fish=schools(uniforms,small);

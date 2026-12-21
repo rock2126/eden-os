@@ -1,3 +1,4 @@
+import {parcel} from "./parcels";
 import {panelFinish,vinylSphere} from "./beachBall";
 import {beachBalls,sandCollider} from "./coastLayout";
 import {beachHeight} from "./terrain";
@@ -317,9 +318,10 @@ export function PhysicsWorldProps() {
         })}
 
         {/* Dynamically Built Custom 3D Houses */}
-        {builtStructures.map((b) => (
-          <CuboidCollider key={b.id} args={[2.65, 2.2, 2.35]} position={[b.posX, 2.2, b.posZ]} />
-        ))}
+        {builtStructures.map(b=>{
+          const {x,z,width,depth}=parcel(b.posX,b.posZ);
+          return <CuboidCollider key={b.id} args={[width/2,2.2,depth/2]} position={[x,2.2,z]}/>;
+        })}
       </RigidBody>
 
       <FirstPersonPhysicsPusher />

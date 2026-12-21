@@ -1,3 +1,4 @@
+import {turtle} from "./turtle";
 import {memo,useMemo,useEffect,useRef} from "react";
 import {useFrame,useThree} from "@react-three/fiber";
 import * as T from "three";
@@ -79,13 +80,15 @@ export const BlueWater=memo(function BlueWater(){
   const small=useThree(s=>s.size.width<=820);
   const cam=useThree(s=>s.camera);
   const light=useAtmosphere();
-  const ocean=useMemo(()=>marineLife(art.u.marine.value,art.u.tide.value,small),[art,small]);
+  const ocean=useMemo(()=>marineLife(art.u.marine.value,art.u.tide.value,small,art.u.wildlife.value),[art,small]);
   const shoal=useMemo(()=>{
     const site=drawing(art,reef,"星湾珊瑚礁");
     site.traverse(o=>o.layers.enable(9));
     return site;
   },[art]);
   useDrawing(shoal);
+  const visitor=useMemo(()=>turtle(art),[art]);
+  useDrawing(visitor.body);
   useEffect(()=>{
     const layers=cam.layers.mask;
     return ()=>{cam.layers.mask=layers;ocean.dispose()};
@@ -97,13 +100,15 @@ export const BlueWater=memo(function BlueWater(){
     const deep=y<-.75;
     camera.layers.set(deep?9:0);
     shoal.visible=(x+11.92)**2+(y+3)**2+(z-63.17)**2<(deep?43:21)**2;
+    visitor.body.visible=shoal.visible;
+    if(shoal.visible)visitor.swim(t);
     ocean.advance(t,gl,camera,light,amp,freq);
     art.u.washA.value.copy(ocean.pod[0].wash);
     art.u.washB.value.copy(ocean.pod[1].wash);
   },-.08);
   return <>
     <primitive object={ocean.group}/>
-    <primitive object={shoal}/>
+    <primitive object={shoal}/><primitive object={visitor.body}/>
     <Ship course="freight" speed={3.84} offset={.051} length={27.5} swatch={S.Freighter}/>
     <Ship course="freight" speed={3.84} offset={.548} length={21.7} swatch={S.Freighter}/>
     <Ship course="east" speed={4.3} offset={.246} length={13.86} swatch={S.Ferry}/>

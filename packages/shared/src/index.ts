@@ -10,6 +10,7 @@ import type { DailyPlanSlot, ResidentVisit } from "./dailyLife";
 export * from "./appearance";
 export * from "./lifecycle";
 export * from "./dailyLife";
+export * from "./motivation";
 export * from "./places";
 export * from "./geography";
 export * from "./households";

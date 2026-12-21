@@ -1,7 +1,7 @@
 import * as T from "three";
 import type {getAtmosphere} from "../Atmosphere";
 
-export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss","locks","wardrobe"] as const;
+export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss","locks","wardrobe","wildlife","districts","companions"] as const;
 export type Light=ReturnType<typeof getAtmosphere>;
 
 export const tones=/* glsl */`
@@ -59,7 +59,7 @@ const vertex=/* glsl */`
 const fragment=/* glsl */`
   ${tones}
   uniform sampler2D groundMap,fronts,shops,trees,boats,tide;
-  uniform sampler2D botany,rooms,mobility,marine,costume;
+  uniform sampler2D botany,rooms,mobility,marine,costume,wildlife,districts,companions;
   uniform float immersed;
   varying vec4 vPaint;
   varying float leafVisibility;
@@ -141,6 +141,18 @@ const fragment=/* glsl */`
     }else if(k==61.){
       c*=tile(groundMap,1.,vec2(3.),st).rgb;
       c+=vec3(.13,.28,.2)*texture2D(tide,st*.53).r;
+    }else if(k>=63.&&k<=65.){
+      c*=tile(wildlife,k-63.,vec2(2.),st).rgb;
+      shade=.797+.245*max(.0,light);
+    }else if(k>=66.&&k<74.){
+      vec3 facade=tile(districts,k-66.,vec2(4.,2.),st).rgb;
+      vec2 room=floor(st*vec2(2.,3.));
+      float warm=random(room+floor(.09*point.xz));
+      lamp=(smoothstep(.085,.26,facade.b-facade.r)*.72+smoothstep(.12,.43,facade.r-facade.b)*.53)
+        *smoothstep(.184,.561,warm);
+      c*=facade;
+    }else if(k>=74.&&k<=82.){
+      c*=tile(companions,k-74.,vec2(3.),st).rgb;
     }else if(k==31.){
       gl_FragColor=vec4(.073,.166,.389,c.r*(1.-.76*dark));
       return;
@@ -173,7 +185,7 @@ const fragment=/* glsl */`
 `;
 
 export function palette(maps:T.Texture[]){
-  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss,locks,wardrobe]=maps;
+  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss,locks,wardrobe,wildlife,districts,companions]=maps;
   for(const t of maps){
     t.colorSpace=T.NoColorSpace;
     t.anisotropy=2;
@@ -184,7 +196,8 @@ export function palette(maps:T.Texture[]){
     summer:{value:summer},ranges:{value:ranges},groundMap:{value:groundMap},fronts:{value:fronts},
     shops:{value:shops},trees:{value:trees},tide:{value:tide},boats:{value:boats},
     portraits:{value:portraits},costume:{value:costume},mobility:{value:mobility},marine:{value:marine},neighbors:{value:neighbors},botany:{value:botany},
-    locks:{value:locks},wardrobe:{value:wardrobe},
+    districts:{value:districts},companions:{value:companions},
+    wildlife:{value:wildlife},locks:{value:locks},wardrobe:{value:wardrobe},
     abyss:{value:abyss},rooms:{value:rooms},pitch:{value:pitch},
     washA:{value:new T.Vector4()},washB:{value:new T.Vector4()},
     sunward:{value:new T.Vector3(.679,.713,-.109).normalize()},skyTint:{value:new T.Vector3(.657,.838,.978)},

@@ -44,7 +44,7 @@ function AmbientCitizenAvatar({citizen,index,layout}:{citizen:AmbientCitizen;ind
     const state=useEdenStore.getState().snapshot;
     const y=getGroundHeight(body.x,body.z,state?.farmPlots,state?.mapSectors);
     body.y=THREE.MathUtils.damp(body.y,y,21,delta);
-    body.looking=body.wait?.49*Math.sin(clock.elapsedTime*2.34+index):body.turnRate*.097;
+    body.looking=body.wait?.49*Math.sin(clock.elapsedTime*2.34+index):body.turnRate*.063+(body.cornerLook??0);
     body.effort=citizen.errand==="jog"?1:0;
     speed.current=body.speed;
     obj.rotation.y=body.yaw;

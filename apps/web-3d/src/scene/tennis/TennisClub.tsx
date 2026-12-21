@@ -1,15 +1,18 @@
 import {memo,Suspense,useEffect,useMemo,useRef,useState} from "react";
 import {useGLTF} from "@react-three/drei";
 import {useFrame} from "@react-three/fiber";
-import {wardrobe,type ResidentAppearance} from "@eden/shared";
+import {COMMUNITY_COURT,wardrobe,type AgentProfile,type ResidentAppearance} from "@eden/shared";
 import * as THREE from "three";
+import {currentLook} from "../../residents";
+import {livePedestrians} from "../pedestrians";
+import {illustration} from "../anime/casting";
 import {useEdenStore} from "../../store";
 import {figure} from "../anime/actors";
 import {useArt} from "../anime/Illustration";
 import {Clubhouse} from "./Clubhouse";
 import {Racket,TennisBall} from "./Equipment";
 import {createAthlete} from "./pose";
-import {court,ballRadius,toCity,type Player} from "./rally";
+import {court,ballRadius,rallyDuration,toCity,type Player} from "./rally";
 import {silenceCourt,soundFrame} from "./courtAudio";
 import {basketTime,drillBall,nextBall,practicePosition,practiceTime,release,returnSmile,tableBall} from "./session";
 import {contactMap} from "./surfaces";
@@ -17,6 +20,14 @@ import {contactMap} from "./surfaces";
 const {clamp,smoothstep}=THREE.MathUtils;
 const {PI}=Math;
 const actors=["mei","shawn"] as const;
+export type ClubSession={players:[AgentProfile,AgentProfile];time:number;active:boolean};
+function worldPoint(p:THREE.Vector3,local:boolean){
+  if(local)return p.set(COMMUNITY_COURT.x+p.z,COMMUNITY_COURT.y+p.y,COMMUNITY_COURT.z-p.x);
+  return toCity(p);
+}
+function playClock(t:number,club?:ClubSession){
+  return practiceTime(club?club.time%rallyDuration:t);
+}
 
 function lookFor(id:Player):ResidentAppearance{
   const kit=id?wardrobe(3307117,"fern","#216a76","#ebe5d9"):
@@ -32,26 +43,34 @@ function Shade({map}:{map:THREE.Texture}){
   </mesh>;
 }
 
-function Athlete({id,map}:{id:Player;map:THREE.Texture}){
-  const name=actors[id];
+function Athlete({id,map,club}:{id:Player;map:THREE.Texture;club?:ClubSession}){
+  const guest=club?.players[id];
+  const look=useMemo(()=>guest?currentLook(guest):lookFor(id),[guest,id]);
+  const face=guest?illustration(look,guest):id?4:0;
+  const name=guest?actors[face&4?1:0]:actors[id];
   const scene=useGLTF("/anime/"+name+".glb",false,true).scene;
   const art=useArt();
   const {rig,body,focus,position}=useMemo(()=>{
-    const rig=figure(scene,art,lookFor(id),id?4:0,name,undefined,undefined,true);
+    const rig=figure(scene,art,look,face,name,undefined,undefined,true,!guest);
     rig.root.scale.setScalar(1);
-    rig.root.name=id?"Shawn":"Mei";
+    rig.root.name=guest?.name??(id?"Shawn":"Mei");
     return {rig,body:createAthlete(rig.body),focus:new THREE.Vector3(),position:new THREE.Vector3()};
-  },[scene,id,art,name]);
+  },[scene,id,art,name,look,face,guest]);
   const racket=useRef<THREE.Group>(null),shadows=useRef<THREE.Group>(null);
   const last=useRef(-1);
   useEffect(()=>()=>rig.dispose(),[rig]);
   useFrame(({camera,clock},delta)=>{
     if(!racket.current||!shadows.current)return;
     const time=clock.elapsedTime;
-    const session=practiceTime(time);
+    const session=playClock(time,club);
     const actor=practicePosition(id,session);
     const {p,x,z,yaw,voice,attention,blend}=actor;
-    const d2=camera.position.distanceToSquared(toCity(position.set(x,1,z)));
+    const d2=camera.position.distanceToSquared(worldPoint(position.set(x,1,z),!!club));
+    const resident=guest&&livePedestrians.get(guest.id);
+    if(club){
+      rig.root.visible=!!(club.active&&resident?.tennis?.playing);
+      if(!rig.root.visible)return;
+    }
     const dt=last.current<0?.3:Math.min(.36,Math.max(delta,time-last.current));
     if(dt<(d2>3400?.117:d2>1764?.053:0))return;
     last.current=time;
@@ -64,8 +83,9 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
     body.recover(actor,session,racket.current,rig.gait,dt);
     rig.shadow.update(d2);
     if(d2<530){
-      rig.vision.update();
-      const gaze=rig.vision.lookAt(toCity(focus.copy(body.eyes)));
+      const view=rig.vision.update();
+      if(resident){resident.eyeFrame=view;resident.eyeY=resident.headY=rig.headY}
+      const gaze=rig.vision.lookAt(worldPoint(focus.copy(body.eyes),!!club));
       rig.emotions.update(time,dt,attention?"talk":"idle",speed,
         {effort:.606*effort,energy:75,mood:74+21*attention,speaking:voice,interest:attention*(id?1:.642),
           responseSmile:returnSmile(id,session.rest)},undefined,gaze);
@@ -88,6 +108,7 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
   return <primitive object={rig.root} onClick={(event:import("@react-three/fiber").ThreeEvent<MouseEvent>)=>{
     const state=useEdenStore.getState();
     if(state.cameraMode==="first_person")return;
+    if(guest){event.stopPropagation();state.selectAgent(guest.id,true);return;}
     event.stopPropagation();
     if(state.cameraMode!=="tour"||state.scenicView!=="tennis")state.takeTour("tennis");
     state.setTennisCamera(name);
@@ -97,7 +118,7 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
   </primitive>;
 }
 
-function Practice(){
+export function Practice({club}:{club?:ClubSession}){
   const ball=useRef<THREE.Group>(null),shade=useRef<THREE.Group>(null);
   const spare=useRef<THREE.Group>(null);
   const map=useMemo(contactMap,[]);
@@ -107,10 +128,12 @@ function Practice(){
   useFrame(({camera,clock})=>{
     if(!ball.current||!shade.current||!spare.current)return;
     const time=clock.elapsedTime;
-    const session=practiceTime(time);
-    soundFrame(last.current,time,camera.position,right.set(1,0,0).applyQuaternion(camera.quaternion));
+    const session=playClock(time,club);
+    if(!club)soundFrame(last.current,time,camera.position,right.set(1,0,0).applyQuaternion(camera.quaternion));
     last.current=time;
     const {rest}=session;
+    if(club&&!club.active){ball.current.visible=shade.current.visible=spare.current.visible=false;return;}
+    ball.current.visible=shade.current.visible=true;
     const p=drillBall(ball.current.position,session);
     if(rest>basketTime){
       nextBall(p,rest,practicePosition(0,session));
@@ -128,7 +151,7 @@ function Practice(){
     pad.material.opacity=.73/(1+3.557*h);
   });
   return <>
-    <Athlete id={0} map={map}/><Athlete id={1} map={map}/>
+    <Athlete id={0} map={map} club={club}/><Athlete id={1} map={map} club={club}/>
     <group ref={spare}><TennisBall/></group>
     <group ref={ball}><TennisBall/></group><group ref={shade}><Shade map={map}/></group>
   </>;

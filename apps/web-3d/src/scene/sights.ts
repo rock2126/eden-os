@@ -61,6 +61,18 @@ export function sightAt(id:ScenicView,time:number,weather:MacroWeather,night:boo
   }
 }
 
+// Flat map coordinates do not encode elevation. Blend the pivot to the
+// attraction's deck as the pointer enters its footprint. Otherwise a
+// short map drag after riding the train can crop the entire rooftop.
+export function chartElevation(x:number,z:number){
+  const atWheel=Math.hypot(x-wheel.x,z-wheel.z);
+  const atRoof=Math.hypot(x-terrace.x,z-terrace.z-terrace.tableZ);
+  if(atWheel<34)return MathUtils.lerp(wheel.y,2.13,smoothstep(atWheel,5,34));
+  if(atRoof<15)return MathUtils.lerp(terraceY+1,2.13,smoothstep(atRoof,3,15));
+  if(x> -535&&x< -240&&Math.abs(z-metroZ)<12)
+    return MathUtils.lerp(platform+1,2.13,smoothstep(Math.abs(z-metroZ),3,12));
+}
+
 // Continuous framing for direct visits. None of these viewpoints changes
 // shot on a timer. The existing edited tour remains opt-in for spectators.
 export function liveFrame(id:ScenicView,t:number,weather:MacroWeather,night:boolean,aspect:number,eye:Vector3,aim:Vector3,lens:Lens){
@@ -202,7 +214,7 @@ export const sights:Sight[]=scenicKeys.map(id=>({
 const screen=new Vector3();
 const placed:Sight[]=[];
 let focus:ScenicView|undefined;
-const nearClip:Partial<Record<ScenicView,number>>={tennis:8,west:24,metro:11,gulls:5,reef:7,whales:17,deep:18};
+const nearClip:Partial<Record<ScenicView,number>>={tennis:8,west:13,metro:11,gulls:5,reef:7,whales:17,deep:18};
 export function placeSights(camera:Camera,time:number,weather:MacroWeather,night:boolean,w:number,h:number,interactive:boolean){
   placed.length=0;
   camera.updateMatrixWorld();
@@ -234,10 +246,16 @@ export function placeSights(camera:Camera,time:number,weather:MacroWeather,night
     screen.copy(position);
     if(!water&&below)screen.y=.118;
     screen.project(camera);
-    const x=(screen.x+1)*.5*w,y=(1-screen.y)*.5*h-17;
+    const x=(screen.x+1)*.5*w;
+    const initialY=(1-screen.y)*.5*h-17;
+    let y=initialY;
     let show=interactive&&(!water||below)&&d<380&&d>(nearClip[id]??6.65)&&screen.z<1&&screen.z>0&&
-      x>23&&x<w-23&&y>(mobile?130:97)&&y<h-(mobile?97:108);
-    if(show&&placed.some(other=>(other.px-x)**2+(other.py-y)**2<(mobile?39:36)**2))show=false;
+      x>23&&x<w-23&&y>48&&y<h-(mobile?97:108)&&!(x>w-72&&y<92);
+    if(show){
+      const gap=mobile?40:37;
+      while(y>46&&initialY-y<2*gap&&placed.some(o=>(o.px-x)**2+(o.py-y)**2<gap*gap))y-=gap;
+      if(y<46||placed.some(o=>(o.px-x)**2+(o.py-y)**2<gap*gap))show=false;
+    }
     if(spot.visible!==show||onScreen.hidden===show){
       onScreen.hidden=!show;
       spot.visible=show;
@@ -245,6 +263,7 @@ export function placeSights(camera:Camera,time:number,weather:MacroWeather,night
     if(!show)continue;
     if(Math.abs(x-spot.px)+Math.abs(y-spot.py)>.45){
       onScreen.style.transform="translate3d("+x.toFixed(1)+"px,"+y.toFixed(1)+"px,0)";
+      onScreen.style.setProperty("--tail",(6+initialY-y)+"px");
       spot.px=x;spot.py=y;
     }
     placed.push(spot);
