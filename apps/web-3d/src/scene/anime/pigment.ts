@@ -1,7 +1,7 @@
 import * as T from "three";
 import type {getAtmosphere} from "../Atmosphere";
 
-export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss"] as const;
+export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss","locks","wardrobe"] as const;
 export type Light=ReturnType<typeof getAtmosphere>;
 
 export const tones=/* glsl */`
@@ -25,6 +25,7 @@ const vertex=/* glsl */`
   attribute vec4 paint;
   uniform vec3 sunward;
   varying vec4 vPaint;
+  varying float leafVisibility;
   varying vec3 point;
   varying vec2 st;
   varying float light;
@@ -37,8 +38,16 @@ const vertex=/* glsl */`
     #endif
     point=(modelMatrix*p).xyz;
     light=dot(normalize(mat3(modelMatrix)*n),sunward);
+    leafVisibility=1.;
     if((paint.w>=17.&&paint.w<21.)||(paint.w>=32.&&paint.w<41.)){
       point.x-=normal.x;
+      float away=distance(cameraPosition.xz,point.xz);
+      float width=clamp(.59*normal.z,paint.w>37.?.983:.28,5.86);
+      leafVisibility=smoothstep(.483*width,width,away);
+      if(leafVisibility<.012){
+        gl_Position=vec4(2.,2.,2.,1.);
+        return;
+      }
       point.xz+=normalize(vec2(viewMatrix[0].x,viewMatrix[2].x))*normal.x;
       light=.55;
     }
@@ -53,6 +62,7 @@ const fragment=/* glsl */`
   uniform sampler2D botany,rooms,mobility,marine,costume;
   uniform float immersed;
   varying vec4 vPaint;
+  varying float leafVisibility;
   varying vec3 point;
   varying vec2 st;
   varying float light;
@@ -94,7 +104,7 @@ const fragment=/* glsl */`
       vec2 r=k<17.5?vec2(.004,.234):k<18.5?vec2(.237,.534):
         k<19.5?vec2(.538,.712):vec2(.718,.998);
       vec4 tree=texture2D(trees,vec2(mix(r.x,r.y,st.x),st.y));
-      if(tree.a<.40)discard;
+      if(tree.a<.403||leafVisibility<random(gl_FragCoord.xy))discard;
       shade=.936+.118*st.y;
       c*=tree.rgb;
     }else if(k<25.){
@@ -107,7 +117,7 @@ const fragment=/* glsl */`
       lamp=1.;
     }else if(k>=32.&&k<41.){
       vec4 plant=tile(botany,k-32.,vec2(3.),st);
-      if(plant.a<.42)discard;
+      if(plant.a<.42||leafVisibility<random(gl_FragCoord.xy))discard;
       shade=.871+.177*st.y;
       c*=plant.rgb;
     }else if(k>=41.&&k<47.){
@@ -163,7 +173,7 @@ const fragment=/* glsl */`
 `;
 
 export function palette(maps:T.Texture[]){
-  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss]=maps;
+  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss,locks,wardrobe]=maps;
   for(const t of maps){
     t.colorSpace=T.NoColorSpace;
     t.anisotropy=2;
@@ -174,6 +184,7 @@ export function palette(maps:T.Texture[]){
     summer:{value:summer},ranges:{value:ranges},groundMap:{value:groundMap},fronts:{value:fronts},
     shops:{value:shops},trees:{value:trees},tide:{value:tide},boats:{value:boats},
     portraits:{value:portraits},costume:{value:costume},mobility:{value:mobility},marine:{value:marine},neighbors:{value:neighbors},botany:{value:botany},
+    locks:{value:locks},wardrobe:{value:wardrobe},
     abyss:{value:abyss},rooms:{value:rooms},pitch:{value:pitch},
     washA:{value:new T.Vector4()},washB:{value:new T.Vector4()},
     sunward:{value:new T.Vector3(.679,.713,-.109).normalize()},skyTint:{value:new T.Vector3(.657,.838,.978)},

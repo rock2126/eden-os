@@ -1,4 +1,5 @@
 import * as T from "three";
+import {residentSeed,type ResidentAppearance} from "@eden/shared";
 import {features,skinTones} from "./casting";
 import {Forms,TAU,type Point} from "./forms";
 
@@ -39,32 +40,59 @@ function strip(g:Forms,m:number,n:number,fn:(s:number,t:number)=>void){
   }
 }
 
+// An integer jaw profile bounds the number of shared geometries even over
+// many generations. Both sides of the family contribute to the contour.
+export function jawProfile(id:number,look:ResidentAppearance,athlete=false){
+  if(athlete)return id===4?8:1;
+  const width=(line:string)=>residentSeed("jaw/"+line)%5;
+  const inherited=lerp(width(look.skin[0]),width(look.skin[1]),look.blend);
+  const extra=((look.seed>>>19)%5-2)*.16;
+  const child=id===10||id===11||id===14||id===15;
+  return Math.round(T.MathUtils.clamp((!child&&(id&4)?3.7:.05)+inherited*(child?.286:.861)+extra,0,8));
+}
+export const hairCells=[
+  0,1,3,2,6,5,3,6,8,1,0,5,8,7,0,5,
+  7,8,8,7,7,8,8,7,0,1,4,3,6,2,6,4
+];
 const forms=new Map<string,T.BufferGeometry>();
+function smoothRing(profile:Ring[],i:number):Ring{
+  const j=Math.floor(i),t=i-j;
+  const a=profile[Math.max(0,j-1)],b=profile[j],c=profile[Math.min(j+1,11)],d=profile[Math.min(j+2,11)];
+  return b.map((v,k)=>v+.5*t*(c[k]-a[k]+t*(2*a[k]-5*v+4*c[k]-d[k]+t*(3*(v-c[k])+d[k]-a[k])))) as Ring;
+}
 const light=new Set([3,11,18,16,17,19,20,21,22,23,29,8,12,13]);
 const brown=new Set([1,5,9,15,25,26,31]);
 export type Headwear="visor"|"hardhat"|"captain"|"none";
-export function sculpt(face:number,hat:Headwear,far=false){
-  const key=face+hat+Number(far);
+export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1){
+  const key=face+hat+Number(far)+"/"+(far?0:jaw);
   const previous=forms.get(key);
   if(previous)return previous;
   const g=new Forms(),male=!!(face&4),young=[10,11,14,15].includes(face);
-  const chin=male&&!young?square:round;
+  const short=male&&!young&&[4,7,12,20,23,28,30].includes(face);
+  const chin=round.map((row,i)=>row.map((v,j)=>lerp(v,square[i][j],(far?(male&&!young?6:1):jaw)/8)) as Ring);
   const tint=skinTones[face];
   const hair=light.has(face)?5:brown.has(face)?4:3;
   const curly=[2,6,9,11,15,16,17,18,22,25,29,31].includes(face);
   const bald=face===21;
   const silver=light.has(face)&&![3,11,29].includes(face);
   const back=silver?(face===13||face===16||face===20||face===23?0x877e84:0xd1c5ca):hair===5?0xffda98:hair===4?0x6a372b:0x241e28;
-  const n=far?9:36;
-  const rings=far?[chin[0],chin[2],chin[5],chin[7],chin[9],chin[11]]:chin;
+  const n=far?10:56;
+  const rings=far?[chin[0],chin[2],chin[5],chin[7],chin[9],chin[11]]:Array.from({length:34},(_,i)=>smoothRing(chin,i/3));
   strip(g,n,rings.length-1,(s,t)=>{
     const [y,r,f,b]=rings[Math.round(t*(rings.length-1))];
     const a=(s-.5)*TAU,c=cos(a);
     const x=sin(a)*r;
-    const nose=.0119*Math.exp(-(((y-.059)/.021)**2+(x/.018)**2))*Math.max(0,c);
-    const z=(b+f)*.5+(f-b)*.5*c+nose;
+    const bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
+    const bridge=.0067*bell(x/.012,(y-.077)/.036);
+    const nose=.0117*bell(x/.014,(y-.055)/.011);
+    const socket=-.0029*bell((Math.abs(x)-.0395)/.02,(y-.09)/.016);
+    const cheeks=.0047*bell((Math.abs(x)-.051)/.021,(y-.057)/.02);
+    const mouth=.0021*bell(x/.028,(y-.025)/.007);
+    const z=(b+f)*.5+(f-b)*.5*c+(bridge+nose+cheeks+socket+mouth)*Math.max(0,c);
     const [u,v]=portraitUV(face,x,y);
-    g.vertex([x,y,z],[sin(a),(y-.108)*4,c],1,tint,u,v);
+    const nx=sin(a)+Math.sign(x)*nose*29;
+    const lip=mouth*(y-.025)*3954;
+    g.vertex([x,y,z],[nx,(y-.084)*4+lip+nose*(y-.055)*2188,c],1,tint,u,v);
   });
   // The collar stays covered when a resident turns to look over a shoulder.
   g.post(0,-.058,.016,.046,.115,tint,.049,far?8:18,0);
@@ -82,28 +110,44 @@ export function sculpt(face:number,hat:Headwear,far=false){
     strip(g,far?9:48,far?3:10,(s,t)=>{
       const a=(s-.5)*TAU,c=cos(a),q=sin(a);
       const rim=male&&!young?.151:face===0?.125:.143;
-      const h=lerp(male?.022:-.019,rim,smoothstep(c,.157,.904));
+      const h=lerp(short?.044:male?.023:-.016,rim,smoothstep(c,.114,.853));
       const f=h+(.005*cos(locks*a)+.006*sin(6*a))*(far?0:1);
       const b=lerp(Math.asin(T.MathUtils.clamp((f-.103)/.132,-.984,.972)),PI*.5,t);
-      const r=(capped?.961:curly?1.12:1)+(far?0:(curly?.054:.017)*sin(a*locks+.8*sin(t*4.35))*cos(t*3.27));
+      const r=(capped?.961:short?.971:curly?1.107:1)+(far?0:(curly?.054:.017)*sin(a*locks+.8*sin(t*4.35))*cos(t*3.27));
       const x=sin(a)*cos(b)*.107*r;
       const z=.023+.123*c*cos(b)*r;
-      const y=.106+(capped?.101:.125)*sin(b)*r;
+      const y=.106+(capped?.103:short?.119:.125)*sin(b)*r;
       g.vertex([x,y,z],[q*cos(b),sin(b),c*cos(b)],hair,back,s*4,1-t);
     });
-    if(!far){
+    if(short&&!far&&!capped){
+      // Small tapered tips break up the forehead and the crown silhouette.
+      for(let i=0;i<26;i++){
+        const a=i*TAU/26;
+        const turn=.201+.063*sin(i*13);
+        const b=.56+.192*cos(a)+.049*sin(8*a);
+        strip(g,4,4,(s,t)=>{
+          const q=a+(s-.5)*.41*(1.-t*t)+turn*t;
+          const v=b+t*(.35+.151*cos(5*a));
+          const arc=.103+.01*t;
+          g.vertex([arc*cos(v)*sin(q),.099+(.119+.012*t)*sin(v),.023+.123*cos(q)*cos(v)],
+            [cos(v)*sin(q),sin(v),cos(q)*cos(v)],hair,back,s*.21,1-t);
+        });
+      }
+    }
+    if(!short&&!far){
       const bob=[1,3,8,9,16,17,19,24,25,26,27].includes(face);
       for(let j=0;j<(male?14:28);j++){
         const a=TAU*(j+.35)/(male?14:28),bang=cos(a)>.524;
         if(bang&&(male&&!young||face!==0&&Math.abs(sin(a))<.57))continue;
-        const length=bang?(face===0?.062:.053):male?.057:bob?.188:.083;
-        const base=bang?.164:.128;
+        const length=bang?(face===0?.057:.051):male?.104:bob?.208:.132;
+        const base=bang?.164:.157;
         strip(g,5,5,(s,t)=>{
           const k=a+(s-.5)*(male?.56:.346)*(1-t*t*.94)+.079*sin(t*2.46+j*.498);
-          const r=(bang?1.025:1.021)+(!capped&&curly?.094:0)+.053*sin(PI*t)-t*t*(bang?.004:.105);
+          const attach=smoothstep(t,0,.28);
+          const r=(bang?1.02:1.035)+(!capped&&curly?.091:0)+.063*sin(PI*t)-t*t*(bang?.005:.085)-.19*(1-attach);
           const y=base-length*(.84+.27*sin(2.33*j))*t;
           const p:Point=[sin(k)*.106*r,y,.019+cos(k)*.122*r];
-          g.vertex(p,[sin(k),t-.5,cos(k)],hair,back,s*.42,t);
+          g.vertex(p,[sin(k),t-.5,cos(k)],hair,back,(j+1.52*s)/7,.112+.883*t);
         });
       }
     }
@@ -121,6 +165,14 @@ export function sculpt(face:number,hat:Headwear,far=false){
         [u*.26,1,.09],6,color,s,t);
     });
     g.post(0,.242,.024,.009,.008,color,.006,8,6);
+    if(!far){
+      const stitch=gold?0xdb8114:0x4e5363;
+      for(let j=0;j<6;j++)for(let i=0;i<8;i++){
+        const a=(j+.5)*TAU/6;
+        const seam=(b:number):Point=>[sin(a)*.1226*cos(b),.123+.025*cos(a)+.12*sin(b),.017+cos(a)*.1376*cos(b)];
+        g.tube(seam(i*PI/16),seam((i+1)*PI/16),.00083,stitch,.00083,3,6,false);
+      }
+    }
   }
   const geometry=g.geometry();
   forms.set(key,geometry);

@@ -25,7 +25,7 @@ export function FramePacer({maxDpr}:{maxDpr:number}){
     const ac=new AbortController();
     const opt={passive:true,capture:true,signal:ac.signal};
     const move=(e:PointerEvent)=>{if(e.buttons)wake()};
-    for(const event of ["pointerdown","wheel","gesturechange","keydown","resize","eden:travel"])
+    for(const event of ["pointerdown","wheel","gesturechange","keydown","resize","eden:travel","eden:adjust"])
       window.addEventListener(event,wake,opt);
     window.addEventListener("pointermove",move,opt);
     document.addEventListener("visibilitychange",wake,opt);

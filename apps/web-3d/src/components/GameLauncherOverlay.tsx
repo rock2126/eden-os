@@ -4,10 +4,8 @@ import { ResidentPortrait } from "./ResidentPortrait";
 import { citizenCode } from "../residents";
 import { useEffect, useState } from "react";
 import {
-  CheckCircle2,
   Compass,
   Eye,
-  Loader2,
   Play,
   Sparkles,
   Sprout,
@@ -92,7 +90,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [gamePhase, enterWorld]);
 
-  // Stage 3: Cinematic Cut-In Transition ("entering" -> "playing")
+  // Hand off to direct manipulation as soon as the approach is readable.
   useEffect(() => {
     if (gamePhase !== "entering") return;
     const timer = window.setTimeout(() => {
@@ -106,9 +104,6 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
       } else if (mode.kind === "follow") {
         const name = useEdenStore.getState().snapshot?.agents.find((a) => a.id === mode.agentId)?.name ?? "居民";
         setToast(`🎯 已切入 ${name} 的实时模拟人生视角（拖拽鼠标可自由环顾）`, "success");
-      } else if(useEdenStore.getState().snapshot) {
-        setToast(window.innerWidth<=820 ? "单指平移 · 双指捏合缩放或旋转" :
-          "拖动平移 · 右键或 Shift 拖动旋转 · 滚轮或捏合缩放", "info");
       }
     }, 660);
     return () => window.clearTimeout(timer);
@@ -131,140 +126,19 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
 
   // Track the actual loading manager, first frame and connection separately.
   if (gamePhase === "booting") {
-    const stages=[
-      {label:total?`城市材质与人物模型  ${loaded} / ${total}`:"城市材质与人物模型",done:!loading&&sceneReady},
-      {label:"渲染第一帧城市场景",done:sceneReady},
-      {label:snapshot?`同步 ${snapshot.stats.activeAgents} 位活跃居民（在世 ${snapshot.stats.totalPopulation} · 先贤 ${snapshot.stats.ascendedAgents ?? 0}）`:allowPreview?"居民服务暂未连接，先进入城市预览":"连接居民与城市数据",done:!!snapshot},
-    ];
     const pct=Math.round(100*((total?Math.min(1,loaded/total):Number(sceneReady))+Number(sceneReady)+Number(!!snapshot))/3);
-    return (
-      <div
-        className="hud-scroll"
-        style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 85,
-          background:
-            "radial-gradient(circle at 50% 42%, rgba(14, 165, 233, 0.16), rgba(4, 7, 18, 0.88) 58%, rgba(2, 4, 12, 0.96))",
-          backdropFilter: "blur(10px)",
-          WebkitBackdropFilter: "blur(10px)",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          gap: 16,
-          padding: "max(24px, env(safe-area-inset-top)) clamp(16px, 5vw, 64px) max(24px, env(safe-area-inset-bottom))",
-        }}
-      >
-        {/* Top Engine Brand Strip */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, color: "#64748b" }}>
-          <span style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.14em" }}>EDEN ENGINE · REAL-TIME PHYSICS</span>
-          <span style={{ fontFamily: "var(--font-mono)" }}>EDEN CITY</span>
-        </div>
-
-        {/* Center Boot Emblem & Progressive Telemetry */}
-        <div
-          className="animate-in"
-          style={{
-            margin: "0 auto",
-            width: "min(560px, 92vw)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 20,
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-            <EdenMark size={62} />
-            <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 32, fontWeight: 900, letterSpacing: "0.08em", color: "#f8fafc" }}>
-                EDEN<span style={{ color: "#38bdf8" }}>OS</span>
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "#94a3b8", letterSpacing: "0.24em", marginTop: 4 }}>
-                星湾漫游 · 正在绘制城市
-              </div>
-            </div>
-          </div>
-
-          {/* Loading Progress Bar */}
-          <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
-              <span style={{ color: "#7dd3fc", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Loader2 size={12} className="spin-icon" />
-                {ready ? "正在进入伊甸城…" : "正在加载伊甸城…"}
-              </span>
-              <span style={{ fontFamily: "var(--font-mono)", fontWeight: 800, color: "#f8fafc" }}>{pct}%</span>
-            </div>
-            <div
-              style={{
-                width: "100%",
-                height: 6,
-                borderRadius: 999,
-                background: "rgba(15, 23, 42, 0.9)",
-                border: "1px solid rgba(56, 189, 248, 0.25)",
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  width: `${pct}%`,
-                  height: "100%",
-                  borderRadius: 999,
-                  background: "linear-gradient(90deg, #06b6d4, #6366f1, #ec4899)",
-                  boxShadow: "0 0 14px rgba(56, 189, 248, 0.65)",
-                  transition: "width 0.12s linear",
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Live Subsystem Boot Checklist */}
-          <div
-            className="hud-glass"
-            style={{
-              width: "100%",
-              borderRadius: 14,
-              padding: "13px 16px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            {stages.map((stage) => {
-              const done = stage.done;
-              return (
-                <div
-                  key={stage.label}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    fontSize: 12,
-                    color: done ? "#e2e8f0" : "#64748b",
-                    transition: "color 0.25s ease",
-                  }}
-                >
-                  {done ? (
-                    <CheckCircle2 size={14} color="#34d399" style={{ flexShrink: 0 }} />
-                  ) : (
-                    <Loader2 size={14} color="#38bdf8" className="spin-icon" style={{ flexShrink: 0 }} />
-                  )}
-                  <span>{stage.label}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Bottom Rotating Gameplay Tip */}
-        <div style={{ textAlign: "center", fontSize: 12, color: "#94a3b8", maxWidth: 680, margin: "0 auto" }}>
-          <span style={{ color: "#38bdf8", fontWeight: 700, marginRight: 6 }}>WORLD TIP</span>
-          {LOADING_TIPS[tipIndex]}
-        </div>
-      </div>
-    );
+    const phaseName=ready?"正在进入星湾":!sceneReady?"绘制城市与居民":!snapshot?"同步居民动态":"准备全景视角";
+    return <div className="arrival-screen">
+      <div className="arrival-mark"><EdenMark size={42}/> EDEN<span>OS</span></div>
+      <section>
+        <h1>星湾漫游</h1>
+        <div className="arrival-progress"><span>{phaseName}</span><strong>{pct}%</strong></div>
+        <progress aria-label="城市载入进度" value={pct} max={100}/>
+        <p>{LOADING_TIPS[tipIndex]}</p>
+      </section>
+    </div>;
   }
 
-  // === STAGE 3: CINEMATIC CUT-IN TRANSITION ===
   if (gamePhase === "entering") {
     const destText =
       pendingEntryMode.kind === "first_person"
@@ -316,7 +190,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
     );
   }
 
-  // === STAGE 2: LIVE 3D AAA GAME TITLE / HOME SCREEN ===
+  // Returning players can choose an entry point.
   const leadAgent = featuredAgents[0];
 
   return (

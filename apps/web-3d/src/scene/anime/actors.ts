@@ -13,7 +13,7 @@ import {fabricMotion,coastVertex,type Visitor} from "../coastMotion";
 import {cutNumber,type Duty} from "../duty";
 import {tones,type Palette} from "./pigment";
 import {features,skinTones} from "./casting";
-import {eyeY,eyeZ,spacing,sculpt,ponytail,type Headwear} from "./head";
+import {eyeY,eyeZ,spacing,sculpt,ponytail,jawProfile,hairCells,type Headwear} from "./head";
 
 const bodyVertex=/* glsl */`
   #include <common>
@@ -55,13 +55,14 @@ const headVertex=/* glsl */`
 `;
 const common=/* glsl */`
   ${tones}
-  uniform sampler2D costume;
+  uniform sampler2D costume,locks,wardrobe;
   varying vec2 st;
   varying vec3 n,point,rest;
-  vec3 cloth(float i,vec2 coords){
+  vec3 swatch(sampler2D sheet,float i,vec2 coords){
     vec2 pos=vec2(mod(i,3.),2.-floor(i/3.));
-    return textureGrad(costume,(pos+.026+.948*fract(coords))/3.,dFdx(coords)/3.,dFdy(coords)/3.).rgb;
+    return textureGrad(sheet,(pos+.026+.948*fract(coords))/3.,dFdx(coords)/3.,dFdy(coords)/3.).rgb;
   }
+  vec3 cloth(float i,vec2 coords){return swatch(costume,i,coords);}
   vec4 lightInk(vec3 color,float softness){
     vec3 norm=normalize(n);
     float lum=dot(norm,normalize(vec3(.578,.719,.432)));
@@ -76,13 +77,18 @@ const bodyFragment=/* glsl */`
   ${common}
   uniform vec3 skin,dye,trim;
   uniform vec4 effort;
-  uniform float pattern,role,kit;
+  uniform float pattern,role,kit,athlete,variation;
   void main(){
     vec3 color=skin;
     if(st.y>=.666666){
       float band=smoothstep(.011,.018,abs(rest.y-.132));
       color=mix(trim,vec3(1.,.987,.944),.71+.29*band);
       if(rest.y<.026)color=mix(vec3(.363,.301,.312),color,.56);
+      float cuffs=smoothstep(.16,.165,rest.y)*(1.-smoothstep(.169,.174,rest.y));
+      float edge=1.-smoothstep(.001,.003,abs(rest.y-.031));
+      color=mix(color,dye,.68*cuffs+.39*edge);
+      float lace=1.-smoothstep(.16,.32,abs(fract(52.*rest.z)-.5));
+      color*=1.-.127*lace*smoothstep(.05,.091,rest.z)*(1.-smoothstep(.107,.132,rest.y));
     }else if(st.x>=.5){
       bool lower=rest.y<.904-.021*cos(rest.x*24.)&&kit<.5;
       if(kit>.5)lower=st.y>.333333;
@@ -91,6 +97,28 @@ const bodyFragment=/* glsl */`
       vec3 film=cloth(cell,p);
       color=lower?trim*(.746+film.b*.514):dye*(.61+.544*film.g);
       if(!lower&&cell>=6.)color=mix(film,color,.362);
+      vec2 seamUV=vec2(.5+rest.x*1.61,lower?(rest.y-.356)*1.96:(rest.y-.842)*1.647);
+      float panel=lower?4.:3.;
+      if(athlete>.5)panel=lower?(athlete>1.5?3.:2.):athlete-1.;
+      else if(role==11.||role==12.)panel=8.;
+      else if(role==10.)panel=7.;
+      else if(role==1.)panel=6.;
+      vec3 thread=swatch(wardrobe,panel,seamUV);
+      if(athlete>.5){
+        color=mix(color,thread,lower?.693:.534);
+        if(lower&&athlete<1.5)color*=.87;
+        if(!lower&&athlete>1.5)color*=vec3(.779,.904,.958);
+        if(!lower){
+          float sleeve=smoothstep(.204,.223,abs(rest.x));
+          float cuff=1.-smoothstep(.003,.009,abs(rest.y-.94+.827*abs(rest.x)-.483));
+          color=mix(color,trim,sleeve*cuff*.46);
+        }
+      }else if(role==11.||role==12.)color=mix(color,thread,.64);
+      else if(role==10.||role==1.)color=mix(color,thread,.53);
+      else color*=.837+thread.g*(lower?.318:.22);
+      float seam=1.-smoothstep(.001,.004,abs(rest.y-.91));
+      color*=1.-.27*seam;
+      color*=.91+.121*variation;
       if(role>0.){
         bool apron=role==2.||role==3.||role==4.||role==5.||role==7.||role==8.;
         if(role==1.)color=mix(color,vec3(.966,.819,.806),.531);
@@ -115,7 +143,7 @@ const headFragment=/* glsl */`
   uniform sampler2D portrait;
   uniform vec2 cell;
   uniform vec4 feature,mood;
-  uniform float halfSpan,blink,speech;
+  uniform float halfSpan,blink,speech,hairSample,complexion;
   uniform vec2 look;
   uniform vec3 hair;
   uniform vec4 effort;
@@ -137,7 +165,11 @@ const headFragment=/* glsl */`
       p.x-=nearEye*look.x*.071;
       p.y+=nearEye*look.y*.061;
       p.y+=mood.y*.041*(1.-smoothstep(.019,.048,abs(eye+.079)))*(1.-smoothstep(.038,.13,abs(lid)));
-      vec3 tex=texture2D(portrait,(cell+vec2(p.x,1.-p.y))*.25).rgb;
+      vec3 tex=texture2D(portrait,(cell+clamp(vec2(p.x,1.-p.y),.012,.988))*.25).rgb;
+      // The highlight stays on the corneal bulge, just off the iris.
+      vec2 glint=vec2((abs(p.x-feature.x)-halfSpan)+.011*sign(x),p.y-feature.y+.012);
+      tex=mix(tex,vec3(1.,.986,.932),nearEye*(1.-smoothstep(.003,.007,length(glint)))*.63);
+      tex*=vec3(1.,.987,.976)*(.961+.064*complexion);
       float closure=blink*(1.-smoothstep(.037,.078,abs(eye)))*(1.-smoothstep(.045,.082,abs(lid)));
       tex=mix(tex,c,closure);
       tex=mix(tex,vec3(.17,.104,.114),closure*(1.-smoothstep(.002,.009,abs(eye-.01+lid*lid*4.6))));
@@ -152,10 +184,8 @@ const headFragment=/* glsl */`
       gl_FragColor=lightInk(c,.708);
       return;
     }else if(part>=3.&&part<6.){
-      vec3 sampleHair=cloth(part,vec2(st.x,1.-st.y));
-      float g=dot(sampleHair,vec3(.243,.643,.114));
-      if(part==5.&&c.b>.55&&c.r<.91)c=c*(.296+.971*g);
-      else c=mix(mix(c,sampleHair,.65),hair,.126);
+      vec3 sampleHair=swatch(locks,hairSample,vec2(st.x,1.-st.y));
+      c=mix(mix(c,sampleHair,.856),hair,hairSample>6.5?.034:.134);
       c*=.892+.116*smoothstep(.014,.143,rest.y);
     }else if(part==6.){
       c*=.827+.28*cloth(0.,st).g;
@@ -170,6 +200,7 @@ const rgb=(hex:number|string)=>{
 let tail:T.BufferGeometry|undefined;
 export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:number,type:string,visitor?:Visitor,uniform?:Uniform,athlete=false){
   const root=clone(source);
+  const jaw=jawProfile(face,look,athlete);
   const body=root.getObjectByName("Citizen") as T.SkinnedMesh;
   const low=root.getObjectByName("Distant") as T.SkinnedMesh;
   low.removeFromParent();
@@ -193,18 +224,19 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   if(!athlete&&!visitor){color.lerp(rgb(0xffeee5),.17);trim.lerp(rgb(0x293452),.594)}
   const thread=new T.ShaderMaterial({vertexShader:bodyVertex,fragmentShader:bodyFragment,uniforms:{
     ...art.u,effort:{value:response.state},uBind:{value:rest},uLag:{value:motion?.offset??new T.Vector4()},uForm:{value:motion?.shape??new T.Vector3()},
-    role,kit:{value:Number(kit)},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
+    role,kit:{value:Number(kit)},athlete:{value:athlete?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
   },defines:visitor?{COAST:1}:{},side:T.DoubleSide,toneMapped:false});
   body.material=thread;
   body.frustumCulled=false;
   const [cx,eyes,lips,,half,span]=features[face];
   const portrait=new T.ShaderMaterial({vertexShader:headVertex,fragmentShader:headFragment,uniforms:{
     ...art.u,effort:{value:response.state},portrait:face<16?art.u.portraits:art.u.neighbors,
+    hairSample:{value:hairCells[face]},complexion:{value:look.complexion},
     cell:{value:new T.Vector2(face%4,3-Math.floor((face%16)/4))},feature:{value:new T.Vector4(cx,eyes,lips,half)},
     halfSpan:{value:span},mood:{value:emotions.values},blink:emotions.blink,speech,look:{value:emotions.eyes},hair:{value:rgb(look.hair)}
   },side:T.DoubleSide,toneMapped:false});
   const hat:Headwear=uniform==="quay"?"hardhat":uniform?"captain":athlete&&face===0?"visor":"none";
-  const skull=new T.Mesh(sculpt(face,hat),portrait);
+  const skull=new T.Mesh(sculpt(face,hat,false,jaw),portrait);
   head.add(skull);
   const pillow=pillowContact(body,skull.geometry);
   const tie=face===0?tieMotion(head):undefined;
@@ -218,9 +250,9 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const headY=head.getWorldPosition(new T.Vector3()).y+eyeY*root.scale.y*head.scale.y;
   function animate(d2:number,time:number,dt:number,speed:number,duty:Duty="everyday"){
     const near=d2<630;
-    role.value=suit||cutNumber[duty];
+    role.value=suit||(duty==="office"?11:duty==="case"?12:cutNumber[duty]);
     body.geometry=near?full:low.geometry;
-    skull.geometry=sculpt(face,hat,!near);
+    skull.geometry=sculpt(face,hat,!near,jaw);
     motion?.update(dt);
     if(pony&&tie){
       tie.advance(dt,d2);

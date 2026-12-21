@@ -17,7 +17,7 @@ export function tree(g:Forms,s:S,x:number,y:number,z:number,h:number,tint=0xffff
   // upright trunks stay on the original walk and traffic collision points.
   for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
     const side=(u-.5)*width+dx;
-    g.vertex([x+side,y+h*v-.018*h,z],[side,0,1],s,tint,u,v);
+    g.vertex([x+side,y+h*v-.018*h,z],[side,0,h],s,tint,u,v);
   }
   g.tri(a,a+1,a+2);g.tri(a,a+2,a+3);
 }

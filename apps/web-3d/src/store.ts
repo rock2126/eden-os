@@ -86,6 +86,8 @@ interface EdenUIStore {
   portraitView: boolean;
   togglePortrait: () => void;
   scenicView: ScenicView;
+  directed:boolean;
+  toggleDirector:()=>void;
   westCamera:WestShot;
   canalCamera:RidingShot;
   setWestCamera:(shot:WestShot)=>void;
@@ -153,10 +155,12 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   cameraMode: "orbit",
   portraitView: false,
   scenicView:"whales",
+  directed:false,
+  toggleDirector:()=>set(s=>({directed:!s.directed,cameraFlyNonce:s.cameraFlyNonce+1})),
   westCamera:"auto",canalCamera:"auto",
   setWestCamera:westCamera=>set({westCamera}),setCanalCamera:canalCamera=>set({canalCamera}),
   tennisCamera:"director",
-  setTennisCamera:tennisCamera=>set({tennisCamera}),
+  setTennisCamera:tennisCamera=>set(s=>({tennisCamera,directed:false,cameraFlyNonce:s.cameraFlyNonce+1})),
   cameraPreset: "overview",
   cameraFlyTarget: null,
   cameraFlyNonce: 0,
@@ -303,10 +307,11 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
     pointerLocked:false,leftDrawerOpen:false,
   } : state),
   setCameraMode: (cameraMode) => set({ cameraMode, portraitView:false, pointerLocked: false }),
-  takeTour: (scenicView)=>set({
+  takeTour: (scenicView)=>set(s=>({
+    directed:false,tennisCamera:"director",cameraFlyNonce:s.cameraFlyNonce+1,
     scenicView,cameraMode:"tour",portraitView:false,pointerLocked:false,leftDrawerOpen:false,
     selectedAgentId:null,cameraFlyTarget:null,commandPaletteOpen:false,activeModal:null,
-  }),
+  })),
   flyToPreset: (cameraPreset) =>
     set((state) => {
       const preset = CAMERA_PRESETS[cameraPreset];

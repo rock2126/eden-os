@@ -1,4 +1,4 @@
-import {residentModels,residentSeed,type AgentProfile,type ResidentAppearance} from "@eden/shared";
+import {ADULT_AGE_YEARS,residentModels,residentSeed,type AgentProfile,type ResidentAppearance} from "@eden/shared";
 import type {Visitor} from "../coastMotion";
 import type {Uniform} from "../DockGear";
 
@@ -13,8 +13,8 @@ export function illustration(look:ResidentAppearance,person?:Identity,visitor?:V
   const female=person?.gender==="female"||person?.gender!=="male"&&familyWomen.has(look.model);
   const age=person?.ageYears??(uniform?38:30);
   const family=look.skin[look.blend>.5?1:0];
-  const key=residentSeed(family+"/"+look.seed+"/"+(person?.citizenNumber??""));
-  if(age<16)return (female?10:14)+(key&1);
+  const key=residentSeed(look.skin.join("/")+"/"+look.seed+"/"+(person?.citizenNumber??""));
+  if(age<ADULT_AGE_YEARS)return (female?10:14)+(key&1);
   if(age>=68){
     // Consecutive founders should keep distinct faces as they age.
     const g=(person?.citizenNumber??key)%5;

@@ -196,11 +196,6 @@ export function App() {
         state.takeTour(e.code==="Digit9"?"whales":"reef");
         return;
       }
-      if(state.cameraMode==="tour"&&(e.code==="BracketLeft"||e.code==="BracketRight")){
-        const n=scenicKeys.length;
-        state.takeTour(scenicKeys[(scenicKeys.indexOf(state.scenicView)+(e.code==="BracketLeft"?-1:1)+n)%n]);
-        return;
-      }
       const preset = PRESET_SHORTCUTS[e.code];
       if (preset) {
         state.flyToPreset(preset);

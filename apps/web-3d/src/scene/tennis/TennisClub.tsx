@@ -84,7 +84,13 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
     pads[2].scale.set(1.178,1.027,1);
     (pads[2] as THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial>).material.opacity=.29;
   },-.32);
-  return <primitive object={rig.root}>
+  return <primitive object={rig.root} onClick={(event:import("@react-three/fiber").ThreeEvent<MouseEvent>)=>{
+    const state=useEdenStore.getState();
+    if(state.cameraMode==="first_person")return;
+    event.stopPropagation();
+    if(state.cameraMode!=="tour"||state.scenicView!=="tennis")state.takeTour("tennis");
+    state.setTennisCamera(name);
+  }}>
     <group ref={racket}><Racket shawn={!!id}/></group>
     <group ref={shadows}><Shade map={map}/><Shade map={map}/><Shade map={map}/></group>
   </primitive>;

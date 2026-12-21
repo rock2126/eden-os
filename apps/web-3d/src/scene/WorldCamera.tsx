@@ -1,3 +1,4 @@
+import {Arrival,clearView,liveFrame,placeSights,trackSubject,sightAtPixel,highlightSight} from "./sights";
 import {viewPosition} from "./anime/chart";
 import {useEffect,useMemo,useRef} from "react";
 import {useFrame,useThree} from "@react-three/fiber";
@@ -10,13 +11,12 @@ import {PortraitTracker,portraitFrame} from "./portraitCamera";
 import {livePedestrians,type Walkways} from "./pedestrians";
 import {resetLens,tourFrame} from "./tourCamera";
 import {fishingTrip} from "./seamanship";
-import {bindPanorama,Panorama} from "./panorama";
-import {opticalFocus} from "./lensFocus";
+import {bindPanorama,Panorama,type CameraAction} from "./panorama";
 
 export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:boolean}) {
   const { camera, size } = useThree();
   const controls=useMemo(()=>new Panorama(camera as THREE.PerspectiveCamera),[camera]);
-  const manual=useRef(false);
+  const manual=useRef<number>();
   const gamePhase = useEdenStore((s) => s.gamePhase);
   const pendingEntryMode = useEdenStore((s) => s.pendingEntryMode);
   const snapshot = useEdenStore((s) => s.snapshot);
@@ -25,11 +25,16 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
   const scenicView=useEdenStore(s=>s.scenicView);
   const portrait=useEdenStore(s=>s.cameraMode==="follow"&&s.portraitView&&!!s.selectedAgentId);
   const lastTour=useRef("");
+  const directed=useEdenStore(s=>s.directed);
+  const journey=useMemo(()=>({
+    key:-1,hand:false,prepared:false,arriving:false,arrival:new Arrival(),
+    anchor:new THREE.Vector3(),next:new THREE.Vector3(),delta:new THREE.Vector3()
+  }),[]);
   const west=useEdenStore(s=>s.westCamera);
   const riding=useEdenStore(s=>s.canalCamera);
   const tennisCamera=useEdenStore(s=>s.tennisCamera);
   const lens=useRef(resetLens());
-  const cityView=cameraMode==="tour"&&scenicView==="city";
+  const cityView=cameraMode==="tour"&&scenicView==="city"&&directed;
   const birdView=scenicView==="gulls";
   const {night}=useAtmosphere();
   useEffect(()=>{
@@ -39,18 +44,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
   },[cityView,camera]);
   const railView=cameraMode==="tour"&&scenicView==="metro";
   const bayView=cameraMode==="tour"&&(scenicView==="canal"||scenicView==="west");
-  useEffect(()=>{
-    if(!railView&&!bayView)return;
-    const previous=camera.far;
-    camera.far=railView?212:293;
-    camera.updateProjectionMatrix();
-    return ()=>{camera.far=previous;camera.updateProjectionMatrix()};
-  },[railView,bayView,camera]);
   const canvas=useThree(s=>s.gl.domElement);
-  useEffect(()=>{
-    if(cameraMode!=="tour")return;
-    lens.current={...resetLens(),selected:tennisCamera,west,riding};
-  },[canvas,cameraMode,scenicView,tennisCamera,west,riding]);
   const cameraPreset = useEdenStore((s) => s.cameraPreset);
   const cameraFlyTarget = useEdenStore((s) => s.cameraFlyTarget);
   const cameraFlyNonce = useEdenStore((s) => s.cameraFlyNonce);
@@ -166,32 +160,64 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
   useEffect(()=>controls.bounds(snapshot?.mapSectors),[controls,snapshot?.mapSectors]);
   useEffect(()=>{
     if(cameraMode==="first_person"||gamePhase!=="playing")return;
-    function begin(){
+    function begin(action:CameraAction="pan"){
       const state=useEdenStore.getState();
       if(state.activeModal||state.commandPaletteOpen||state.cameraMode==="first_person")return false;
       isFlying.current=false;
+      if(state.cameraMode==="tour"&&action!=="pan"){
+        // Dollying and orbiting keep the moving subject. A translational
+        // drag instead releases it at the current pose, even mid-flight.
+        if(!journey.hand)journey.prepared=false;
+        controls.tracking=true;
+        if(state.directed)useEdenStore.setState({directed:false});
+        journey.hand=true;
+        journey.arriving=false;
+        return true;
+      }
+      controls.tracking=false;
       if(state.cameraMode!=="orbit"){
-        manual.current=state.cameraMode==="tour";
+        manual.current=state.cameraMode==="tour"?state.cameraFlyNonce:undefined;
         lastTour.current="";
         state.setCameraMode("orbit");
       }
       return true;
     }
-    const unbind=bindPanorama(canvas,controls,{begin,reset:()=>useEdenStore.getState().flyToPreset("overview")});
+    function locate(x:number,y:number){
+      const id=sightAtPixel(x,y);
+      const st=useEdenStore.getState();
+      if(!id||st.activeModal||st.commandPaletteOpen||st.cameraMode!=="orbit")return false;
+      st.takeTour(id);
+      return true;
+    }
+    function hover(e:PointerEvent){
+      if(!e.buttons)highlightSight(e.clientX,e.clientY);
+    }
+    function adjust(e:Event){
+      const action=(e as CustomEvent<string>).detail;
+      if(!begin(action==="north"?"rotate":action==="release"?"pan":"zoom"))return;
+      if(action==="north")controls.faceNorth();
+      if(action==="in"||action==="out")controls.zoom(action==="in"?.698:1.437);
+    }
+    const unbind=bindPanorama(canvas,controls,{begin,pick:locate,reset:()=>useEdenStore.getState().flyToPreset("overview")});
     function travel(e:Event){
       if(!begin())return;
       const {x,z}=(e as CustomEvent<{x:number;z:number}>).detail;
       if(Number.isFinite(x)&&Number.isFinite(z))controls.moveTo(x,z);
     }
     window.addEventListener("eden:travel",travel);
+    window.addEventListener("eden:adjust",adjust);
+    canvas.addEventListener("pointermove",hover,{passive:true});
     return ()=>{
       unbind();
       window.removeEventListener("eden:travel",travel);
+      window.removeEventListener("eden:adjust",adjust);
+      canvas.removeEventListener("pointermove",hover);
     };
-  },[canvas,controls,gamePhase,cameraMode==="first_person"]);
+  },[canvas,controls,gamePhase,journey,cameraMode==="first_person"]);
 
-  useFrame(()=>{
-    if(gamePhase!=="playing"||cameraMode!=="orbit")return;
+  useFrame(({clock})=>{
+    if(cleanView||gamePhase!=="playing"||(cameraMode!=="orbit"&&cameraMode!=="tour"))return;
+    placeSights(camera,clock.elapsedTime,snapshot?.cityState?.activeWeather??"clear",night,size.width,size.height,cameraMode==="orbit");
     const {x,z}=controls.target;
     const yaw=Math.atan2(x-camera.position.x,camera.position.z-z);
     if(Math.abs(x-viewPosition.x)+Math.abs(z-viewPosition.z)<.041&&Math.abs(yaw-viewPosition.yaw)<.004)return;
@@ -202,9 +228,13 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
   // Trigger smooth cinematic fly-to whenever the user selects a preset or clicks a 3D landmark/building/resident
   useEffect(() => {
     if (cameraMode === "first_person"||cameraMode==="tour") return;
-    if(manual.current){
-      manual.current=false;
-      return;
+    if(journey.key===cameraFlyNonce&&lastTour.current)return;
+    // A gesture hands over the actual pose once. Explicit flights receive
+    // a new nonce, so later Home or room requests are never swallowed.
+    if(manual.current!=null){
+      const takeover=manual.current===cameraFlyNonce;
+      manual.current=undefined;
+      if(takeover)return;
     }
     if (cameraFlyTarget && cameraFlyTarget.pos !== CAMERA_PRESETS[cameraPreset].pos) {
       desiredCam.set(...cameraFlyTarget.pos);
@@ -224,6 +254,10 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
   }, [cameraPreset, cameraFlyTarget, cameraFlyNonce, desiredCam, desiredTarget, isPortrait, cameraMode === "first_person",cameraMode==="tour"]);
 
   useFrame(({ clock }, delta) => {
+    // React may still be committing the previous tour or portrait after
+    // the native pointer handler has switched modes. Do not let its last
+    // frame reset the newly acquired radius, target or underwater layer.
+    if(useEdenStore.getState().cameraMode!==cameraMode)return;
     const dt = Math.min(0.05, delta);
 
     // Stage 1 & 2: Live Cinematic Aerial Establishing Orbit behind Boot / Game Title Screen
@@ -250,29 +284,58 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
 
     if(cameraMode==="tour"){
       isFlying.current=false;
-      tourFrame(scenicView,clock.elapsedTime,snapshot?.cityState.activeWeather??"clear",isPortrait,desiredCam,desiredTarget,lens.current,size.width/size.height,night);
-      if(cityView){
-        const shot=lens.current.shot;
-        const zoom=isPortrait?1:shot==="view"?.702:shot==="east"||shot==="west"?1.17:1;
-        if(camera.zoom!==zoom){camera.zoom=zoom;camera.updateProjectionMatrix()}
+      const t=clock.elapsedTime,sky=snapshot?.cityState?.activeWeather??"clear";
+      const aspect=size.width/size.height;
+      const entering=journey.key!==cameraFlyNonce||!lastTour.current;
+      if(entering){
+        journey.key=cameraFlyNonce;
+        journey.hand=journey.prepared=false;
+        controls.tracking=false;
+        lens.current={...resetLens(),selected:tennisCamera,west,riding};
       }
-      const cut=scenicView==="tennis"||cityView||birdView||bayView?scenicView+lens.current.shot:scenicView;
-      const alpha=lastTour.current!==cut||scenicView==="metro"||cityView||birdView||bayView?1:1-Math.exp(-dt*(scenicView==="fishing"?5.7:13.8));
-      camera.position.lerp(desiredCam,alpha);
-      lookAtVec.lerp(desiredTarget,alpha);
-      camera.lookAt(lookAtVec);
-      controls.target.copy(lookAtVec);
+      if(journey.hand){
+        // Follow translation only. User-controlled azimuth, tilt, distance
+        // and lens centre are independent of any later broadcast cuts.
+        trackSubject(scenicView,t,sky,night,journey.next,lens.current);
+        if(journey.prepared)controls.carry(journey.delta.subVectors(journey.next,journey.anchor));
+        journey.anchor.copy(journey.next);
+        journey.prepared=true;
+        controls.step(dt);
+        clearView(scenicView,camera.position,controls.target);
+        camera.lookAt(controls.target);
+        return;
+      }
+      if(directed)tourFrame(scenicView,t,sky,isPortrait,desiredCam,desiredTarget,lens.current,aspect,night);
+      else liveFrame(scenicView,t,sky,night,aspect,desiredCam,desiredTarget,lens.current);
+      const shot=lens.current.shot;
+      const zoom=!cityView||isPortrait?1:shot==="view"?.702:shot==="east"||shot==="west"?1.17:1;
+      if(camera.zoom!==zoom){camera.zoom=zoom;camera.updateProjectionMatrix()}
+      const cut=directed&&(scenicView==="tennis"||cityView||birdView||bayView||railView)?scenicView+shot:scenicView;
+      if(entering){
+        journey.arrival.begin(camera.position,controls.target,desiredCam);
+        journey.arriving=true;
+      }
+      if(journey.arriving){
+        journey.arriving=journey.arrival.advance(dt,camera.position,controls.target,desiredCam,desiredTarget);
+      }
+      if(!journey.arriving){
+        const directCut=directed&&(lastTour.current!==cut||cityView||birdView||bayView||railView);
+        const alpha=directCut||scenicView==="metro"?1:1-Math.exp(-dt*(scenicView==="fishing"?6.5:15.2));
+        camera.position.lerp(desiredCam,alpha);
+        controls.target.lerp(desiredTarget,alpha);
+      }
       controls.update();
-      opticalFocus.distance=camera.position.distanceTo(lookAtVec);
       lastTour.current=cut;
       return;
     }
+    controls.tracking=false;
     if(cameraMode==="first_person"){lastTour.current="";return;}
     if(lastTour.current){
       // Cut back from the ocean so the return path cannot cross the seabed
       // or an intervening building. Ordinary in-city transitions still fly.
       lastTour.current="";
       if(cameraMode==="follow"&&selectedAgentId)followResident(selectedAgentId,clock.elapsedTime);
+      else if(journey.key===cameraFlyNonce){isFlying.current=false;return;}
       else if(!isFlying.current){
         desiredCam.set(...CAMERA_PRESETS[cameraPreset].pos);
         desiredTarget.set(...CAMERA_PRESETS[cameraPreset].target);
@@ -296,7 +359,6 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
             camera.fov=shot.fov;
             camera.updateProjectionMatrix();
           }
-          opticalFocus.distance=shot.depth;
           return;
         }
       }
