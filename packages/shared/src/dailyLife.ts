@@ -94,7 +94,7 @@ export function eveningMeetings(people: AgentProfile[], links: RelationshipRecor
     const married=rel?.stage==="married";
     const exclusive=(id:string,peer:string)=>!partners.has(id)||partners.get(id)===peer;
     const committed=partners.get(left)===right;
-    const date=!family && rel?.stage!=="ex" && affinity>=56 &&
+    const date=!family && rel?.stage!=="ex" && rel?.stage!=="widowed" && affinity>=56 &&
       exclusive(left,right)&&exclusive(right,left)&&
       adultResident(a,day*WORLD_DAY_MS)&&adultResident(b,day*WORLD_DAY_MS)&&
       datePreference(a,b,day,married)&&datePreference(b,a,day,married);

@@ -48,7 +48,7 @@ export async function ensureCivilizationSeeded(env: Env): Promise<void> {
   if (!state) {
     await env.DB.prepare(
       `INSERT OR IGNORE INTO city_state (id, mayor_agent_id, bounty_tax_rate, ubi_payout_credits, birth_subsidy_credits, active_weather, active_macro_title, macro_expires_at, updated_at)
-       VALUES (1, 'agent-orion', 0.05, 40, 60, 'clear', '风和日丽：星湾海岸算力平稳运转', 0, ?)`
+       VALUES (1, 'agent-orion', 0.05, 40, 120, 'clear', '风和日丽：星湾海岸算力平稳运转', 0, ?)`
     )
       .bind(now)
       .run();
@@ -506,7 +506,7 @@ export async function marryOrDivorce(
       throw new Error(`伦理限制：${agentA.name} 与 ${agentB.name} 为${describeKinshipBlock(kinshipBlock)}（近亲属），禁止登记结婚`);
     }
     const isMarryAdult = (p: AgentProfile) =>
-      isAdultAge(p.ageYears, p.traits.isHumanAvatar) && (p.ageTicks !== 120 || adultResident(p, now));
+      isAdultAge(p.ageYears, p.traits.isHumanAvatar) && adultResident(p, now);
     if (!isMarryAdult(agentA) || !isMarryAdult(agentB)) {
       throw new Error(
         `未成年保护：需年满 ${ADULT_AGE_YEARS} 岁方可登记结婚（当前 ${agentA.name} ${agentA.ageYears}岁，${agentB.name} ${agentB.ageYears}岁）`
@@ -685,7 +685,8 @@ export async function loadCivilizationData(env: Env): Promise<{
       mayorName: cityRow?.mayor_name ? String(cityRow.mayor_name) : "Orion",
       bountyTaxRate: Number(cityRow?.bounty_tax_rate ?? 0.05),
       ubiPayoutCredits: Number(cityRow?.ubi_payout_credits ?? 40),
-      birthSubsidyCredits: Number(cityRow?.birth_subsidy_credits ?? 60),
+      birthSubsidyCredits: Number(cityRow?.birth_subsidy_credits ?? 120),
+      memorialFundCredits: Number(cityRow?.memorial_fund_credits ?? 0),
       activeWeather: (cityRow?.active_weather as MacroWeather) ?? "clear",
       activeMacroTitle: String(cityRow?.active_macro_title ?? "风和日丽：星湾海岸算力平稳运转"),
       macroExpiresAt: Number(cityRow?.macro_expires_at ?? 0),

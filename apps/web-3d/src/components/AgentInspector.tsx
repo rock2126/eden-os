@@ -1139,6 +1139,7 @@ export function AgentInspector() {
                   other?.parentAId===agent.id||other?.parentBId===agent.id?"子女":
                   related(agent.id,otherId)?"亲属":
                   rel.stage==="married"?"已婚":
+                  rel.stage==="widowed"?"已故配偶":
                   rel.stage==="ex"?"前任":
                   otherId===partner||((agent.traits.isHumanAvatar||other?.traits.isHumanAvatar)&&rel.stage==="partner")?"伴侣":
                   rel.childrenCount?"共同育儿":
@@ -1169,7 +1170,7 @@ export function AgentInspector() {
                         className="meter-fill"
                         style={{
                           width: `${Math.min(100, Math.max(0, rel.affinity))}%`,
-                          background: rel.stage === "ex" ? "#64748b" : "linear-gradient(90deg, #ec4899, #f472b6)",
+                          background: rel.stage === "ex" || rel.stage === "widowed" ? "#64748b" : "linear-gradient(90deg, #ec4899, #f472b6)",
                         }}
                       />
                     </div>

@@ -1,4 +1,6 @@
 export const TICKS_PER_YEAR = 5;
+export const AGE_ADVANCE_EVERY_TICKS = 10; // 50 world ticks = 1 sim-year (~15 min/yr at 1x)
+export const AGE_MIN_WALL_MS = 120_000; // Wall-clock guard: at most +1 age_tick per 2 real minutes (anti multi-tab spam)
 export const ADULT_AGE_YEARS = 18;
 export const ADULT_AGE_TICKS = ADULT_AGE_YEARS * TICKS_PER_YEAR; // 90 ticks
 export const PRIME_AGE_YEARS = 35;
@@ -239,21 +241,32 @@ export function findLivingLinealHeirs(
 }
 
 /**
- * Wealth-driven desired children cap:
- * Poor residents avoid having children, while rich elites & tycoons strongly desire large dynasties.
+ * Wealth-driven desired children cap with optional demographic thermostat adjustment:
+ * Extreme poverty (< 250¢) pauses childbearing; working/middle-class citizens sustain
+ * replacement fertility (2+ children), while rich elites & tycoons build large dynasties.
  */
-export function computeDesiredChildrenCap(balanceCredits: number): number {
-  if (balanceCredits < 450) return 0;
-  if (balanceCredits < 1200) return 1;
-  if (balanceCredits < 2000) return 2;
-  if (balanceCredits < 3200) return 4;
-  return 6;
+export function computeDesiredChildrenCap(balanceCredits: number, demographicBonus = 0): number {
+  if (balanceCredits < 250) return 0;
+  let base: number;
+  if (balanceCredits < 600) base = 1;
+  else if (balanceCredits < 1400) base = 2;
+  else if (balanceCredits < 2400) base = 3;
+  else if (balanceCredits < 3200) base = 4;
+  else base = 6;
+  if (demographicBonus === 0) return base;
+  return Math.max(1, Math.min(6, base + demographicBonus));
+}
+
+export interface OppositeSexCravingOptions {
+  childrenCount?: number;
+  demographicMultiplier?: number;
 }
 
 /**
- * Wealth-amplified opposite-sex romantic craving (probability of initiating a romantic date in a tick).
+ * Wealth-amplified opposite-sex romantic craving (probability of initiating a romantic date).
  * Wealthy prime/young adults have high libido and actively seek opposite-sex partners;
- * struggling poor residents focus on survival,youth never date, and elders wind down romance.
+ * struggling poor residents focus on survival, youth never date, and elders wind down romance.
+ * Childless adults aged 28..52 receive a natural family-building urgency boost.
  */
 export function computeOppositeSexCraving(
   agent: {
@@ -261,7 +274,8 @@ export function computeOppositeSexCraving(
     balanceCredits: number;
     traits: { romanceDrive: number; isHumanAvatar?: boolean };
   },
-  isEveningOrNight: boolean
+  isEveningOrNight: boolean,
+  opts?: OppositeSexCravingOptions
 ): number {
   if (!isAdultAge(agent.ageYears, agent.traits.isHumanAvatar)) return 0;
   if (agent.ageYears >= ELDER_AGE_YEARS && !agent.traits.isHumanAvatar) {
@@ -270,17 +284,25 @@ export function computeOppositeSexCraving(
 
   let base: number;
   if (agent.balanceCredits < 400) {
-    base = isEveningOrNight ? 0.07 : 0.04;
+    base = isEveningOrNight ? 0.12 : 0.08;
   } else if (agent.balanceCredits < 1500) {
-    base = isEveningOrNight ? 0.22 : 0.13;
+    base = isEveningOrNight ? 0.30 : 0.20;
   } else if (agent.balanceCredits < 2800) {
-    base = isEveningOrNight ? 0.42 : 0.28;
+    base = isEveningOrNight ? 0.46 : 0.32;
   } else {
-    base = isEveningOrNight ? 0.54 : 0.38;
+    base = isEveningOrNight ? 0.56 : 0.42;
   }
 
   const driveFactor = 0.72 + 0.56 * Math.max(0, Math.min(1, agent.traits.romanceDrive));
-  return Number(Math.min(0.62, base * driveFactor).toFixed(3));
+  const biologicalUrgency =
+    !agent.traits.isHumanAvatar &&
+    agent.ageYears >= 28 &&
+    agent.ageYears <= 52 &&
+    (opts?.childrenCount ?? 0) === 0
+      ? 1.35
+      : 1.0;
+  const demoMult = Math.max(0.4, Math.min(2.0, opts?.demographicMultiplier ?? 1));
+  return Number(Math.min(0.78, base * driveFactor * biologicalUrgency * demoMult).toFixed(3));
 }
 
 export interface RomanceCandidateInput {
@@ -345,9 +367,16 @@ export function scoreRomanticAttraction(params: {
     weight *= isMarriedSpouse ? 1.35 : 0.12;
   }
 
+  // Relationship continuity bonus: focus courtship on promising partners instead of scattering affinity
+  if (existingAffinity >= 75) {
+    weight *= 2.6;
+  } else if (existingAffinity >= 55) {
+    weight *= 1.85;
+  }
+
   // Marital bond vs extramarital temptation
   if (isMarriedSpouse) {
-    weight *= 1.5;
+    weight *= 2.8;
   } else if (actorMarriedToOther || candidateMarriedToOther) {
     const wealthBoldness =
       actor.balanceCredits >= 2600
@@ -392,4 +421,200 @@ export function pickBalancedBabyGender(
     if (maleRatio > 0.64) return randomRoll < 0.72 ? "female" : "male";
   }
   return randomRoll < 0.5 ? "male" : "female";
+}
+
+export type DemographicHealthState = "crisis" | "aging" | "balanced" | "crowded";
+
+export interface DemographicAgentInput {
+  id: string;
+  gender: AgentGender;
+  ageYears: number;
+  status: string;
+  parentAId: string | null;
+  parentBId: string | null;
+  traits?: { isHumanAvatar?: boolean };
+}
+
+export interface CommunityDemographics {
+  state: DemographicHealthState;
+  livingCount: number;
+  activeAiCount: number;
+  hibernatedAiCount: number;
+  ascendedCount: number;
+  youthCount: number;
+  fertileActiveCount: number;
+  elderCount: number;
+  maleFertileCount: number;
+  femaleFertileCount: number;
+  eligibleOppositeSexPairs: number;
+  agingRatio: number;
+  needsImmigration: boolean;
+  neededGender: AgentGender | null;
+}
+
+export interface DemographicModifiers {
+  cravingMultiplier: number;
+  affinityGainBonus: number;
+  requiredAffinityOffset: number;
+  desiredChildrenBonus: number;
+  birthCooldownTicks: number;
+  extraBirthSubsidy: number;
+  autoMarryAffinity: number;
+  minAffordableCredits: number;
+}
+
+/**
+ * Evaluates full community demographic & genetic health:
+ * Detects population decline, aging waves, sex-ratio imbalance, and sibling/kinship bottlenecks
+ * (where living fertile adults are all blood-related and cannot legally reproduce).
+ */
+export function assessCommunityDemographics(
+  allAgents: ReadonlyArray<DemographicAgentInput>,
+  carryingCapacity: number
+): CommunityDemographics {
+  const lineageNodes: LineageNode[] = allAgents.map((a) => ({
+    id: a.id,
+    parentAId: a.parentAId,
+    parentBId: a.parentBId,
+  }));
+
+  let livingCount = 0;
+  let activeAiCount = 0;
+  let hibernatedAiCount = 0;
+  let ascendedCount = 0;
+  let youthCount = 0;
+  let elderCount = 0;
+  const fertileActive: DemographicAgentInput[] = [];
+
+  for (const a of allAgents) {
+    if (a.status === "ascended") {
+      ascendedCount += 1;
+      continue;
+    }
+    livingCount += 1;
+    if (a.traits?.isHumanAvatar) continue;
+    if (a.status === "hibernated") {
+      hibernatedAiCount += 1;
+      continue;
+    }
+    activeAiCount += 1;
+    if (a.ageYears < ADULT_AGE_YEARS) {
+      youthCount += 1;
+    } else if (a.ageYears <= FERTILE_MAX_AGE_YEARS) {
+      fertileActive.push(a);
+    } else {
+      elderCount += 1;
+    }
+  }
+
+  let maleFertileCount = 0;
+  let femaleFertileCount = 0;
+  for (const f of fertileActive) {
+    if (f.gender === "male") maleFertileCount += 1;
+    else femaleFertileCount += 1;
+  }
+
+  let eligibleOppositeSexPairs = 0;
+  for (let i = 0; i < fertileActive.length; i++) {
+    for (let j = i + 1; j < fertileActive.length; j++) {
+      const a = fertileActive[i];
+      const b = fertileActive[j];
+      if (a.gender === b.gender) continue;
+      if (areKinshipBlocked(a.id, b.id, lineageNodes)) continue;
+      eligibleOppositeSexPairs += 1;
+    }
+  }
+
+  const fertileActiveCount = fertileActive.length;
+  const agingRatio = elderCount / Math.max(1, activeAiCount);
+
+  let state: DemographicHealthState = "balanced";
+  if (activeAiCount < 8 || fertileActiveCount < 4 || eligibleOppositeSexPairs < 3) {
+    state = "crisis";
+  } else if (livingCount >= carryingCapacity - 2) {
+    state = "crowded";
+  } else if (activeAiCount < 12 || fertileActiveCount < 6 || (agingRatio > 0.42 && youthCount < 3)) {
+    state = "aging";
+  }
+
+  const needsImmigration =
+    livingCount < carryingCapacity &&
+    (activeAiCount < 8 || fertileActiveCount < 4 || eligibleOppositeSexPairs < 3);
+
+  const neededGender: AgentGender | null =
+    maleFertileCount < femaleFertileCount
+      ? "male"
+      : femaleFertileCount < maleFertileCount
+        ? "female"
+        : null;
+
+  return {
+    state,
+    livingCount,
+    activeAiCount,
+    hibernatedAiCount,
+    ascendedCount,
+    youthCount,
+    fertileActiveCount,
+    elderCount,
+    maleFertileCount,
+    femaleFertileCount,
+    eligibleOppositeSexPairs,
+    agingRatio: Number(agingRatio.toFixed(3)),
+    needsImmigration,
+    neededGender,
+  };
+}
+
+/**
+ * Demographic Thermostat: negative-feedback modifiers that stabilize long-term community population
+ * by boosting courtship, marriage & fertility during crises/aging and gently cooling near capacity.
+ */
+export function computeDemographicModifiers(demo: Pick<CommunityDemographics, "state">): DemographicModifiers {
+  switch (demo.state) {
+    case "crisis":
+      return {
+        cravingMultiplier: 1.65,
+        affinityGainBonus: 6,
+        requiredAffinityOffset: -12,
+        desiredChildrenBonus: 2,
+        birthCooldownTicks: 9,
+        extraBirthSubsidy: 80,
+        autoMarryAffinity: 80,
+        minAffordableCredits: 160,
+      };
+    case "aging":
+      return {
+        cravingMultiplier: 1.35,
+        affinityGainBonus: 4,
+        requiredAffinityOffset: -6,
+        desiredChildrenBonus: 1,
+        birthCooldownTicks: 12,
+        extraBirthSubsidy: 40,
+        autoMarryAffinity: 84,
+        minAffordableCredits: 220,
+      };
+    case "crowded":
+      return {
+        cravingMultiplier: 0.65,
+        affinityGainBonus: 0,
+        requiredAffinityOffset: 6,
+        desiredChildrenBonus: -1,
+        birthCooldownTicks: 20,
+        extraBirthSubsidy: 0,
+        autoMarryAffinity: 92,
+        minAffordableCredits: 320,
+      };
+    default:
+      return {
+        cravingMultiplier: 1.0,
+        affinityGainBonus: 0,
+        requiredAffinityOffset: 0,
+        desiredChildrenBonus: 0,
+        birthCooldownTicks: BIRTH_COOLDOWN_TICKS,
+        extraBirthSubsidy: 0,
+        autoMarryAffinity: 86,
+        minAffordableCredits: 260,
+      };
+  }
 }
