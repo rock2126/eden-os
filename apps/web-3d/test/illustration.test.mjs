@@ -56,6 +56,30 @@ describe("the published art inventory",()=>{
     }
     expect(binary("credits.txt").toString()).toContain("punkduck");
   });
+
+  it("leaves the chin to the sculpted head on both levels of every body rig",async()=>{
+    const point=new Vector3();
+    for(const model of bodies){
+      const root=await template(model);
+      for(const name of ["Citizen","Distant"]){
+        const mesh=root.getObjectByName(name);
+        const {skeleton,geometry}=mesh;
+        const head=skeleton.getBoneByName("Head");
+        const toHead=skeleton.boneInverses[skeleton.bones.indexOf(head)].clone().multiply(mesh.bindMatrix);
+        const {position,uv}=geometry.attributes;
+        let front=-Infinity;
+        for(const i of geometry.index.array){
+          if(uv.getX(i)>=.5)continue;
+          point.fromBufferAttribute(position,i).applyMatrix4(toHead);
+          if(Math.abs(point.x)<.09 && point.y>-.04 && point.y<.027)
+            front=Math.max(front,point.z);
+        }
+        // The throat remains present but must fit inside the neck at z=.055.
+        expect(front,model+" "+name).toBeGreaterThan(.02);
+        expect(front,model+" "+name).toBeLessThan(.055);
+      }
+    }
+  });
 });
 
 describe("anime residents",()=>{

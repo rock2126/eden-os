@@ -94,8 +94,13 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1){
     const lip=mouth*(y-.025)*3954;
     g.vertex([x,y,z],[nx,(y-.084)*4+lip+nose*(y-.055)*2188,c],1,tint,u,v);
   });
-  // Overlap the cut edge of the rig and flare into the jaw at the top.
-  g.post(0,-.056,.014,.043,.108,tint,.055,far?10:24,0);
+  // The upper neck overlaps the open collar on the rig when the head turns.
+  // Flare only sideways so it cannot project through the chin in profile.
+  strip(g,far?10:24,4,(s,t)=>{
+    const a=s*TAU, flare=smoothstep(t,0,.46);
+    const width=lerp(.045,male?.059:.052,flare);
+    g.vertex([width*sin(a),-.061+.11*t,.009+.046*cos(a)],[sin(a),0,cos(a)],0,tint,s,t);
+  });
   if(!far)for(const sign of [-1,1]){
     // One sculpted ear on each side, with a raised rim and recessed bowl.
     strip(g,16,10,(s,t)=>{
@@ -114,7 +119,8 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1){
     strip(g,far?12:48,far?5:12,(s,t)=>{
       const a=(s-.5)*TAU,c=cos(a),q=sin(a);
       const rim=male&&!young?.151:face===0?.125:.143;
-      const h=lerp(short?.044:male?.023:-.016,rim,smoothstep(c,.114,.853));
+      const overEar=short?.034*(1-smoothstep(Math.abs(c),.05,.31)):0;
+      const h=lerp(short?.044:male?.023:-.016,rim,smoothstep(c,.114,.853))+overEar;
       const f=h+(.005*cos(locks*a)+.006*sin(6*a))*(far?0:1);
       const b=lerp(Math.asin(T.MathUtils.clamp((f-.103)/.132,-.984,.972)),PI*.5,t);
       // Wide jaws also have a squarer crown. Keep each hair strip outside
@@ -168,7 +174,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1){
     for(const k of [-1,1]){
       // Follow the temple instead of running a straight chord inside it.
       const arm=(t:number):Point=>{
-        const angle=.73+.96*t;
+        const angle=.78+.91*t;
         return [k*(width+.004)*sin(angle),.087-.006*t,
           (front+rear)*.5+((front-rear)*.5+.004)*cos(angle)];
       };

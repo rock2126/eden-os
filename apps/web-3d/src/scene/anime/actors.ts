@@ -182,7 +182,7 @@ const headFragment=/* glsl */`
       vec2 glint=vec2((abs(p.x-feature.x)-halfSpan)+.011*sign(x),p.y-feature.y+.012);
       tex=mix(tex,vec3(1.,.986,.932),nearEye*(1.-smoothstep(.003,.007,length(glint)))*.63);
       tex*=vec3(1.,.987,.976)*(.961+.064*complexion);
-      float lidArea=length(vec2(lid/.067,eye/.052));
+      float lidArea=length(vec2(lid/.074,eye/mix(.055,.076,smoothstep(.115,.12,halfSpan))));
       float fold=smoothstep(-.05,.12,eye+.04+.012*(1.-mood.z));
       float closure=blink*(1.-smoothstep(.802,1.26,lidArea));
       tex=mix(tex,c*mix(vec3(.91,.842,.793),vec3(1.023,.988,.973),fold),closure);
@@ -196,7 +196,7 @@ const headFragment=/* glsl */`
       float width=mix(.19,.64,smoothstep(-.012,.035,rest.y))+.27*eyeBand;
       float side=1.-smoothstep(width-.18,width,abs(x)/feature.w);
       float face=side*smoothstep(.38,.68,front)*smoothstep(-.008,.012,rest.y)
-                     *(1.-smoothstep(.125,.161,rest.y));
+                     *(1.-smoothstep(.12,.149,rest.y));
       c=mix(c,tex,face);
       float blush=exp(-233.*((abs(x)-.125)*(abs(x)-.125)+(eye-.077)*(eye-.077)));
       c+=vec3(.084,-.055,-.037)*effort.x*blush;
