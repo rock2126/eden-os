@@ -9,7 +9,11 @@ export const tones=/* glsl */`
   uniform vec3 skyTint, sunward;
   uniform float dusk, dark, rain;
   vec3 distanceTint(vec3 rgb,float distance){
-    float d=distance*(.00315+rain*.0043);
+    // The orbit radius can reach 715 m. Higher viewpoints look through
+    // less of the near-ground haze; retain the original street-level mist.
+    float height=max(0.,cameraPosition.y-32.);
+    float density=mix(.00315,.00086,smoothstep(0.,154.,height));
+    float d=distance*(density+rain*.0043);
     float loss=1.-1./(1.+d*(.248+1.42*d*d));
     return mix(rgb,skyTint,min(.98,loss));
   }
@@ -119,8 +123,9 @@ const fragment=/* glsl */`
       c*=tree.rgb;
     }else if(k<25.){
       vec4 ship=tile(boats,k-21.,vec2(2.),st);
-      if(ship.a<.44)discard;
-      c*=ship.rgb;
+      if(k<23.&&ship.a<.44)discard;
+      vec3 waterline=k<24.?vec3(.51,.15,.116):vec3(.98,.68,.18);
+      c*=k<23.?ship.rgb:mix(waterline,ship.rgb,smoothstep(.42,.84,ship.a));
       shade=.942;
       lamp=.37*smoothstep(.71,.89,c.r);
     }else if(k==26.){
@@ -136,8 +141,10 @@ const fragment=/* glsl */`
       lamp=(k==41.?.47:.18)*smoothstep(.53,.863,c.r);
     }else if(k>=47.&&k<53.){
       vec4 vehicle=tile(mobility,k-47.,vec2(2.,3.),st);
-      if(vehicle.a<.42)discard;
-      c*=vehicle.rgb;
+      // Cars have a solid shell under the print. Train end panels still
+      // use their transparent contour, including the space under the cab.
+      if(k>=51.&&vehicle.a<.42)discard;
+      c=k<51.?mix(c,vehicle.rgb,smoothstep(.42,.84,vehicle.a)):c*vehicle.rgb;
       shade=.941;
     }else if(k>=53.&&k<59.){
       vec4 animal=tile(marine,k-53.,vec2(2.,3.),st);
@@ -262,9 +269,11 @@ const skyFragment=/* glsl */`
     vec3 dir=normalize(ray);
     float a=atan(dir.x,-dir.z)/3.14159265+.617;
     float b=asin(dir.y);
-    float ground=max(.0,cameraPosition.y)*.00084;
-    vec2 uv=vec2(a+time*.000821,(b+.047)*1.99);
+    // Lower the painted horizon with altitude, including the sky itself.
+    float ground=asin(clamp(cameraPosition.y/2200.,0.,.99));
+    vec2 uv=vec2(a+time*.000821,clamp((b+ground+.047)*1.99,0.,1.));
     vec3 rgb=texture2D(summer,uv).rgb;
+    rgb=mix(rgb,vec3(.015,.34,.74),smoothstep(.39,.53,b+ground));
     if(dusk>.5){
       float depth=smoothstep(.19,.82,rgb.r);
       vec3 evening=mix(vec3(.926,.565,.487),vec3(.377,.367,.733),smoothstep(.0,.732,b));
@@ -284,8 +293,12 @@ const skyFragment=/* glsl */`
     vec4 hills=texture2D(ranges,vec2(a+.157,(b+ground+.022)*5.318));
     float shore=smoothstep(-.358,.421,-dir.z+.168*dir.x);
     vec3 mountain=mix(hour(hills.rgb),skyTint,.606);
-    rgb=mix(rgb,mountain,hills.a*shore*(1.-smoothstep(.139,.159,b+ground)));
-    rgb=mix(skyTint,rgb,smoothstep(-.11,.036,b+ground));
+    float ridge=smoothstep(-.022,.013,b+ground)*(1.-smoothstep(.139,.159,b+ground));
+    // At survey height the real peaks sit below the horizon. Let the
+    // ground-level painted ridge fade out before it becomes a floating strip.
+    ridge*=1.-smoothstep(58.,166.,cameraPosition.y);
+    rgb=mix(rgb,mountain,hills.a*shore*ridge);
+    rgb=mix(skyTint,rgb,smoothstep(0.,.044,b+ground));
     if(immersed>.5){
       float glow=pow(max(.0,dot(dir,normalize(vec3(.152,.616,-.75)))),7.);
       float shaft=texture2D(summer,vec2(a*1.4+time*.004,.37+.18*dir.y)).r;
@@ -305,6 +318,11 @@ const seaVertex=/* glsl */`
   varying float crest;
   void main(){
     point=(modelMatrix*vec4(position,1.)).xyz;
+    // Keep the near grid fixed to the wave simulation. Stretch only the
+    // outer rings beyond the 2200 m far plane, even in a full map orbit.
+    vec2 offset=point.xz-modelMatrix[3].xz;
+    vec2 rim=max(abs(offset)-vec2(720.,590.),vec2(0.));
+    point.xz+=sign(offset)*rim*rim*vec2(.044,.06);
     float t=time*mix(1.15,1.85,rain);
     crest=sin(dot(point.xz,vec2(.085,.03))+t)+.75*cos(dot(point.xz,vec2(-.025,.105))+.82*t)
           +.28*sin(dot(point.xz,vec2(.16,-.16))+1.4*t);
@@ -348,6 +366,7 @@ const seaFragment=/* glsl */`
       water=mix(vec3(.034,.457,.693),surface,.542)+vec3(.513,.377,.333)*(sun+.203*ribbon);
     }
     float farAway=smoothstep(.58,.98,1.-abs(view.y))*.43;
+    farAway=mix(farAway,1.,smoothstep(1450.,2180.,d));
     float nearWater=(1.-smoothstep(8.,32.,d))*min(1.,abs(view.y)*2.);
     float alpha=immersed>.5?1.:1.-.487*nearWater;
     if(immersed>.5){

@@ -62,7 +62,7 @@ export const CAMERA_PRESETS: Record<
   downtown: { label: "都市 CBD", shortLabel: "CBD", shortcut: "2", pos: [-8, 9.2, 8], target: [1, 8, -19] },
   beach: { label: "星湾海滩", shortLabel: "海滩", shortcut: "3", pos: [-22, 5.25, 72], target: [5, 5.6, 44] },
   countryside: { label: "东境风车谷", shortLabel: "农庄", shortcut: "4", pos: [21, 9.6, 23], target: [35, 2.1, 11.5] },
-  harbor: { label: "跨海港口", shortLabel: "港口", shortcut: "5", pos: [-79, 11, 66], target: [-51, 7.8, 37] },
+  harbor: { label: "跨海港口", shortLabel: "港口", shortcut: "5", pos: [-72, 16, 69], target: [-51, 6.7, 37] },
   mountains: { label: "北境翡翠山脉", shortLabel: "山脉", shortcut: "6", pos: [23, 33, -101], target: [-8, 29, -203] },
   islands: { label: "南洋灯塔群岛", shortLabel: "群岛", shortcut: "7", pos: [-58, 18, 132], target: [6, 17.4, 188] },
   bridge: { label: "西岸跨海大桥", shortLabel: "大桥", shortcut: "8", pos: [-86, 19, 106], target: [-143, 16, 18] },

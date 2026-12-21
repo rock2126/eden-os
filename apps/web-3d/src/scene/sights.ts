@@ -125,8 +125,11 @@ export function liveFrame(id:ScenicView,t:number,weather:MacroWeather,night:bool
       eye.z=MathUtils.lerp(eye.z,z-3.198*scale,atBench);
       return;
     }
-    case "city":
-      eye.set(aim.x+.186,aim.y+1.864*scale,aim.z+3.752*scale);return;
+    case "city":{
+      // Both chairs need to fit inside the horizontal field on tall phones.
+      const framing=portrait?clamp(.88/aspect,1,2.5):1;
+      eye.set(aim.x+.186,aim.y+1.864*framing,aim.z+3.752*framing);return;
+    }
     case "west":
       eye.set(aim.x+34.66*scale,aim.y+4.41,aim.z+39.65*scale);return;
     case "quay":

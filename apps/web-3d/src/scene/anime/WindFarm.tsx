@@ -27,12 +27,10 @@ export function WindFarm(){
   const art=useArt();
   const matrix=useMemo(()=>new T.Matrix4(),[]);
   const angle=useRef(0);
-  useFrame(({camera},dt)=>{
+  useFrame((_,dt)=>{
     const turbine=instance.current;
     if(!turbine)return;
     angle.current-=Math.min(.1,dt)*(.541+.652*art.u.rain.value);
-    turbine.visible=camera.position.x> -225;
-    if(!turbine.visible)return;
     windFarm.forEach(({x,y,z},i)=>{
       matrix.makeRotationZ(angle.current*(1+i*.034)+i*.913).setPosition(x,y+18.276,z+1.11);
       turbine.setMatrixAt(i,matrix);

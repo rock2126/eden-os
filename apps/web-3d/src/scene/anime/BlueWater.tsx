@@ -13,29 +13,31 @@ import {drawing,useDrawing} from "./drawing";
 import {Forms,Swatch as S,type Point} from "./forms";
 import {useArt} from "./Illustration";
 
-function vessel(g:Forms,s:S,L:number){
+export function vessel(g:Forms,s:S,L:number){
   const size=L*.5;
   const beam=L*(s===S.Freighter?.106:.145);
   const blue=0x17425b,ivory=0xfff5de;
   const deck=s===S.Freighter?L*.137:L*.112;
-  const height=deck+.627;
+  // The painted waterline follows the tapered hull, including the bow.
+  // Detached full-length image planes leave two fins behind the transom.
   const cut=[[-1,.65],[-.84,1],[.46,1],[.817,.683],[1,0]];
+  const corner=(sign:number,k:number,top:boolean):Point=>[
+    sign*cut[k][1]*beam*(top?1:.797),top?deck:-.627,cut[k][0]*size
+  ];
+  const freight=s===S.Freighter;
+  const waterline=freight?0xa22f2c:0xf5ad33;
   for(let i=1;i<cut.length;i++){
-    const corner=(sign:number,k:number,t:number):Point=>[sign*cut[k][1]*beam*(.797+.203*t),-.627+height*t,cut[k][0]*size];
     for(const a of [-1,1]){
-      const color=s===S.Freighter?0xa22f2c:ivory;
-      g.quad(corner(a,i-1,0),corner(a,i,0),corner(a,i,1),corner(a,i-1,1),S.Paint,color);
+      const u=(j:number)=>.5-.47*cut[j][0];
+      g.quad(corner(a,i-1,false),corner(a,i,false),corner(a,i,true),corner(a,i-1,true),
+        s,0xffffff,u(i)-u(i-1),freight?.18:.125,u(i-1),freight?.121:.102);
+      g.tube(corner(a,i-1,true),corner(a,i,true),.042,ivory,.042,4,S.Paint,false);
     }
-    g.quad(corner(-1,i-1,1),corner(1,i-1,1),corner(1,i,1),corner(-1,i,1),S.Deck);
+    g.quad(corner(-1,i-1,true),corner(1,i-1,true),corner(1,i,true),corner(-1,i,true),S.Deck);
+    g.quad(corner(1,i-1,false),corner(-1,i-1,false),corner(-1,i,false),corner(1,i,false),S.Paint,blue);
   }
-  // Register the painted waterline with the 3D hull. A side print is
-  // projected to each rail, leaving the forecastle, stern and roof clear.
-  const h=s===S.Freighter?L*.393:L*.43;
-  for(const a of [-1,1]){
-    const x=a*(beam+.029);
-    const pt=(t:number,y:number):Point=>[x,y-.12*L,size*t];
-    g.quad(pt(1,0),pt(-1,0),pt(-1,h),pt(1,h),s);
-  }
+  g.quad(corner(-1,0,false),corner(1,0,false),corner(1,0,true),corner(-1,0,true),S.Paint,waterline);
+  g.block(0,deck-.144,-size,beam*1.31,.144,.094,blue);
   if(s===S.Freighter){
     const colors=[0xf59057,0xe4ad41,0x3e9aaa,0x4873a9,0xf0e4d0];
     for(let i=0;i<5;i++)for(let k=0;k<2;k++){
@@ -48,8 +50,15 @@ function vessel(g:Forms,s:S,L:number){
     g.post(0,deck+.135*L,-size*.62,.157,L*.136,blue,.085,5);
   }else{
     for(let j=0;j<2;j++){
-      g.block(0,deck+.091*L*j,-.08*L,beam*(1.679-.241*j),.089*L,L*(.705-.067*j),ivory,S.Deco,3,.192);
-      g.block(0,deck+.091*L*j+L*.082,-.08*L,beam*1.739,L*.011,L*.75,0xfbbb46);
+      const y=deck+.091*L*j,w=beam*(1.679-.241*j),d=L*(.705-.067*j);
+      g.block(0,y,-.08*L,w,.089*L,d,ivory);
+      g.block(0,y+L*.082,-.08*L,w+.22,L*.011,d+.46,0xfbbb46,S.Paint,0,1,S.Paint,true);
+      for(const side of [-1,1]){
+        for(let k=-1;k<=1;k++)
+          g.block(k*w*.29,y+L*.027,-.08*L+side*d*.5,w*.247,L*.042,.045,blue);
+        for(let k=0;k<9;k++)
+          g.block(side*w*.5,y+L*.025,-.08*L+(k-4)*d*.104,.045,L*.046,d*.084,blue);
+      }
     }
     g.post(0,deck+.179*L,-.173*L,.065,.093*L,blue,.036);
   }

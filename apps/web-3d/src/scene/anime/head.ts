@@ -147,7 +147,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
       const b=lerp(Math.asin(T.MathUtils.clamp((f-.103)/.132,-.984,.972)),PI*.5,t);
       const wave=far?0:(curly?.032:.013)*sin(a*locks+.8*sin(t*4.35))*cos(t*3.27);
       const r=Math.max((capped?.987:short?.997:curly?1.074:1)+wave,
-         .998+.032*smoothstep(sin(b),.05,.64)+(far?.046:0));
+         1+.036*smoothstep(sin(b),.05,.62)+(far?.055:0));
       const y=.106+(capped?.114:short?.126:.127)*sin(b)*lerp(r,1,smoothstep(t,.815,1));
       const [,width,fore,rear]=section(y);
       const guard=(far?.013:.0047)*(1-smoothstep(y,.19,.219));

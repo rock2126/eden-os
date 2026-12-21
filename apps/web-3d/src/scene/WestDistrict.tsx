@@ -112,14 +112,14 @@ export const WestBay=memo(function WestBay(){
   const [close,setClose]=useState(false);
   useFrame(({camera})=>{
     const {x}=camera.position;
-    west.visible=x<126;
+    // The district mesh also carries the quay and the western bridge landing.
     const show=x<(close?-87:-108);
     if(show!==close)setClose(show);
   });
   return <>
-    <primitive object={west}/>
+    <primitive object={west}/><WestWheel/>
     {close&&<>
-      <WestRoads/><WestParks/><WestWheel/><WestCrowds/><WestFleet/><WestMetro/><Canal/>
+      <WestRoads/><WestParks/><WestCrowds/><WestFleet/><WestMetro/><Canal/>
     </>}
   </>;
 });
