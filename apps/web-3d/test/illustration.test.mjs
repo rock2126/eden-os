@@ -1,3 +1,4 @@
+import {closeBody} from "../src/scene/anime/closeBody";
 import {describe,expect,it} from "vitest";
 import {readFileSync,readdirSync,statSync} from "node:fs";
 import {BufferGeometry,Mesh,Texture,Vector3,Raycaster,DoubleSide,MeshBasicMaterial} from "three";
@@ -144,6 +145,23 @@ describe("anime residents",()=>{
         const hips=skeleton.getBoneByName("Hips");
         const rest=hips.matrixWorld.clone().multiply(skeleton.boneInverses[skeleton.bones.indexOf(hips)]).multiply(bindMatrix);
         garmentZones(geometry,rest,hips.position.y);
+        if(part==="Citizen"){
+          const detail=closeBody(geometry,rest);
+          expect(closeBody(geometry,rest)).toBe(detail);
+          expect(detail.index.count).toBeGreaterThan(geometry.index.count);
+          const {skinWeight,skinIndex}=detail.attributes;
+          let error=0,largest=0;
+          for(let i=geometry.attributes.position.count;i<skinWeight.count;i++){
+            let total=0;
+            for(let k=0;k<4;k++){
+              total+=skinWeight.getComponent(i,k);
+              largest=Math.max(largest,skinIndex.getComponent(i,k));
+            }
+            error=Math.max(error,Math.abs(total-1));
+          }
+          expect(error).toBeLessThan(.00001);
+          expect(largest).toBeLessThan(skeleton.bones.length);
+        }
         const {garment}=geometry.attributes;
         const indices=geometry.index.array;
         let seams=0;

@@ -101,7 +101,7 @@ const fragment=/* glsl */`
     float aperture=length(q*vec2(cat&&!tiger?1.8:1.,.94));
     vec3 pupil=mix(dark,iris,smoothstep(.51,.72,aperture)*(1.-smoothstep(-.59,.59,q.y)));
     pupil=mix(pupil,vec3(1.),open*oval(q-vec2(-.26,.318),vec2(.149,.176)));
-    c=mix(c,dark,.154*(1.-smoothstep(.93,1.72,eye)));
+    c=mix(c,dark,.32*(1.-smoothstep(.93,2.12,eye)));
     c=mix(c,dark,fill(eye-1.11-.13*q.y));
     c=mix(c,pupil,fill(eye-.901));
     float nose=cat?-.249:rabbit?-.306:hoof?-.523:-.373;
@@ -110,7 +110,7 @@ const fragment=/* glsl */`
     float lip=tip.y+(cat?.192:.218);
     float seam=abs(lip+.023*sin(x*11.)-.028*x)-.008;
     float line=max(x-.008,abs(tip.y+.129)-.09);
-    c=mix(c,dark,.84*fill(min(line,max(seam,x-(rabbit?.134:cat?.245:.344)))));
+    c=mix(c,dark,.65*fill(min(line,max(seam,x-(rabbit?.134:cat?.245:.344)))));
     vec2 noseUV=tip/vec2(width+.39*clamp(tip.y,-.085,.085),rabbit?.055:.092);
     vec3 leather=id<77.||rabbit||tiger?vec3(.639,.348,.334):vec3(.169,.14,.162);
     leather+=.119*oval(noseUV-vec2(.15,.51),vec2(.51,.149));
@@ -133,7 +133,7 @@ const fragment=/* glsl */`
       bool bird=id==81.||id==82.||id>=87.;
       // Project in bind space so the coat is continuous over moving joints.
       vec2 field=vec2(rest.z+.72*abs(rest.x),rest.y-.24*rest.z)*1.78;
-      field+=.037*sin(11.*field.yx+rest.x*4.);
+      field+=.009*sin(11.*field.yx+rest.x*4.);
       vec2 uv=bird?st:field;
       vec2 p=(cell+.04+.92*(1.-abs(2.*fract(uv*.5)-1.)))/3.;
       vec2 dx=dFdx(uv)*.307,dy=dFdy(uv)*.307;
@@ -151,7 +151,7 @@ const fragment=/* glsl */`
         vec3 faceTone=ground;
         float tile=id==74.?3.:id==75.?4.:id==78.?1.:id==79.?2.:id==85.?5.:0.;
         vec3 fiber=fiberSample(tile,field*.92);
-        float detail=id==76.?.74:id==86.?.52:id==80.?.26:.067;
+        float detail=id==76.?.74:id==86.?.52:id==80.?.42:id==83.?.18:id==84.?.56:.32;
         if(id<=75.||id==77.||id==78.||id==79.||id==85.)
           ground=mix(ground,fiber,id==77.?.55:.746);
         faceTone=mix(faceTone,ground,.43);
@@ -175,8 +175,10 @@ const fragment=/* glsl */`
         }
         if(head){
           float front=smoothstep(.08,.414,ink.r);
-          vec3 nape=mix(faceTone,fur,.49);
-          fur=mix(nape,markings(faceTone,id,st),front);
+          vec3 nape=mix(faceTone,fur,.74);
+          vec3 muzzle=markings(mix(faceTone,fur,.32),id,st);
+          float grain=dot(fur-ground,vec3(.15,.30,.05));
+          fur=mix(nape,muzzle*(1.+grain),front);
         }
       }
       c*=fur;
@@ -251,19 +253,14 @@ export class AnimalForm extends Forms{
     });
   }
   torso(sections:Section[],s:S,tint:number){
-    const wool=s===S.Wool&&!this.far;
-    const steps=this.far?1:wool?6:4;
+    const steps=this.far?1:4;
     const row=(v:number)=>sectionAt(sections,v);
-    this.surface(steps*(sections.length-1),this.far?8:wool?36:28,(u,v)=>{
+    this.surface(steps*(sections.length-1),this.far?8:28,(u,v)=>{
       const [z,y,w,h]=row(v);
       const a=TAU*u,p=row(Math.min(1,v+.018)),q=row(Math.max(0,v-.018));
       const nx=sin(a),ny=cos(a);
       const nz=-(nx*nx*(p[2]-q[2])+ny*(p[1]-q[1]+ny*(p[3]-q[3])))/Math.max(.0001,p[0]-q[0]);
-      // A continuous fleece follows the rib cage. The periodic components
-      // agree across the back seam and taper to zero at both ends.
-      const tufts=wool?sin(9*a+2*sin(17*v))*cos(37*v+sin(5*a))+.42*sin(13*a+23*v):0;
-      const loft=(wool?.022+.009*tufts:0)*smoothstep(Math.min(w,h),0,.14);
-      this.vertex([(w+loft)*nx,y+(h+loft)*ny,z],[nx,ny,nz],s,tint,1.96*v,1.31*u+.47*v,.953+.047*ny+.038*tufts);
+      this.vertex([w*nx,y+h*ny,z],[nx,ny,nz],s,tint,1.96*v,1.31*u+.47*v,.953+.047*ny);
     });
   }
   stroke(a:Point,b:Point,r:number,t:number,end=r,s=S.Paint){
@@ -313,35 +310,63 @@ function skull(g:AnimalForm,kind:Species,rx:number,rz:number){
   });
 }
 
-function scruff(g:AnimalForm,kind:Species){
-  const {chest:y,height:h,snout:z,coat,long,rabbit}=markings(kind);
-  const dy=h-y,dz=z-.295,len=Math.hypot(dy,dz);
-  g.surface(g.far?6:16,g.far?10:28,(u,t)=>{
-    const a=u*TAU,x=sin(a),back=cos(a);
-    const radius=T.MathUtils.lerp(rabbit?.122:.157,long?.082:.103,smoothstep(t,.03,.89));
-    const r=radius*(1+.16*back);
-    const n:Point=[x,(back*dz+.16*dy)/len,(-back*dy+.16*dz)/len];
-    g.vertex([radius*x,y+t*dy+back*r*dz/len,.295+t*dz-back*r*dy/len],n,coat,base,u,t);
-    g.bind(smoothstep(t,0,.44)+smoothstep(t,.61,1));
+// The dorsal and ventral rails turn at different rates. The brisket can
+// therefore curve up into the throat without a separate intersecting collar.
+function trunk(g:AnimalForm,kind:Species){
+  const {chest:y,height:h,snout:z,coat,long,sheep,tiger,rabbit,cat,fox}=markings(kind);
+  const build=sheep?1.39:tiger?1.16:long?1.1:1;
+  const neck=long?.081:fox?.092:rabbit?.099:cat&&!tiger?.103:.116;
+  // Back height / depth, underside height / depth, lateral radius.
+  const rib=(d:number,c:number,w:number,r:number)=>[c+r*build,d,c-r*build,d,w*build];
+  const rails=rabbit?[
+    rib(-.425,y-.048,0,0),rib(-.334,y-.03,.155,.164),rib(-.213,y-.017,.207,.215),
+    rib(-.082,y-.019,.211,.217),rib(.049,y-.028,.186,.193),
+    [y+.164,.134,y-.206,.186,.161],[y+.186,.193,y-.135,.303,.135],
+  ]:[
+    rib(-.51,y-.021,0,0),rib(-.445,y,.113,.141),rib(-.322,y,.163,.185),
+    rib(-.152,y+.019,.153,.157),rib(.021,y-.004,.151,.184),
+    [y+.192*build,.135,y-.222*build,.206,.168*build],
+    [y+.202*build,.219,y-.184*build,.364,.165*build],
+  ];
+  const rise=h-y;
+  rails.push(
+    [y+Math.max(.196*build,rise*.69),rabbit?.224:.285,y-.067,z-.048,neck*1.23],
+    [h+.046,z-.147,y+rise*.36,z+.015,neck*1.08],
+    [h+.062,z-.082,h-.071,z+.042,neck*.85],
+    [h,z,h,z,0],
+  );
+  const wool=sheep&&!g.far;
+  const rows=(rails.length-1)*(g.far?1:wool?6:4);
+  const rings=Array.from({length:rows+1},(_,i)=>{
+    const f=i*(rails.length-1)/rows,j=Math.min(Math.floor(f),rails.length-2),t=f-j;
+    const a=rails[Math.max(0,j-1)],b=rails[j],c=rails[j+1],d=rails[Math.min(rails.length-1,j+2)];
+    return b.map((v,k)=>v+.5*t*(c[k]-a[k]+t*(2*a[k]-5*v+4*c[k]-d[k]+t*(3*(v-c[k])+d[k]-a[k]))));
+  });
+  g.surface(rows,g.far?10:wool?36:28,(u,v)=>{
+    const i=Math.round(rows*v),a=u*TAU,x=sin(a),up=cos(a),t=.5+.5*up;
+    const [by,bz,fy,fz,r]=rings[i];
+    const prev=rings[Math.max(i-1,0)],next=rings[Math.min(i+1,rows)];
+    const delta=(k:number)=>next[k]-prev[k];
+    const along=new T.Vector3(x*delta(4),delta(2)*(1-t)+delta(0)*t,delta(3)*(1-t)+delta(1)*t);
+    const around=new T.Vector3(r*up,-.5*x*(by-fy),-.5*x*(bz-fz));
+    const n=i===0||i===rows?new T.Vector3(0,0,i===0?-1:1):along.cross(around).normalize();
+    const tufts=wool?sin(9*a+2*sin(17*v))*cos(37*v+sin(5*a))+.42*sin(13*a+23*v):0;
+    const loft=wool?(.019+.008*tufts)*smoothstep(r,.082,.19):0;
+    g.vertex([x*r+n.x*loft,fy+t*(by-fy)+n.y*loft,fz+t*(bz-fz)+n.z*loft],
+      n.toArray(),coat,base,u,v,.964+.036*up+.034*tufts);
+    g.bind(smoothstep(v,.53,.803)+smoothstep(v,.81,1));
   });
 }
 
 function quadruped(g:AnimalForm,kind:Species){
   const {tabby,cat,tiger,dog,sheep,deer,long,rabbit,coat,height:h,snout:z,chest:y,fox}=markings(kind);
   const far=g.far;
-  const back=sheep?1.39:tiger?1.16:deer?1.125:1;
   const face=long?S.Paint:coat;
   const skin=sheep?0xe4bc8b:deer?0xbe7341:base;
   const width=tabby?.155:tiger?.188:rabbit?.139:long?.118:fox?.134:.146;
   const depth=tiger?.185:cat?.151:long?.183:rabbit?.146:.175;
-  if(rabbit)g.fur(0,y-.039,-.03,.217,.233,.393,base,coat,0,1);
-  else g.torso([[-.511,y-.027,0,0],[-.443,y,.117*back,.145*back],[-.325,y,.163*back,.188*back],
-    [-.133,y+.012,.146*back,.151*back],[.061,y-.017,.148*back,.187*back],
-    [.235,y-.016,.175*back,.225*back],[.349,y,.148*back,.187*back],[.452,y,0,0]],coat,base);
-  // The coat atlas already carries stripes. Extra strips over the back
-  // separate from the silhouette as the rib cage curves into the hip.
-  g.bind(0);
-  scruff(g,kind);
+  trunk(g,kind);
+  const first=g.count;
   skull(g,kind,width,depth);
   if(!far&&(deer||sheep))for(const s of [-1,1]){
     g.stroke([s*.07,h+.115,z-.046],[s*.101,h+.236,z-.094],.029,toast,.016);
@@ -382,6 +407,7 @@ function quadruped(g:AnimalForm,kind:Species){
     }
     g.bind(sign<0?3:4);
   }
+  g.scaleFrom(first,[0,h,z],rabbit?.93:tiger?.94:long?.96:cat?.86:.89);
   for(let i=0;i<4;i++){
     const [x,top,d]=legAnchor(kind,i);
     const fore=i<2;
@@ -396,12 +422,13 @@ function quadruped(g:AnimalForm,kind:Species){
       [top+.106,d,0,0],[top+.063,d,.72,0],[top,d,1,0],
       [top-.089,d*.967,fore?1.03:1.19,0],
       [knee+.064,k*.56+d*.44,fore?.826:1.06,.17],[knee,k,.71,.5],
-      [knee-.057,k*.66+l*.34,.607,.9],[heel+.046,k*.26+l*.74,.53,1.14],
-      [heel,l*.92+d*.08,.504,1.51],[heel-.042,l*.61+d*.39,.451,1.86],
+      [knee-.057,k*.66+l*.34,.618,.91],[heel+.046,k*.26+l*.74,.562,1.27],
+      [heel,l*.84+d*.16,.531,1.56],[heel-.036,l*.6+d*.4,.497,1.83],
     ];
     if(long)sections.push([.059,d,.524,2.39],[.036,d+.012,.419,2.84]);
-    else sections.push([.091,d+.004,.456,2.24],[.073,d+stride*.47,pad*.78/r,2.73],
-      [.049,d+stride,pad/r,3],[.023,d+stride,pad*.96/r,3],
+    else sections.push([.098,T.MathUtils.lerp(l,d,.808),.517,2.16],
+      [.076,d+stride*.296,pad*.793/r,2.62],
+      [.052,d+stride*.861,pad*.977/r,2.936],[.026,d+stride,pad/r,3],
       [.006,d+stride,pad*.716/r,3],[0,d+stride,0,3]);
     const profile=(v:number)=>{
       const [y,axis,width,bone]=sectionAt(sections,v,true);

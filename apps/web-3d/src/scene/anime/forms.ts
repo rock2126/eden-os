@@ -24,6 +24,7 @@ export const TAU=PI*2;
 // Positions stay in metres. All painted walls, paving, trees, metalwork and
 // trim in a block share an indexed mesh, a material and a single GPU draw.
 export class Forms {
+  readonly trunks:import("../treeCollision").Trunk[]=[];
   private positions:number[]=[];
   private normals:number[]=[];
   private indices:number[]=[];
@@ -32,6 +33,11 @@ export class Forms {
   private u=new T.Vector3();
   private v=new T.Vector3();
   get count(){return this.positions.length/3}
+  scaleFrom(first:number,center:Point,scale:number){
+    for(let i=3*first;i<this.positions.length;i++){
+      this.positions[i]=center[i%3]+scale*(this.positions[i]-center[i%3]);
+    }
+  }
   vertex(p:Point,n:Point,s:Swatch,tint:Shade,x:number,y:number,shade=1){
     this.positions.push(...p);
     this.normals.push(...n);

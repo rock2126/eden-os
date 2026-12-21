@@ -1,3 +1,4 @@
+import {slideTrees} from "./treeCollision";
 import {sill} from "./anime/wildPlaces";
 import {parcel} from "./parcels";
 import {tables} from "./station";
@@ -443,7 +444,7 @@ export function resolveHorizontalCollision(
   radius: number,
   builtStructures?: BuiltStructureRecord[],
   mapSectors?: MapSectorRecord[],
-  previous?:{x:number;z:number}
+  previous?:{x:number;z:number},feet?:number
 ): { x: number; z: number; collided: boolean } {
   // Dynamically expand outer walkable bounds as AI pioneers unlock new frontier sectors!
   let minX = WORLD_BOUNDS.minX;
@@ -517,6 +518,8 @@ export function resolveHorizontalCollision(
     }
   }
 
+  const trees=slideTrees(previous??{x:rx,z:rz},{x:rx,z:rz},radius,feet);
+  if(trees.hit)return {x:trees.x,z:trees.z,collided:true};
   return { x: rx, z: rz, collided };
 }
 

@@ -1,3 +1,4 @@
+import {slideTrees} from "./treeCollision";
 import {footTraffic} from "./anime/wildPlaces";
 import {parcel} from "./parcels";
 import type { AgentProfile,BuiltStructureRecord,FarmPlotRecord } from "@eden/shared";
@@ -584,7 +585,12 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
   }
   // The forecast is a comfort distance. Also apply a hard shoulder
   // clearance at the actual position, independent of the rendering rate.
-  const candidate={x:body.x+dx,z:body.z+dz};
+  const candidate=slideTrees(body,{x:body.x+dx,z:body.z+dz},.235,body.y,true);
+  if(candidate.hit){
+    if(!layout.walkable(body,candidate)){body.speed=0;return;}
+    dx=candidate.x-body.x;dz=candidate.z-body.z;
+    body.yaw=turn(body.yaw,Math.atan2(dx,dz),dt*6);
+  }
   if(room(candidate,body)<.213&&room(candidate,body)<room(body,body)-1e-6){
     body.speed=0;
     body.wait="queue";
@@ -593,7 +599,7 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
   }
   body.speed=Math.hypot(dx,dz)/dt;
   body.x+=dx;body.z+=dz;
-  if(d-step<.002&&path[0]===goal){
+  if(!candidate.hit&&d-step<.002&&path[0]===goal){
     path.shift();
     if(crossing)body.crossingChoice=undefined;
   }

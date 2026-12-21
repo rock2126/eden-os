@@ -337,7 +337,7 @@ export function FirstPersonController() {
       PLAYER_RADIUS,
       state.snapshot?.builtStructures,
       state.snapshot?.mapSectors,
-      camera.position
+      camera.position,footY.current
     );
     const travelled = Math.hypot(resolved.x - camera.position.x, resolved.z - camera.position.z);
     camera.position.x = resolved.x;

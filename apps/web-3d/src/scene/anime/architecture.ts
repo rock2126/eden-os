@@ -21,6 +21,7 @@ export function tree(g:Forms,s:S,x:number,y:number,z:number,h:number,tint=0xffff
   // Only trees need depth across the crown. Keep flowers and ground
   // cover on a single quad. The normal attribute packs offset, depth, height.
   const canopy=s>=S.Palm&&s<=S.Cherry;
+  if(canopy)g.trunks.push({x,y,z,height:h,radius:Math.min(.42,h*(s===S.Palm?.026:.037))});
   const cols=canopy?3:1,rows=canopy?3:1;
   for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
     const u=i/cols,v=j/rows;

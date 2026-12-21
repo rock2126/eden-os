@@ -1,3 +1,4 @@
+import {closeBody} from "./closeBody";
 import {lamplight} from "./lamps";
 import {garmentZones} from "./tailoring";
 import {silhouette} from "./silhouette";
@@ -125,7 +126,7 @@ const bodyFragment=/* glsl */`
   ${common}
   ${fibersGLSL}
   varying float zone;
-  uniform float trousers;
+  uniform float trousers,jacket;
   uniform vec3 skin,dye,trim;
   uniform float pattern,role,athlete,variation;
   uniform sampler2D courtKnit;
@@ -270,7 +271,12 @@ const bodyFragment=/* glsl */`
                     outside*(.624*line(ax-.215,.003)+.478*line(ax-.206,.002))*.519);
         }else{
           float radius=length(vec2(ax,1.14*(form.x-.043-rest.y)));
-          color=mix(color,trim,.397*line(radius-.088,.006));
+          if(jacket>.5){
+            float opening=.268*(rest.y-form.x+.385)-ax;
+            float chest=smoothstep(.002,.024,rest.z);
+            color=mix(color,vec3(.915,.892,.859),chest*smoothstep(-.003,.003,opening));
+            color*=1.-.185*line(opening+.046,.002)*chest;
+          }else color=mix(color,trim,.397*line(radius-.088,.006));
           color*=1.-.15*line(seamY+.014,.002);
           float tension=smoothstep(.071,.169,ax)*(1.-smoothstep(.184,.249,ax));
           float fold=sin(waist*65.+abs(rest.x)*17.+rest.z*9.);
@@ -493,7 +499,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const collar={value:new T.Matrix4()},neutral=head.matrix.clone(),neckFrame={value:new T.Matrix4()};
   const thread=new T.ShaderMaterial({vertexShader:bodyVertex,fragmentShader:bodyFragment,uniforms:{
     ...art.u,effort:{value:response.state},uBind:{value:rest},uLag:{value:motion?.offset??new T.Vector4()},uForm:{value:motion?.shape??new T.Vector3()},
-    neckFrame,ankle,form,trousers:{value:Number(type==="artist"||type==="fern"||type==="broker")},role,athlete:{value:featured&&athlete?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
+    neckFrame,ankle,form,jacket:{value:Number(type==="broker")},trousers:{value:Number(type==="artist"||type==="fern"||type==="broker")},role,athlete:{value:featured&&athlete?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
   },defines:visitor?{COAST:face-31}:{},side:T.DoubleSide,toneMapped:false});
   body.material=thread;
   body.frustumCulled=false;
@@ -539,8 +545,9 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
     head.add(pony);
   }
   const kid=[10,11,14,15].includes(face);
-  const size=kid?1.142:1;
-  head.scale.set(look.headWidth*size*(featured&&face===4?1.064:1),look.headHeight*size,size);
+  // The crown is .233 m above the joint for a .247 m tall unscaled head.
+  const size=kid?1.035:T.MathUtils.clamp(form.value.x/(7.52*.247-.233),.84,.966);
+  head.scale.set(look.headWidth*size*.944,look.headHeight*size,size);
   const build=kid?.877:1;
   root.scale.set(look.width*build,look.height,athlete?1:build*(.969+.006*((look.seed>>>15)%12)));
   root.updateMatrixWorld(true);
@@ -548,7 +555,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   function animate(d2:number,time:number,dt:number,speed:number,duty:Duty="everyday"){
     const near=d2<630;
     role.value=suit||(duty==="office"?11:duty==="case"?12:cutNumber[duty]);
-    body.geometry=near?full:low.geometry;
+    body.geometry=d2<10?closeBody(full,rest):near?full:low.geometry;
     const workHat=hat!=="none"?hat:duty==="site"?"hardhat":duty==="garden"?"garden":
       duty==="kitchen"?"kitchen":duty==="skipper"?"captain":"none";
     skull.geometry=sculpt(face,workHat,!near,jaw,featured);
