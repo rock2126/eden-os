@@ -17,7 +17,7 @@ describe("local material library",()=>{
       expect(visitor.age).toBeGreaterThanOrEqual(18);
       expect(residentModels).not.toContain(id);
       expect(residentModels).toContain(visitor.skin);
-      expect(local("/anime/dune.glb").toString("ascii",0,4)).toBe("glTF");
+      expect(local("/anime/"+id+".glb").toString("ascii",0,4)).toBe("glTF");
     }
   });
   it("retains silhouette cutouts on both botanical maps",async()=>{

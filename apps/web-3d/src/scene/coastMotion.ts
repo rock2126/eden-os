@@ -3,10 +3,10 @@ import * as THREE from "three";
 /** The fitted visitor rigs are a closed set of adult assets. No resident
  * appearance or family record is converted into one of these models. */
 export const coastWardrobe={
-  maris:{age:33,skin:"director",suit:"#9d221c",trim:"#f38b58",hair:"#492216",sway:.84},
-  dune:{age:31,skin:"cove",suit:"#f2ae23",trim:"#ffd583",hair:"#261f21",sway:.68},
-  coral:{age:35,skin:"pearl",suit:"#086a70",trim:"#68b7b9",hair:"#1e1310",sway:.59},
-  lagoon:{age:27,skin:"journal",suit:"#1a4277",trim:"#abd2e2",hair:"#854827",sway:.77}
+  maris:{age:33,skin:"director",suit:"#9d221c",trim:"#f38b58",hair:"#221f2e",sway:.84},
+  dune:{age:31,skin:"cove",suit:"#f2ae23",trim:"#ffd583",hair:"#603327",sway:.68},
+  coral:{age:35,skin:"pearl",suit:"#086a70",trim:"#68b7b9",hair:"#ecc399",sway:.59},
+  lagoon:{age:27,skin:"journal",suit:"#1a4277",trim:"#abd2e2",hair:"#ad462c",sway:.77}
 } as const;
 export type Visitor=keyof typeof coastWardrobe;
 

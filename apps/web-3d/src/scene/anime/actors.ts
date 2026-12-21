@@ -1,3 +1,4 @@
+import {garmentZones} from "./tailoring";
 import {silhouette} from "./silhouette";
 import {pillowContact} from "../pillowContact";
 import {skinResponse} from "../skinResponse";
@@ -14,24 +15,37 @@ import {fabricMotion,coastVertex,type Visitor} from "../coastMotion";
 import {cutNumber,type Duty} from "../duty";
 import {Forms,Swatch as S,type Point} from "./forms";
 import {tones,type Palette} from "./pigment";
-import {features,skinTones} from "./casting";
+import {landmarks,skinTones} from "./casting";
 import {eyeY,eyeZ,spacing,sculpt,ponytail,jawProfile,hairCells,type Headwear} from "./head";
 
 const bodyVertex=/* glsl */`
   #include <common>
   #include <skinning_pars_vertex>
+  attribute float garment;
+  varying float zone;
   uniform mat4 uBind;
+  uniform vec2 form;
   uniform vec3 uForm;
   uniform vec4 uLag;
   varying vec2 st;
   varying vec3 n,point,rest;
   void main(){
     st=uv;
+    zone=garment;
     rest=(uBind*vec4(position,1.)).xyz;
     #include <beginnormal_vertex>
     #include <skinbase_vertex>
     #include <skinnormal_vertex>
     #include <begin_vertex>
+    #ifndef COAST
+      if(garment<.5){
+        // Keep the base skin just below the shoulder seam when the neck
+        // turns and when the outer layer loses vertices in the distant LOD.
+        float side=smoothstep(.066,.088,abs(rest.x))*(1.-smoothstep(.163,.209,abs(rest.x)));
+        float seam=smoothstep(.868,.94,rest.y/form.x);
+        transformed.y-=.014*side*seam/length(uBind[1].xyz);
+      }
+    #endif
     #ifdef COAST
       ${coastVertex}
     #endif
@@ -43,6 +57,7 @@ const bodyVertex=/* glsl */`
 `;
 const headVertex=/* glsl */`
   attribute vec4 paint;
+  uniform mat4 collar;
   varying vec4 ink;
   varying vec2 st;
   varying vec3 n,point,rest;
@@ -51,7 +66,12 @@ const headVertex=/* glsl */`
     rest=position;
     st=uv;
     n=normalize(mat3(modelMatrix)*normal);
-    point=(modelMatrix*vec4(position,1.)).xyz;
+    vec3 p=position;
+    if(paint.w==7.){
+      float weight=1.-smoothstep(.012,.789,uv.y);
+      p=mix(p,(collar*vec4(p,1.)).xyz,weight);
+    }
+    point=(modelMatrix*vec4(p,1.)).xyz;
     gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
   }
 `;
@@ -60,6 +80,17 @@ const common=/* glsl */`
   uniform sampler2D costume,locks,wardrobe;
   varying vec2 st;
   varying vec3 n,point,rest;
+  uniform mat4 neckFrame;
+  // Both meshes sample the same throat coordinates. This avoids a hard,
+  // jagged colour break where the articulated neck meets the torso.
+  vec3 throat(vec3 skin){
+    vec3 p=(neckFrame*vec4(point,1.)).xyz;
+    vec3 normal=normalize(vec3(p.x,.014,p.z-.015));
+    float sun=dot(normal,vec3(.648,.27,.375));
+    float shade=smoothstep(-.036,.03,p.z)*smoothstep(-.125,-.007,p.y);
+    vec3 tone=skin*mix(vec3(.887,.812,.805),vec3(1.,.979,.945),smoothstep(-.734,.438,sun));
+    return tone*mix(vec3(1.),vec3(.986,.919,.915),shade);
+  }
   vec3 swatch(sampler2D sheet,float i,vec2 coords){
     vec2 pos=vec2(mod(i,3.),2.-floor(i/3.));
     return textureGrad(sheet,(pos+.026+.948*fract(coords))/3.,dFdx(coords)/3.,dFdy(coords)/3.).rgb;
@@ -77,23 +108,122 @@ const common=/* glsl */`
 `;
 const bodyFragment=/* glsl */`
   ${common}
+  varying float zone;
+  uniform float trousers;
   uniform vec3 skin,dye,trim;
+  uniform float pattern,role,athlete,variation;
+  uniform sampler2D courtKnit;
+  uniform vec4 ankle;
+  uniform vec2 form;
+  float line(float d,float width){
+    float aa=min(.043,max(.00023,.66*fwidth(d)));
+    return 1.-smoothstep(width-aa,width+aa,abs(d));
+  }
+  vec3 trainers(){
+    // Register details to each last at bind time, not to the moving ankle.
+    float flip=sign(rest.x);
+    vec2 center=rest.x>0.?ankle.xy:ankle.zw;
+    float scale=form.x/1.47;
+    float f=(rest.z-center.y)/scale;
+    float x=flip*(rest.x-center.x)/scale-.004*smoothstep(.026,.101,f);
+    float h=rest.y/scale;
+    vec3 accent=athlete>1.5?vec3(.085,.422,.47):athlete>.5?vec3(.586,.469,.691):mix(dye,trim,.235);
+    vec3 cotton=vec3(.996,.985,.958);
+    float crest=.092-.441*(f-.078);
+    float front=smoothstep(.024,.053,f);
+    float sock=smoothstep(.099,.116,h+.03*front);
+    float rib=.034*cos(335.*x)*sock;
+    vec3 color=mix(cotton*.915,vec3(1.,.994,.972),.917*sock+rib);
+    color=mix(color,accent,.772*line(h-.174,.0049)*sock);
+    color=mix(color,accent,.508*line(h-.162,.0019)*sock);
+    // Rubber outsole, outsole grooves, herringbone quarter and toe box.
+    float outer=smoothstep(.033,.052,abs(x));
+    float tread=smoothstep(.011,.015,h-.103*max(f-.164,0.));
+    vec3 sole=mix(vec3(.294,.246,.28),accent,.339);
+    sole*=.811+.182*smoothstep(.13,.171,abs(fract(117.*f+4.*h)-.5));
+    color=mix(sole,color,tread);
+    color=mix(color,accent,.873*line(h-.023-.168*max(f-.141,0.),.0019));
+    float side=outer*smoothstep(.031,.039,h)*(1.-sock);
+    color=mix(color,accent,side*(.54*line(h-.051+.41*f,.007)+.483*line(h-.068+.41*f,.0027)));
+    color=mix(color,accent,.706*side*(1.-smoothstep(-.044,-.024,f))*smoothstep(.045,.055,h));
+    float upper=smoothstep(.046,.059,h)*(1.-sock);
+    float toe=f+.035*pow(min(1.,abs(x)/.046),2.);
+    color*=1.-.16*line(toe-.164,.0013)*upper;
+    float vent=length(fract(vec2(x,f)*143.)-.5);
+    color*=1.-.167*upper*smoothstep(.123,.136,f)*(1.-smoothstep(.047,.185,vent));
+    // Five crossed pairs stop at the throat. No laces on the sole or sides.
+    float area=smoothstep(.042,.048,f)*(1.-smoothstep(.118,.126,f))*smoothstep(crest-.029,crest-.007,h);
+    float tongue=area*(1.-smoothstep(.025,.031,abs(x)));
+    color=mix(color,mix(accent,vec3(.91,.896,.865),.807),tongue);
+    color*=1.-.362*area*line(abs(x)-.028,.0017);
+    float lane=63.7*(f-.047);
+    float eye=length(vec2((abs(x)-.023)*194.,(fract(lane)-.5)*3.91));
+    color=mix(color,accent,.766*area*(1.-smoothstep(.687,1.058,eye)));
+    float laced=min(abs(fract(lane+21.4*x)-.5),abs(fract(lane-21.4*x)-.5));
+    float tie=area*(1.-smoothstep(.022,.025,abs(x)));
+    color*=1.-.21*tie*line(laced,.245);
+    color=mix(color,vec3(1.,.996,.976),tie*line(laced,.122));
+    // Covered socks must blend into the trouser cuff, especially where a
+    // flexed ankle momentarily brings a sock vertex through the cloth.
+    if(trousers>.5){
+      float covered=smoothstep(.079,.114,h+.26*min(0.,.065-f));
+      color=mix(color,trim*.789,covered);
+    }
+    return color;
+  }
+  vec3 jersey(bool lower){
+    bool mens=athlete>1.5;
+    float front=smoothstep(.023,.099,rest.z);
+    float ax=abs(rest.x);
+    float w=mens?.437:.387;
+    float hem=lower?(mens?.701:.687):(mens?.932:.879);
+    float top=lower?(mens?1.023:.968):(mens?1.493:1.396);
+    float u=rest.x/w+.5;
+    float y=(rest.y-hem)/(top-hem);
+    // Map the front chest exactly once. Shoulder and reverse panels
+    // sample unmarked fabric, so the embroidered gull cannot repeat.
+    float panel=lower?1.:front*(1.-smoothstep(.174,.234,ax));
+    vec2 tile=vec2(mens?1.:0.,lower?0.:1.);
+    vec3 shirt=texture2D(courtKnit,(tile+clamp(vec2(u,y),.017,.983))*.5).rgb;
+    if(!lower){
+      // Blend colours across seams. Blending the coordinates folds the
+      // chest embroidery over the shoulder and stamps it a second time.
+      vec2 back=vec2(.384+clamp(rest.x/w,-.47,.47)*.419,clamp(.308+.626*y,.318,.933));
+      vec3 plain=texture2D(courtKnit,(tile+back)*.5).rgb;
+      shirt=mix(plain,shirt,panel);
+    }
+    vec3 fabric=mix(shirt,lower?trim:dye,lower?.109:.122);
+    vec3 piping=mens?vec3(.407,.851,.871):vec3(.785,.746,.876);
+    if(lower){
+      // The crotch is shaded by both legs. Do not paint a line across it.
+      fabric*=.895+.096*smoothstep(.02,.117,ax);
+      fabric*=1.-.091*line(y-.108,.005);
+      float stripe=abs(ax-w*.461+.019*y);
+      fabric=mix(fabric,piping,.579*line(stripe,.0021)*(1.-smoothstep(.692,.841,y)));
+    }else{
+      float high=(mens?1.532:1.422)-rest.y;
+      float v=length(vec2(ax,high*1.894));
+      float binding=1.-smoothstep(.088,.099,v);
+      vec3 edging=mens?vec3(.032,.267,.32):vec3(.592,.566,.65);
+      fabric=mix(fabric,edging,binding*.771);
+      fabric=mix(fabric,piping,.587*line(v-.09,.0018));
+      float sleeve=smoothstep(.191,.238,ax);
+      float cuff=rest.y-.854*ax-(mens?1.009:.962);
+      float seam=line(cuff,.0038)+.584*line(cuff-.015,.00186);
+      fabric=mix(fabric,piping,sleeve*.716*seam);
+      fabric*=1.-.21*(1.-smoothstep(.009,.061,abs(ax-.18)))*(1.-smoothstep(.48,.818,y));
+      fabric*=1.-.179*(1.-smoothstep(.016,.09,y));
+      fabric*=1.-.236*smoothstep(.723,.997,y)*(1.-smoothstep(.027,.148,ax))*(.42+.58*front);
+    }
+    return fabric;
+  }
   uniform vec4 effort;
-  uniform float pattern,role,kit,athlete,variation;
   void main(){
     vec3 color=skin;
-    if(st.y>=.666666){
-      float band=smoothstep(.011,.018,abs(rest.y-.132));
-      color=mix(trim,vec3(1.,.987,.944),.71+.29*band);
-      if(rest.y<.026)color=mix(vec3(.363,.301,.312),color,.56);
-      float cuffs=smoothstep(.16,.165,rest.y)*(1.-smoothstep(.169,.174,rest.y));
-      float edge=1.-smoothstep(.001,.003,abs(rest.y-.031));
-      color=mix(color,dye,.68*cuffs+.39*edge);
-      float lace=1.-smoothstep(.16,.32,abs(fract(52.*rest.z)-.5));
-      color*=1.-.127*lace*smoothstep(.05,.091,rest.z)*(1.-smoothstep(.107,.132,rest.y));
-    }else if(st.x>=.5){
-      bool lower=rest.y<.904-.021*cos(rest.x*24.)&&kit<.5;
-      if(kit>.5)lower=st.y>.333333;
+    if(zone>2.5){
+      color=trainers();
+    }else if(zone>.5){
+      bool lower=zone>1.5;
       vec2 p=vec2(st.x*2.-1.,1.-st.y*3.);
       float cell=lower?1.:pattern;
       vec3 film=cloth(cell,p);
@@ -107,19 +237,30 @@ const bodyFragment=/* glsl */`
       else if(role==1.)panel=6.;
       vec3 thread=swatch(wardrobe,panel,seamUV);
       if(athlete>.5){
-        color=mix(color,thread,lower?.693:.534);
-        if(lower&&athlete<1.5)color*=.87;
-        if(!lower&&athlete>1.5)color*=vec3(.779,.904,.958);
-        if(!lower){
-          float sleeve=smoothstep(.204,.223,abs(rest.x));
-          float cuff=1.-smoothstep(.003,.009,abs(rest.y-.94+.827*abs(rest.x)-.483));
-          color=mix(color,trim,sleeve*cuff*.46);
-        }
+        color=jersey(lower);
       }else if(role==11.||role==12.)color=mix(color,thread,.64);
       else if(role==10.||role==1.)color=mix(color,thread,.53);
       else color*=.837+thread.g*(lower?.318:.22);
-      float seam=1.-smoothstep(.001,.004,abs(rest.y-.91));
-      color*=1.-.27*seam;
+      if(athlete<.5&&role<.5){
+        float ax=abs(rest.x);
+        float waist=rest.y-form.y;
+        float outside=1.-smoothstep(.035,.083,abs(rest.z));
+        float seamY=waist+.017*cos(rest.x*19.);
+        if(lower){
+          float pocket=abs(ax-.116-.354*(waist+.058));
+          float hip=smoothstep(-.134,-.117,waist)*(1.-smoothstep(.006,.043,waist));
+          color*=1.-.283*line(seamY+.014,.004)-.163*line(pocket,.0028)*hip;
+          color=mix(color,mix(trim,vec3(.929,.811,.649),.362),
+                    outside*(.624*line(ax-.215,.003)+.478*line(ax-.206,.002))*.519);
+        }else{
+          float radius=length(vec2(ax,1.14*(form.x-.043-rest.y)));
+          color=mix(color,trim,.397*line(radius-.088,.006));
+          color*=1.-.15*line(seamY+.014,.002);
+          float tension=smoothstep(.071,.169,ax)*(1.-smoothstep(.184,.249,ax));
+          float fold=sin(waist*65.+abs(rest.x)*17.+rest.z*9.);
+          color*=1.+.094*tension*(1.-smoothstep(.093,.337,waist))*fold;
+        }
+      }
       color*=.91+.121*variation;
       // Collar, placket and waist details stay in rest-pose coordinates.
       if(role==11.||role==12.){
@@ -140,11 +281,45 @@ const bodyFragment=/* glsl */`
         if(!lower&&role==21.)color=cloth(8.,vec2(rest.x*1.7,rest.y*1.95));
       }
       #ifdef COAST
-        color=mix(dye,trim,.245*film.g);
+        // Printed panels follow the body in bind space, including side ties.
+        vec2 swim=vec2(rest.x*.92+rest.z*.46+.5,rest.y-.42)*2.3;
+        #if COAST == 1
+          vec3 blossoms=cloth(6.,swim);
+          float flower=smoothstep(.088,.43,blossoms.r-blossoms.g);
+          color=mix(dye,vec3(1.,.901,.747),flower*.917);
+        #elif COAST == 2
+          color=mix(dye,trim,.44+.185*sin(rest.y*162.));
+        #elif COAST == 3
+          color=mix(dye,swatch(wardrobe,7.,swim),.839);
+        #else
+          color=mix(dye,trim,smoothstep(.411,.56,cloth(8.,swim*.377).r)*.975);
+        #endif
+        color*=.756+film.g*.304;
+      #endif
+    }else{
+      float knee=(rest.y/form.x-.298)*11.;
+      float shadow=1.-smoothstep(.0,.13,abs(rest.y/form.x-.48));
+      float ax=abs(rest.x);
+      float bicep=smoothstep(.194,.316,ax)*(1.-smoothstep(.3,.438,ax));
+      color*=mix(vec3(1.),vec3(.837,.68,.609),.667*shadow+.442*bicep);
+      color*=mix(vec3(1.),vec3(1.,.916,.88),exp(-knee*knee));
+      float occ=smoothstep(.924,.992,rest.y/form.x)*(1.-smoothstep(.038,.107,ax));
+      color*=mix(vec3(1.),vec3(.931,.832,.805),occ);
+      #ifdef COAST
+        float warmth=1.-smoothstep(.132,.67,abs(rest.y-.967));
+        vec3 N=normalize(n);
+        float sun=max(0.,dot(N,normalize(vec3(.578,.719,.432))));
+        float glint=pow(max(0.,dot(N,normalize(normalize(cameraPosition-point)+sunward))),31.);
+        color*=mix(vec3(1.),vec3(1.,.936,.915),warmth*.48);
+        color+=vec3(1.,.814,.602)*(.018*sun+.111*glint)*(1.-rain);
       #endif
     }
+    float throatArea=zone<.5?smoothstep(.902,.943,rest.y/form.x)*(1.-smoothstep(.064,.105,abs(rest.x))):0.;
+    if(throatArea>0.)color=mix(color,throat(skin),throatArea);
     color*=1.-effort.z*.146;
-    gl_FragColor=lightInk(color,.159);
+    vec4 lit=lightInk(color,.159+.841*throatArea);
+    if(throatArea>0.)lit.rgb=mix(lit.rgb,distanceTint(hour(color),length(cameraPosition-point)),throatArea);
+    gl_FragColor=lit;
   }
 `;
 const headFragment=/* glsl */`
@@ -152,6 +327,7 @@ const headFragment=/* glsl */`
   uniform sampler2D portrait;
   uniform vec2 cell;
   uniform vec4 feature,mood;
+  uniform vec2 grid;
   uniform float halfSpan,blink,speech,hairSample,complexion;
   uniform vec2 look;
   uniform vec3 hair;
@@ -160,7 +336,7 @@ const headFragment=/* glsl */`
   void main(){
     float part=floor(ink.w+.5);
     vec3 c=ink.rgb;
-    if(part==1.){
+    if(part==1.&&gl_FrontFacing){
       float x=st.x-feature.x;
       float eye=st.y-feature.y;
       float lid=abs(x)-halfSpan;
@@ -174,25 +350,42 @@ const headFragment=/* glsl */`
       p.x-=nearEye*look.x*.071;
       p.y+=nearEye*look.y*.061;
       p.y+=mood.y*.041*(1.-smoothstep(.019,.048,abs(eye+.079)))*(1.-smoothstep(.038,.13,abs(lid)));
-      vec3 tex=texture2D(portrait,(cell+clamp(vec2(p.x,1.-p.y),.012,.988))*.25).rgb;
+      vec3 tex=texture2D(portrait,(cell+clamp(vec2(p.x,1.-p.y),.019,.981))/grid).rgb;
       // The highlight stays on the corneal bulge, just off the iris.
       vec2 glint=vec2((abs(p.x-feature.x)-halfSpan)+.011*sign(x),p.y-feature.y+.012);
       tex=mix(tex,vec3(1.,.986,.932),nearEye*(1.-smoothstep(.003,.007,length(glint)))*.63);
       tex*=vec3(1.,.987,.976)*(.961+.064*complexion);
-      float lidArea=length(vec2(lid/.067,eye/.052));
+      float span=grid.y<1.5?.11:grid.x<2.5?.084:.069;
+      float height=grid.y<1.5?.064:.053;
+      float lidArea=length(vec2(lid/span,eye/height));
       float fold=smoothstep(-.05,.12,eye+.04+.012*(1.-mood.z));
-      float closure=blink*(1.-smoothstep(.802,1.26,lidArea));
+      // Sweep the eyelid over the painted iris instead of showing both
+      // an open and a closed eye halfway through a blink.
+      float motion=clamp(blink+.099*mood.z,0.,1.);
+      float lineY=mix(-height,.013,motion)+lid*lid*mix(2.81,-3.331,motion);
+      float orbit=1.-smoothstep(.946,1.29,lidArea);
+      float closure=orbit*smoothstep(.013,.128,motion)*max(smoothstep(.701,.988,motion),
+        1.-smoothstep(lineY-.004,lineY+.004,eye));
       tex=mix(tex,c*mix(vec3(.91,.842,.793),vec3(1.023,.988,.973),fold),closure);
-      tex=mix(tex,vec3(.17,.104,.114),closure*(1.-smoothstep(.002,.009,abs(eye-.01+lid*lid*4.6))));
+      tex=mix(tex,vec3(.151,.092,.118),orbit*smoothstep(.053,.201,motion)*
+        (1.-smoothstep(.0016,.0067,abs(eye-lineY)))*(1.-smoothstep(.77*span,span,abs(lid))));
       float open=clamp(speech,0.,1.);
-      float gap=length(vec2(x/.056,(mouth-.009)/(open*.035+.001)));
+      // Replace the painted lip seam where the mouth opens so that speech
+      // cannot leave a second line of lips underneath the moving one.
+      float spoken=smoothstep(.07,.45,open);
+      float erase=(1.-smoothstep(.053,.097,abs(x)))*(1.-smoothstep(.017,.046,abs(mouth)));
+      tex=mix(tex,c*vec3(.98,.916,.888),spoken*erase);
+      float gap=length(vec2(x/.061,(mouth-.004+min(.012,x*x*2.16))/(open*.034+.001)));
       tex=mix(tex,vec3(.433,.107,.172),smoothstep(.07,.21,open)*(1.-smoothstep(.863,1.022,gap)));
-      float side=smoothstep(.013,.072,rest.z)*(1.-smoothstep(feature.w-.037,feature.w+.009,abs(x)));
-      float face=side*smoothstep(-.011,.009,rest.y)*(1.-smoothstep(.181,.197,rest.y));
+      float jaw=smoothstep(.0,.051,rest.y);
+      float trimTemple=mix(.802,1.,smoothstep(.052,.084,rest.y));
+      float edge=feature.w*(.314+.658*jaw)*trimTemple;
+      float side=smoothstep(.058,.088,rest.z)*(1.-smoothstep(edge-.044,edge,abs(x)));
+      float face=side*smoothstep(-.009,.009,rest.y)*(1.-smoothstep(.149,.172,rest.y));
       c=mix(c,tex,face);
       float blush=exp(-233.*((abs(x)-.125)*(abs(x)-.125)+(eye-.077)*(eye-.077)));
       c+=vec3(.084,-.055,-.037)*effort.x*blush;
-      gl_FragColor=lightInk(c,.708);
+      gl_FragColor=lightInk(c,.462+.231*face);
       return;
     }else if(part>=3.&&part<6.){
       vec3 sampleHair=swatch(locks,hairSample,vec2(st.x,1.-st.y));
@@ -201,6 +394,11 @@ const headFragment=/* glsl */`
     }else if(part==6.){
       c*=.827+.28*cloth(0.,st).g;
     }
+    if(part==7.){
+      c=throat(c)*(1.-effort.z*.146);
+      gl_FragColor=vec4(distanceTint(hour(c),length(cameraPosition-point)),1.);
+      return;
+    }
     gl_FragColor=lightInk(c,.137);
   }
 `;
@@ -208,7 +406,7 @@ const rgb=(hex:number|string)=>{
   const h=typeof hex==="string"?parseInt(hex.replace("#",""),16):hex;
   return new T.Vector3((h>>16)/255,((h>>8)&255)/255,(h&255)/255);
 };
-let tail:T.BufferGeometry|undefined;
+let tail:T.BufferGeometry|undefined,braid:T.BufferGeometry|undefined;
 export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:number,type:string,visitor?:Visitor,uniform?:Uniform,athlete=false,featured=athlete){
   const root=clone(source);
   const jaw=jawProfile(face,look,featured);
@@ -223,6 +421,8 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const motion=visitor?fabricMotion(body,visitor):undefined;
   hips.updateWorldMatrix(true,false);
   const rest=hips.matrixWorld.clone().multiply(bones.boneInverses[bones.bones.indexOf(hips)]).multiply(body.bindMatrix);
+  garmentZones(full,rest,hips.position.y);
+  garmentZones(low.geometry,rest,hips.position.y);
   const response=skinResponse(look.seed,athlete);
   const speech={value:0},emotions=expression(look.seed);
   const gait=createGait(body,look.seed,speech,motion?.sway);
@@ -230,24 +430,40 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const suit=uniform==="quay"?20:uniform?21:0;
   const role={value:suit};
   const pattern=athlete||visitor?0:look.pattern===2?6:look.pattern===3?8:look.pattern?2:0;
-  const kit=type==="mei"||type==="shawn";
+
   const color=rgb(look.outfit),trim=rgb(look.accent);
-  if(!athlete&&!visitor){color.lerp(rgb(0xffeee5),.17);trim.lerp(rgb(0x293452),.594)}
+  if(!athlete&&!visitor){
+    color.lerp(rgb(0xffeee5),.148);
+    trim.lerp(rgb(0x293452),.574);
+    // Maintain a legible distinction between skin and a skin-coloured tee.
+    if(color.distanceTo(rgb(skinTones[face]))<.354)color.lerp(rgb(look.seed%2?0x627691:0x884169),.664);
+  }
+  const a=bones.getBoneByName("LeftFoot")!.getWorldPosition(new T.Vector3());
+  const b=bones.getBoneByName("RightFoot")!.getWorldPosition(new T.Vector3());
+  const ankle={value:new T.Vector4(a.x,a.z,b.x,b.z)};
+  const form={value:new T.Vector2(head.getWorldPosition(new T.Vector3()).y,hips.position.y)};
+  const collar={value:new T.Matrix4()},neutral=head.matrix.clone(),neckFrame={value:new T.Matrix4()};
   const thread=new T.ShaderMaterial({vertexShader:bodyVertex,fragmentShader:bodyFragment,uniforms:{
     ...art.u,effort:{value:response.state},uBind:{value:rest},uLag:{value:motion?.offset??new T.Vector4()},uForm:{value:motion?.shape??new T.Vector3()},
-    role,kit:{value:Number(kit)},athlete:{value:featured?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
-  },defines:visitor?{COAST:1}:{},side:T.DoubleSide,toneMapped:false});
+    neckFrame,ankle,form,trousers:{value:Number(type==="artist"||type==="fern"||type==="broker")},role,athlete:{value:featured?face===0?1:2:0},variation:{value:look.complexion},skin:{value:rgb(skinTones[face])},dye:{value:color},trim:{value:trim},pattern:{value:pattern},
+  },defines:visitor?{COAST:face-31}:{},side:T.DoubleSide,toneMapped:false});
   body.material=thread;
   body.frustumCulled=false;
-  const [cx,eyes,lips,,half,span]=features[face];
+  const [cx,eyes,lips,,half,span]=landmarks(face,featured);
+  const grid=featured||face>=32?2:4;
   const portrait=new T.ShaderMaterial({vertexShader:headVertex,fragmentShader:headFragment,uniforms:{
-    ...art.u,effort:{value:response.state},portrait:face<16?art.u.portraits:art.u.neighbors,
+    ...art.u,neckFrame,collar,effort:{value:response.state},portrait:featured?art.u.players:face>=32?art.u.coastFaces:face<16?art.u.portraits:art.u.neighbors,
     hairSample:{value:hairCells[face]},complexion:{value:look.complexion},
-    cell:{value:new T.Vector2(face%4,3-Math.floor((face%16)/4))},feature:{value:new T.Vector4(cx,eyes,lips,half)},
+    grid:{value:new T.Vector2(grid,featured?1:grid)},cell:{value:featured?new T.Vector2(face===4?1:0,0):new T.Vector2(face%grid,grid-1-Math.floor(face/grid)%grid)},feature:{value:new T.Vector4(cx,eyes,lips,half)},
     halfSpan:{value:span},mood:{value:emotions.values},blink:emotions.blink,speech,look:{value:emotions.eyes},hair:{value:rgb(look.hair)}
   },side:T.DoubleSide,toneMapped:false});
   const hat:Headwear=uniform==="quay"?"hardhat":uniform?"captain":athlete&&type==="mei"?"visor":"none";
-  const skull=new T.Mesh(sculpt(face,hat,false,jaw),portrait);
+  const skull=new T.Mesh(sculpt(face,hat,false,jaw,featured),portrait);
+  skull.name="Illustrated head";
+  body.onBeforeRender=skull.onBeforeRender=()=>{
+    neckFrame.value.copy(head.matrixWorld).invert();
+    collar.value.copy(head.matrix).invert().multiply(neutral);
+  };
   head.add(skull);
   const pillow=pillowContact(body,skull.geometry);
   const shadow=silhouette(root,low,head,art);
@@ -268,9 +484,12 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
       joint.add(accessory);
     }
   }
-  const tie=face===0?tieMotion(head):undefined;
-  const pony=face===0?new T.Mesh(tail??=ponytail(),portrait):undefined;
-  if(pony){pony.position.set(0,.157,-.077);head.add(pony)}
+  const tie=face===0||face===32||face===34?tieMotion(head):undefined;
+  const pony=tie?new T.Mesh(face===34?(braid??=ponytail(true)):(tail??=ponytail()),portrait):undefined;
+  if(pony){
+    pony.position.set(0,face===34?.066:face===32?.112:.157,face===0?-.077:-.084);
+    head.add(pony);
+  }
   const kid=[10,11,14,15].includes(face);
   const size=kid?1.142:1;
   head.scale.set(look.headWidth*size*(featured&&face===4?1.064:1),look.headHeight*size,size);
@@ -284,7 +503,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
     body.geometry=near?full:low.geometry;
     const workHat=hat!=="none"?hat:duty==="site"?"hardhat":duty==="garden"?"garden":
       duty==="kitchen"?"kitchen":duty==="skipper"?"captain":"none";
-    skull.geometry=sculpt(face,workHat,!near,jaw);
+    skull.geometry=sculpt(face,workHat,!near,jaw,featured);
     for(const band of bands)band.visible=near;
     motion?.update(dt);
     if(pony&&tie){

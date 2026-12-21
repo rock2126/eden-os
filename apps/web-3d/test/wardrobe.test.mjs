@@ -58,7 +58,7 @@ describe("dressing and resting at home",()=>{
       const {position,paint}=skull.attributes;
       const sample=[];
       for(let i=0;i<position.count;i++){
-        if(paint.getW(i)===1&&position.getZ(i)<.014)sample.push(i);
+        if(paint.getW(i)===2&&position.getZ(i)<.014)sample.push(i);
       }
       for(const hotel of [false,true]){
         const height=hotel?.517:.506;

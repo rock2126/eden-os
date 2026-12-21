@@ -40,7 +40,7 @@ export function pillowContact(mesh:SkinnedMesh,scalp:BufferGeometry){
   const {position,paint}=scalp.attributes;
   function prepare(){
     for(let i=0;i<position.count;i++){
-      if(paint.getW(i)!==1||position.getZ(i)>.014)continue;
+      if(paint.getW(i)!==2||position.getZ(i)>.014)continue;
       samples.push(new Vector3().fromBufferAttribute(position,i));
     }
   }

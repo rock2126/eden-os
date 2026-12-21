@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {readFileSync,readdirSync,statSync} from "node:fs";
-import {BufferGeometry,Mesh,Texture,Vector3} from "three";
+import {BufferGeometry,Mesh,Texture,Vector3,Raycaster,DoubleSide,MeshBasicMaterial} from "three";
 import sharp from "sharp";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 import {MeshoptDecoder} from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -9,6 +9,7 @@ import {atlasNames,palette} from "../src/scene/anime/pigment";
 import {dailyBodies,features,figureType,illustration,skinTones} from "../src/scene/anime/casting";
 import {eyeY,spacing,sculpt,jawProfile,hairCells,portraitUV} from "../src/scene/anime/head";
 import {figure} from "../src/scene/anime/actors";
+import {garmentZones} from "../src/scene/anime/tailoring";
 import {coastWardrobe} from "../src/scene/coastMotion";
 import {bench,downtown} from "../src/scene/anime/architecture";
 import {Forms} from "../src/scene/anime/forms";
@@ -17,7 +18,7 @@ const base=new URL("../public/anime/",import.meta.url);
 const path=name=>new URL(name,base);
 const files=readdirSync(base).filter(k=>!k.startsWith("."));
 const binary=name=>readFileSync(path(name));
-const bodies=[...dailyBodies,"dune"];
+const bodies=[...dailyBodies,...Object.keys(coastWardrobe)];
 async function template(name){
   const b=binary(name+".glb");
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -31,7 +32,11 @@ describe("the published art inventory",()=>{
     expect(names.sort()).toEqual([...expected].sort());
     expect(files.filter(k=>k.endsWith(".glb")).sort()).toEqual(bodies.map(id=>id+".glb").sort());
     const bytes=files.reduce((n,key)=>n+statSync(path(key)).size,0);
-    expect(bytes).toBeLessThan(5.5*1024*1024);
+    // Count the extra coast and mountain sheets and each new rig, even
+    // those that only load when the beach is open.
+    const extra=["players.webp","court-knit.webp","coast-faces.webp","highlands.webp","maris.glb","coral.glb","lagoon.glb"];
+    expect(bytes-extra.reduce((i,f)=>i+binary(f).length,0)).toBeLessThan(5.5*1024*1024);
+    expect(bytes).toBeLessThan(6.25*1024*1024);
     for(const name of names){
       const meta=await sharp(binary(name+".webp")).metadata();
       expect(meta.width,name).toBeGreaterThanOrEqual(680);
@@ -60,7 +65,7 @@ describe("the published art inventory",()=>{
 
 describe("anime residents",()=>{
   it("uses the actual portrait landmarks on each 3D face and a separate silver hair swatch",()=>{
-    expect(features).toHaveLength(32);
+    expect(features).toHaveLength(36);
     expect(hairCells).toHaveLength(features.length);
     expect(skinTones).toHaveLength(features.length);
     for(const [id,[nose,eyes,,,width,half]] of features.entries()){
@@ -100,8 +105,94 @@ describe("anime residents",()=>{
     expect(JSON.stringify([a,b])).toBe(baseline);
     for(const [id,kit] of Object.entries(coastWardrobe)){
       expect(kit.age).toBeGreaterThanOrEqual(18);
-      expect(figureType(0,0,id)).toBe("dune");
+      const face=illustration(wardrobe(77,"artist","#775588","#e3d7cc"),undefined,id);
+      expect(face).toBeGreaterThanOrEqual(32);
+      expect(figureType(face,0,id)).toBe(id);
     }
+  });
+
+  it("keeps a whole sewn panel in one garment region on every cut and both detail levels",async()=>{
+    for(const name of bodies){
+      const rig=await template(name);
+      rig.updateMatrixWorld(true);
+      for(const part of ["Citizen","Distant"]){
+        const {skeleton,geometry,bindMatrix}=rig.getObjectByName(part);
+        const hips=skeleton.getBoneByName("Hips");
+        const rest=hips.matrixWorld.clone().multiply(skeleton.boneInverses[skeleton.bones.indexOf(hips)]).multiply(bindMatrix);
+        garmentZones(geometry,rest,hips.position.y);
+        const {garment}=geometry.attributes;
+        const indices=geometry.index.array;
+        let seams=0;
+        const pieces=new Set();
+        for(let k=0;k<indices.length;k+=3){
+          const zone=garment.getX(indices[k]);
+          if(zone!==garment.getX(indices[k+1])||zone!==garment.getX(indices[k+2]))seams++;
+          pieces.add(zone);
+        }
+        expect(seams,name).toBe(0);
+        if(dailyBodies.includes(name))expect(pieces,name).toEqual(new Set([0,1,2,3]));
+      }
+    }
+  });
+  it("keeps the baked heads out of both LODs, including their old chins",async()=>{
+    const p=new Vector3();
+    for(const name of bodies){
+      const rig=await template(name);
+      for(const level of ["Citizen","Distant"]){
+        const {geometry,skeleton,bindMatrix}=rig.getObjectByName(level);
+        const transform=skeleton.boneInverses[skeleton.bones.findIndex(b=>b.name==="Head")].clone().multiply(bindMatrix);
+        const {position}=geometry.attributes;
+        let highest=-Infinity,chin=-Infinity;
+        for(const i of geometry.index.array){
+          p.fromBufferAttribute(position,i).applyMatrix4(transform);
+          highest=Math.max(highest,p.y);
+          if(p.y>-.028)chin=Math.max(chin,p.z);
+        }
+        expect(highest,name+"/"+level).toBeLessThan(.0056);
+        expect(chin,name+"/"+level).toBeLessThan(.0315);
+      }
+    }
+  });
+
+  it("assigns portrait coordinates to one contiguous front hemisphere only, even on uncovered skulls",()=>{
+    for(let id=0;id<features.length;id++)for(const far of [false,true]){
+      const geo=sculpt(id,"none",far);
+      const {paint,normal,uv,position}=geo.attributes;
+      let painted=0,rear=0,bad=0;
+      const ix=geo.index.array;
+      for(let i=0;i<ix.length;i+=3){
+        const face=paint.getW(ix[i])===1;
+        for(let j=0;j<3;j++){
+          const k=ix[i+j];
+          if((paint.getW(k)===1)!==face)bad++;
+          if(face){
+            if(normal.getZ(k)<-.00001)bad++;
+            painted++;
+          }else if(paint.getW(k)===2&&position.getZ(k)<0&&position.getY(k)>.1){
+            if(uv.getX(k)||uv.getY(k))bad++;
+            rear++;
+          }
+        }
+      }
+      expect(bad).toBe(0);
+      expect(painted).toBeGreaterThan(0);
+      expect(rear).toBeGreaterThan(0);
+    }
+  });
+
+  it("covers the temples and crown without a hole when the player bends down",()=>{
+    const coat=new MeshBasicMaterial({side:DoubleSide});
+    for(const far of [false,true]){
+      const geo=sculpt(4,"none",far,8,true),model=new Mesh(geo,coat);
+      for(const y of [.156,.172,.184,.193,.206,.211]){
+        for(let i=0;i<10;i++){
+          const a=i*Math.PI/5,d=new Vector3(Math.cos(a),0,Math.sin(a));
+          const outer=new Raycaster(new Vector3(0,y,.023).add(d),d.negate()).intersectObject(model,false)[0];
+          expect(geo.attributes.paint.getW(outer.face.a),[far,y,i].join("/")).toBe(3);
+        }
+      }
+    }
+    coat.dispose();
   });
 
   it("attaches the face, sleeves, cap and projected shadows to the same animated hands and head",async()=>{

@@ -9,7 +9,7 @@ const familyWomen=new Set(["journal","artist","designer","writer","director","ru
 // Both the profile card and the live rig use this selection. The casting
 // key is independent of occupation, activity, arrival order and weather.
 export function illustration(look:ResidentAppearance,person?:Identity,visitor?:Visitor,uniform?:Uniform){
-  if(visitor)return {dune:1,maris:24,lagoon:26,coral:3}[visitor];
+  if(visitor)return {maris:32,dune:33,coral:34,lagoon:35}[visitor];
   const female=person?.gender==="female"||person?.gender!=="male"&&familyWomen.has(look.model);
   const age=person?.ageYears??(uniform?38:30);
   const family=look.skin[look.blend>.5?1:0];
@@ -25,9 +25,9 @@ export function illustration(look:ResidentAppearance,person?:Identity,visitor?:V
   return (female?0:4)+(((key>>>7)+lineage)&3)+((key>>>11)%2)*24;
 }
 
-export const faceSheet=(id:number)=>id>=16?"neighbors":"portraits";
+export const faceSheet=(id:number)=>id>=32?"coast-faces":id>=16?"neighbors":"portraits";
 export function figureType(face:number,seed:number,visitor?:Visitor,uniform?:Uniform){
-  if(visitor)return "dune";
+  if(visitor)return visitor;
   const woman=(face&4)===0;
   if(uniform)return woman?"artist":"fern";
   if(face===10||face===11||face===14||face===15)return woman?"mei":"shawn";
@@ -46,10 +46,21 @@ export const features=[
   [.523,.365,.555,.756,.244,.109],[.519,.344,.548,.753,.242,.11],[.524,.358,.55,.739,.227,.111],[.511,.353,.562,.735,.241,.106],
   [.521,.414,.613,.752,.231,.111],[.53,.398,.602,.756,.229,.114],[.524,.398,.603,.748,.239,.114],[.527,.416,.627,.769,.232,.112],
   [.518,.371,.586,.753,.23,.108],[.512,.36,.576,.738,.229,.109],[.509,.38,.593,.758,.235,.112],[.518,.375,.575,.75,.244,.116],
+  [.51,.43,.657,.817,.232,.126],[.508,.435,.661,.828,.231,.129],
+  [.512,.431,.666,.837,.239,.127],[.507,.438,.666,.836,.238,.131],
 ];
 export const skinTones=[
   0xffc399,0xe89d68,0x995037,0xffccaa,0xefaa77,0xf7bd92,0x904a33,0xcd825a,
   0xffcca8,0xffc399,0xffcca5,0xfbc28e,0xf0ac78,0xf8c096,0xffc9a5,0xffc399,
   0xffc193,0xffc5a0,0xa15e3c,0xffc598,0xeaa372,0xeca979,0xb06d4c,0xf5b581,
-  0xffcca9,0xf4b383,0xffc59c,0xffc49c,0xf1b080,0xf2b581,0xffbd91,0xe39b6b
+  0xffcca9,0xf4b383,0xffc59c,0xffc49c,0xf1b080,0xf2b581,0xffbd91,0xe39b6b,
+  0xffc39b,0xeaa677,0xffcbb3,0xffbf9c,
 ];
+
+// West Bay has a dedicated, two-across portrait sheet. Relatives and
+// neighbours who share a base jaw or hair colour keep their own face.
+const mei=[.542,.438,.694,.873,.294,.148];
+const shawn=[.502,.381,.666,.924,.315,.15];
+export function landmarks(id:number,principal:boolean){
+  return principal?(id===4?shawn:mei):features[id];
+}

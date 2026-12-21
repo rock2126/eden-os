@@ -16,12 +16,16 @@ const pub=fileURLToPath(new URL("../public/",import.meta.url));
 if(!process.argv[2])throw Error("Usage: node scripts/anime-rigs.mjs <source directory>");
 const sourceDir=resolve(process.argv[2]);
 const bodies=["tennis/mei","tennis/shawn","residents/artist","residents/broker",
-  "residents/designer","residents/fern","visitors/dune"];
+  "residents/designer","residents/fern","visitors/dune","visitors/maris","visitors/coral","visitors/lagoon"];
 for(const source of bodies){
+  if(process.argv[3]&&!source.startsWith(process.argv[3]))continue;
   const doc=await io.read(resolve(sourceDir,source+".glb"));
   const root=doc.getRoot();
-  if(source==="visitors/dune"){
-    root.getAsset().copyright="EdenOS. CC0 MakeHuman and MPFB data. Swimwear by punkduck CC BY 3.0. See /anime/credits.txt";
+  const coast=source.startsWith("visitors/");
+  if(coast){
+    const author=source.endsWith("/maris")?"Mindfront":"punkduck";
+    const license=source.endsWith("/maris")||source.endsWith("/coral")?"4.0":"3.0";
+    root.getAsset().copyright="EdenOS. CC0 MakeHuman and MPFB data. Swimwear by "+author+" CC BY "+license+". See /anime/credits.txt";
   }
   const node=n=>root.listNodes().find(i=>i.getName()===n);
   const head=node("Head"),actor=node("Citizen"),skin=actor.getSkin();
@@ -29,6 +33,7 @@ for(const source of bodies){
   const body=actor.getMesh().listPrimitives()[0];
   body.setMaterial(null);
   body.setAttribute("_KIT",null);
+  body.setAttribute("_SHELTER",null);
   root.listMaterials().forEach(m=>m.dispose());
   root.listTextures().forEach(m=>m.dispose());
   root.listExtensionsUsed().filter(e=>e.extensionName==="EXT_texture_webp").forEach(e=>e.dispose());
@@ -41,7 +46,7 @@ for(const source of bodies){
     const [u,v]=uv.getElement(i,[]);
     const [,y,z]=pos.getElement(i,[]);
     const h=y*inv[5]+inv[13],ahead=z*inv[10]+inv[14];
-    remove[i]=v>=2/3?u<.5||u>.75:u<.5&&(h>.027||h>-.016&&ahead>.044);
+    remove[i]=v>=2/3?u<.5||u>.75:u<.5&&(h>.005||h>-.029&&ahead>.031);
   }
   const keep=[];
   for(let i=0;i<original.length;i+=3){
@@ -52,10 +57,14 @@ for(const source of bodies){
   const low=body.clone();
   const lod=doc.createNode("Distant").setSkin(skin).setMesh(doc.createMesh("Distant").addPrimitive(low));
   actor.getParentNode()?.addChild(lod)??root.listScenes()[0].addChild(lod);
-  const simplify=(p,target,error)=>simplifyPrimitive(p,{simplifier:MeshoptSimplifier,
+  // Free seam vertices on very small garment panels only in the far LOD.
+  const distantSimplifier={...MeshoptSimplifier,simplify:(i,v,stride,count,error,flags)=>
+    MeshoptSimplifier.simplify(i,v,stride,count,error,[...(flags??[]),"Permissive","Prune"])};
+  const simplify=(p,target,error)=>simplifyPrimitive(p,{
+    simplifier:p===low&&source.endsWith("/lagoon")?distantSimplifier:MeshoptSimplifier,
     ratio:Math.min(1,target*3/keep.length),error,lockBorder:false});
   simplify(low,810,.037);
-  simplify(body,source.startsWith("tennis/")?8800:5400,.005);
+  simplify(body,coast?8890:source.startsWith("tennis/")?8800:6200,coast?.0039:.005);
   await doc.transform(prune(),dedup(),meshopt({encoder:MeshoptEncoder,level:"medium",quantizationVolume:"scene",
     quantizePosition:14,quantizeNormal:8,quantizeTexcoord:13,quantizeWeight:8}));
   const name=source.split("/")[1];

@@ -6,12 +6,20 @@ Character motion and skeletons are independent of these images.
 MakeHuman and MPFB system data, CC0 1.0
 https://static.makehumancommunity.org/about/license.html
 
-Bandeau Bikini top and bottom by punkduck, CC BY 3.0
+The following swimwear comes from the MakeHuman Community asset pack
 https://static.makehumancommunity.org/assets/assetpacks/underwear02.html
+
+maris.glb    F_Bikini_01, Mindfront (Sweden) · CC BY 4.0
+coral.glb    Frill Bikini top and bottom, punkduck · CC BY 4.0
+dune.glb     Bandeau Bikini top and bottom, punkduck · CC BY 3.0
+lagoon.glb   Bikini 02 top and bottom, punkduck · CC BY 3.0
+
+https://creativecommons.org/licenses/by/4.0/
 https://creativecommons.org/licenses/by/3.0/
-The adult beach visitor mesh dune.glb is adapted for EdenOS with fitted
-geometry, skin weights, simplified levels of detail and new illustrated
-materials. No endorsement by the original artist is implied.
+
+EdenOS adapted the meshes for adult visitors with fitted geometry, skin
+weights, simplified levels of detail and new illustrated materials.
+No endorsement by the original artists is implied.
 
 The data used in this project was obtained from mocap.cs.cmu.edu.
 The database was created with funding from NSF EIA-0196217.

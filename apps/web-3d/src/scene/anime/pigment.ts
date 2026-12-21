@@ -1,7 +1,7 @@
 import * as T from "three";
 import type {getAtmosphere} from "../Atmosphere";
 
-export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss","locks","wardrobe","wildlife","districts","companions"] as const;
+export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss","locks","wardrobe","wildlife","districts","companions","coast-faces","highlands","court-knit","players"] as const;
 export type Light=ReturnType<typeof getAtmosphere>;
 
 export const tones=/* glsl */`
@@ -185,7 +185,7 @@ const fragment=/* glsl */`
 `;
 
 export function palette(maps:T.Texture[]){
-  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss,locks,wardrobe,wildlife,districts,companions]=maps;
+  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss,locks,wardrobe,wildlife,districts,companions,coastFaces,highlands,courtKnit,players]=maps;
   for(const t of maps){
     t.colorSpace=T.NoColorSpace;
     t.anisotropy=2;
@@ -196,7 +196,7 @@ export function palette(maps:T.Texture[]){
     summer:{value:summer},ranges:{value:ranges},groundMap:{value:groundMap},fronts:{value:fronts},
     shops:{value:shops},trees:{value:trees},tide:{value:tide},boats:{value:boats},
     portraits:{value:portraits},costume:{value:costume},mobility:{value:mobility},marine:{value:marine},neighbors:{value:neighbors},botany:{value:botany},
-    districts:{value:districts},companions:{value:companions},
+    districts:{value:districts},companions:{value:companions},coastFaces:{value:coastFaces},highlands:{value:highlands},courtKnit:{value:courtKnit},players:{value:players},
     wildlife:{value:wildlife},locks:{value:locks},wardrobe:{value:wardrobe},
     abyss:{value:abyss},rooms:{value:rooms},pitch:{value:pitch},
     washA:{value:new T.Vector4()},washB:{value:new T.Vector4()},
