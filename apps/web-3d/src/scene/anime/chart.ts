@@ -21,8 +21,4 @@ export function onChart(x:number,z:number){
 export function inWorld(u:number,v:number){
   return [interpolate(east,u,true),interpolate(south,v,true)];
 }
-export const chartMarks=[
-  ["西湾",-412.5,-40.5],["山脉",-28,-172],["市区",0,-12],["农庄",39,13],
-  ["海滩",7,38],["港口",-49,36],["群岛",6,185],["鲸湾",-52,363],
-] as const;
 export const viewPosition={x:-7,z:-4,yaw:0};

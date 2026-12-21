@@ -106,6 +106,10 @@ export function islands(g:Forms,p:Forms){
     roofTop(g,x+6,islandHeight(island,x+6,z)+3.45,z,5.41,4.88,1.38);
   }
 }
+export const windFarm=[48,62,90,118,172,210].map(x=>{
+  const z=x===48?3:-4+(x%3)*26;
+  return {x,z,y:eastHeight(x,z)};
+});
 export function uplands(g:Forms,p:Forms){
   const rand=randomStream(1594);
   g.terrain(-269,-418,362,-48,98,79,northHeight,(x,y,z)=>y>57?[S.Stone,0xd1e7ff]:
@@ -128,9 +132,7 @@ export function uplands(g:Forms,p:Forms){
     g.post(-28,5.96+k,-172,r(k),1,0xd9e8fb,r(k+1),24);
   }
   g.tube([-28,11,-172],[-25,16.99,-166],.97,rail,1.287,12);
-  for(const x of [48,62,90,118,172,210]){
-    const z=x===48?3:-4+(x%3)*26;
-    const y=eastHeight(x,z);
+  for(const {x,y,z} of windFarm){
     g.post(x,y,z,.763,18.364,0xfffcf3,.284,8);
     g.tube([x,y+18.276,z-.775],[x,y+18.276,z+1],.53,cream,.586);
   }

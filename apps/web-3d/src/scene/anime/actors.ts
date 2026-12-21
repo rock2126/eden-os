@@ -1,3 +1,4 @@
+import {silhouette} from "./silhouette";
 import {pillowContact} from "../pillowContact";
 import {skinResponse} from "../skinResponse";
 import {tieMotion} from "../ponytail";
@@ -11,6 +12,7 @@ import {fitCuffs} from "../footPlant";
 import {expression} from "../expression";
 import {fabricMotion,coastVertex,type Visitor} from "../coastMotion";
 import {cutNumber,type Duty} from "../duty";
+import {Forms,Swatch as S,type Point} from "./forms";
 import {tones,type Palette} from "./pigment";
 import {features,skinTones} from "./casting";
 import {eyeY,eyeZ,spacing,sculpt,ponytail,jawProfile,hairCells,type Headwear} from "./head";
@@ -119,6 +121,13 @@ const bodyFragment=/* glsl */`
       float seam=1.-smoothstep(.001,.004,abs(rest.y-.91));
       color*=1.-.27*seam;
       color*=.91+.121*variation;
+      // Collar, placket and waist details stay in rest-pose coordinates.
+      if(role==11.||role==12.){
+        float top=smoothstep(1.055,1.151,rest.y)*smoothstep(.046,.083,rest.z);
+        float lapel=abs(abs(rest.x)-.43*(rest.y-1.036));
+        color=mix(color,vec3(.13,.161,.223),top*(1.-smoothstep(.011,.018,lapel))*.832);
+        color=mix(color,vec3(.972,.95,.878),top*(1.-smoothstep(.001,.016,abs(rest.x)-.318*(rest.y-1.148))));
+      }
       if(role>0.){
         bool apron=role==2.||role==3.||role==4.||role==5.||role==7.||role==8.;
         if(role==1.)color=mix(color,vec3(.966,.819,.806),.531);
@@ -170,8 +179,10 @@ const headFragment=/* glsl */`
       vec2 glint=vec2((abs(p.x-feature.x)-halfSpan)+.011*sign(x),p.y-feature.y+.012);
       tex=mix(tex,vec3(1.,.986,.932),nearEye*(1.-smoothstep(.003,.007,length(glint)))*.63);
       tex*=vec3(1.,.987,.976)*(.961+.064*complexion);
-      float closure=blink*(1.-smoothstep(.037,.078,abs(eye)))*(1.-smoothstep(.045,.082,abs(lid)));
-      tex=mix(tex,c,closure);
+      float lidArea=length(vec2(lid/.067,eye/.052));
+      float fold=smoothstep(-.05,.12,eye+.04+.012*(1.-mood.z));
+      float closure=blink*(1.-smoothstep(.802,1.26,lidArea));
+      tex=mix(tex,c*mix(vec3(.91,.842,.793),vec3(1.023,.988,.973),fold),closure);
       tex=mix(tex,vec3(.17,.104,.114),closure*(1.-smoothstep(.002,.009,abs(eye-.01+lid*lid*4.6))));
       float open=clamp(speech,0.,1.);
       float gap=length(vec2(x/.056,(mouth-.009)/(open*.035+.001)));
@@ -239,20 +250,42 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const skull=new T.Mesh(sculpt(face,hat,false,jaw),portrait);
   head.add(skull);
   const pillow=pillowContact(body,skull.geometry);
+  const shadow=silhouette(root,low,head,art);
+  const bands:T.Mesh[]=[];
+  if(athlete){
+    // Anchor wrist tape to the actual forearm axis. It moves with the
+    // forearm, leaving the hand free to turn the racket or take the ball.
+    for(const side of ["Left","Right"]){
+      const joint=bones.getBoneByName(side+"ForeArm")!;
+      const wrist=bones.getBoneByName(side+"Hand")!;
+      const at=(u:number):Point=>wrist.position.clone().multiplyScalar(u).toArray();
+      const band=new Forms();
+      band.tube(at(.678),at(.898),.0391,0xfffcf4,.034,14,S.Fabric);
+      const edge=face===0?0xb68fbe:0x18535d;
+      for(const u of [.696,.846])band.tube(at(u),at(u+.024),u<.8?.03962:.0361,edge,u<.8?.03929:.03586,14,S.Paint,false);
+      const accessory=band.mesh(art.solid,"网球护腕");
+      bands.push(accessory);
+      joint.add(accessory);
+    }
+  }
   const tie=face===0?tieMotion(head):undefined;
   const pony=face===0?new T.Mesh(tail??=ponytail(),portrait):undefined;
   if(pony){pony.position.set(0,.157,-.077);head.add(pony)}
   const kid=[10,11,14,15].includes(face);
-  const size=kid?1.21:1;
-  head.scale.set(look.headWidth*size,look.headHeight*size,size);
-  root.scale.set(look.width,look.height,athlete?1:.969+.006*((look.seed>>>15)%12));
+  const size=kid?1.142:1;
+  head.scale.set(look.headWidth*size*(athlete&&face===4?1.064:1),look.headHeight*size,size);
+  const build=kid?.877:1;
+  root.scale.set(look.width*build,look.height,athlete?1:build*(.969+.006*((look.seed>>>15)%12)));
   root.updateMatrixWorld(true);
   const headY=head.getWorldPosition(new T.Vector3()).y+eyeY*root.scale.y*head.scale.y;
   function animate(d2:number,time:number,dt:number,speed:number,duty:Duty="everyday"){
     const near=d2<630;
     role.value=suit||(duty==="office"?11:duty==="case"?12:cutNumber[duty]);
     body.geometry=near?full:low.geometry;
-    skull.geometry=sculpt(face,hat,!near,jaw);
+    const workHat=hat!=="none"?hat:duty==="site"?"hardhat":duty==="garden"?"garden":
+      duty==="kitchen"?"kitchen":duty==="skipper"?"captain":"none";
+    skull.geometry=sculpt(face,workHat,!near,jaw);
+    for(const band of bands)band.visible=near;
     motion?.update(dt);
     if(pony&&tie){
       tie.advance(dt,d2);
@@ -262,10 +295,11 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
     }
   }
   function dispose(){
-    thread.dispose();portrait.dispose();
+    thread.dispose();portrait.dispose();shadow.dispose();
+    for(const band of bands)band.geometry.dispose();
     bones.dispose();
     if(low.skeleton!==bones)low.skeleton.dispose();
   }
-  return {root,body,head,hips,left,right,gait,speech,vision,emotions,animate,headY,dispose,pillow,response};
+  return {root,body,head,hips,left,right,gait,speech,vision,emotions,animate,headY,dispose,pillow,response,shadow};
 }
 export type Figure=ReturnType<typeof figure>;

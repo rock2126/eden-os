@@ -62,7 +62,7 @@ function smoothRing(profile:Ring[],i:number):Ring{
 }
 const light=new Set([3,11,18,16,17,19,20,21,22,23,29,8,12,13]);
 const brown=new Set([1,5,9,15,25,26,31]);
-export type Headwear="visor"|"hardhat"|"captain"|"none";
+export type Headwear="visor"|"hardhat"|"captain"|"garden"|"kitchen"|"none";
 export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1){
   const key=face+hat+Number(far)+"/"+(far?0:jaw);
   const previous=forms.get(key);
@@ -95,7 +95,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1){
     g.vertex([x,y,z],[nx,(y-.084)*4+lip+nose*(y-.055)*2188,c],1,tint,u,v);
   });
   // The collar stays covered when a resident turns to look over a shoulder.
-  g.post(0,-.058,.016,.046,.115,tint,.049,far?8:18,0);
+  g.post(0,-.056,.014,.041,.108,tint,.047,far?8:18,0);
   if(!far)for(const sign of [-1,1]){
     strip(g,10,7,(s,t)=>{
       const a=s*TAU,b=(t-.5)*PI,dx=cos(b)*sin(a),dz=cos(b)*cos(a);
@@ -152,7 +152,24 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1){
       }
     }
   }
-  if(hat!=="none"){
+  if(!far&&[5,8,13,18,21,25,30].includes(face)){
+    // Painted rims on the portrait join actual temple arms around the ears.
+    const metal=face===25?0x773128:face===30?0xb7a789:0x38273a;
+    for(const k of [-1,1]){
+      g.tube([.066*k,.088,.094],[.093*k,.082,.042],.00174,metal,.00239,5,6);
+      g.tube([.093*k,.082,.042],[.093*k,.079,.017],.00243,metal,.00289,5,6);
+      g.tube([.093*k,.079,.017],[.092*k,.06,.011],.00267,metal,.00188,5,6);
+    }
+  }
+  if(hat==="kitchen"){
+    g.post(0,.132,.021,.114,.058,0xf0eeee,.117,24,6);
+    g.post(0,.187,.021,.118,.075,0xfff8ee,.147,28,6);
+    g.post(0,.261,.021,.146,.027,0xe7ebfb,.107,26,6);
+  }else if(hat==="garden"){
+    g.post(0,.127,.026,.199,.009,0xe8bd77,.204,36,6);
+    g.post(0,.136,.026,.128,.092,0xefd59a,.101,26,6);
+    g.post(0,.135,.026,.13,.022,0x457565,.123,26,6);
+  }else if(hat!=="none"){
     const gold=hat==="hardhat",color=gold?0xffba34:hat==="captain"?0x334558:0x242339;
     strip(g,far?10:34,far?3:8,(s,t)=>{
       const a=s*TAU,b=t*PI*.5,c=cos(a);

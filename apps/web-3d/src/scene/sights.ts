@@ -50,7 +50,10 @@ export function sightAt(id:ScenicView,time:number,weather:MacroWeather,night:boo
       const h=fishingTrip.boat;
       return out.set(h.x,h.y+2.131,h.z);
     }
-    case "quay":return out.set(-48.119,2.548,37.328);
+    case "quay":{
+      const worker=livePedestrians.get("port/转运");
+      return out.set(worker?.x??-51.58,1.032,worker?.z??36.17);
+    }
     case "shore":{
       const a=livePedestrians.get("visitor/maris");
       return out.set(a?.x??-11.488,1.468,a?.z??45.82);
@@ -102,6 +105,18 @@ export function liveFrame(id:ScenicView,t:number,weather:MacroWeather,night:bool
       eye.set(aim.x+.186,aim.y+1.864*scale,aim.z+3.752*scale);return;
     case "west":
       eye.set(aim.x+34.66*scale,aim.y+4.41,aim.z+39.65*scale);return;
+    case "quay":
+      // The aisle between cranes stays free over the entire hand-off.
+      eye.set(-49.171,2.431,-.761+aim.z+2.574*scale);
+      return;
+    case "fishing":{
+      const {boat,ops}=fishingTrip;
+      const angle=boat.yaw+.921+.29*sin(t*.125);
+      const radius=(portrait?14.32:9.894)+1.33*ops.down;
+      aim.set(boat.x,boat.y+1.68,boat.z);
+      eye.set(aim.x+sin(angle)*radius,boat.y+4.83+ops.down*1.633,aim.z+cos(angle)*radius);
+      return;
+    }
     case "canal":
       tourFrame(id,t,weather,portrait,eye,aim,{...lens,riding:"follow"},aspect,night);return;
     case "gulls":

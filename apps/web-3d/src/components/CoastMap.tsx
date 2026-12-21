@@ -54,6 +54,7 @@ export function CoastMap(){
   const enabled=useEdenStore(s=>(s.cameraMode==="orbit"||s.cameraMode==="tour")&&!s.activeModal&&!s.commandPaletteOpen&&!s.leftDrawerOpen&&!s.selectedAgentId);
   const current=useEdenStore(s=>s.cameraMode==="tour"?s.scenicView:null);
   const focus=useEdenStore(s=>s.takeTour);
+  const player=useEdenStore(s=>s.tennisCamera);
   const directed=useEdenStore(s=>s.directed);
   const toggleDirector=useEdenStore(s=>s.toggleDirector);
   const [open,setOpen]=useState(()=>window.innerWidth>=1240&&window.innerHeight>=660);
@@ -67,8 +68,10 @@ export function CoastMap(){
   const narrow=window.innerWidth<=820;
   useEffect(()=>{
     function hide(){showHint(false)}
+    function show(){setOpen(true);expand(true);setPeek(null);hide()}
     const timer=window.setTimeout(hide,4800);
     const ac=new AbortController();
+    window.addEventListener("eden:show-map",show,{signal:ac.signal});
     for(const event of ["keydown","pointerdown","wheel"])window.addEventListener(event,hide,{signal:ac.signal,once:true,passive:true});
     return ()=>{window.clearTimeout(timer);ac.abort()};
   },[]);
@@ -129,6 +132,7 @@ export function CoastMap(){
   }
   if(!enabled)return null;
   const name=peek??current;
+  const playerName=!peek&&current==="tennis"?(player==="mei"?"Mei":player==="shawn"?"Shawn":""):"";
   return <>
     {!current&&sights.map(spot=><WorldPin key={spot.id} spot={spot}/>)}
     {hint&&!current&&<div role="status" className="panorama-hint">
@@ -139,7 +143,7 @@ export function CoastMap(){
     <aside className={"coast-chart"+(large?" chart-wide":"")} aria-label="海图和视角控制">
       <header>
         <span>{name?SCENIC_VIEWS[name]:"星湾海图"}</span>
-        {current&&!peek&&<MovingStatus view={current}/>}
+        {playerName?<small>{playerName}</small>:current&&!peek&&<MovingStatus view={current}/>}
         <button type="button" title={large?"缩小海图":"放大海图"} aria-label={large?"缩小海图":"放大海图"}
           onClick={()=>expand(v=>!v)}>{large?<Minimize2/>:<Maximize2/>}</button>
         <button type="button" title="收起控制面板 (M)" aria-label="收起控制面板"

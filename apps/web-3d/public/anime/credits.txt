@@ -1,0 +1,17 @@
+EdenOS · Star Bay
+
+Original illustrated texture sheets generated for EdenOS using OpenAI imagegen.
+Character motion and skeletons are independent of these images.
+
+MakeHuman and MPFB system data, CC0 1.0
+https://static.makehumancommunity.org/about/license.html
+
+Bandeau Bikini top and bottom by punkduck, CC BY 3.0
+https://static.makehumancommunity.org/assets/assetpacks/underwear02.html
+https://creativecommons.org/licenses/by/3.0/
+The adult beach visitor mesh dune.glb is adapted for EdenOS with fitted
+geometry, skin weights, simplified levels of detail and new illustrated
+materials. No endorsement by the original artist is implied.
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.

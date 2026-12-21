@@ -153,7 +153,29 @@ export function downtown(g:Forms,plants:Forms,shadow:Forms,highest:number){
     facade(g,x,.092,z,w,h,d,i%4,Math.floor(rand()*22),false);
     if(i%2===0)tree(plants,S.Shade,x+6,.1,z+4,6+rand()*4);
   }
-  for(const [x,z] of [...marketStalls,...cityStands])shop(g,x,0,z,3.27,3.14,2.58,x>0?2:3);
+  // An open stall has a low sales counter. Keep it inside the reserved
+  // footprint, so a shopper facing the produce is visible from the aisle.
+  for(const [x,z] of [...marketStalls,...cityStands]){
+    const market=x<0,w=market?2.79:2.63,d=market?1.79:1.48;
+    const tint=market?0xf4775b:0x318686;
+    const rear=z-d*.5+.044;
+    g.block(x,-.032,z,w,.771,d,tint,S.Deck,1.83);
+    g.wall(x,.73,rear,w,1.65,market?S.Market:S.Library);
+    g.block(x,2.39,z,w+.45,.082,d+.47,cream,S.Fabric);
+    for(const sign of [-1,1]){
+      g.post(x+sign*(w*.5-.043),.706,rear,.043,1.736,rail,.048,4);
+      g.post(x+sign*(w*.5-.043),.706,z+d*.341,.043,1.736,rail,.048,4);
+    }
+    for(let i=0;i<13;i++){
+      const u=x+(i-6)*(w+.457)/13;
+      g.block(u,2.124,z+d*.5+.23,(w+.46)/13,.297,.06,i%2?cream:tint);
+      if(i%4===0||!market)continue;
+      for(let j=0;j<3;j++){
+        g.post(u,.746,z+.027+j*.175,.095,.156,[0xe94844,0xffaf32,0x89bf53][j],.072,7);
+      }
+    }
+    shadow.blob(x-.127,-.021,z,w*1.66,d*1.65,.327);
+  }
   for(const [x,z] of lamps){
     g.post(x,0,z,.086,3.601,rail,.041,5);
     g.post(x,3.601,z,.2,.497,0xfff3bc,.184,5,S.Lamp);

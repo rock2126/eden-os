@@ -1,3 +1,4 @@
+import {WindFarm} from "./WindFarm";
 import {FramePacer} from "./FramePacer";
 import {HotelFronts} from "./Blocks";
 import {Settlements} from "./Settlements";
@@ -95,7 +96,7 @@ function World({onReady,cleanView}:Props){
   return <>
     <Islands art={art} highest={highest}/>
     <StreetDetail x={29} z={-9} range={367}><Settlements/></StreetDetail><WeatherEffects/><ParticleEffects/><WalkMode/>
-    <BlueWater/><StreetDetail x={0} z={87} range={325}><Marina/></StreetDetail><Seabirds/>
+    <WindFarm/><BlueWater/><StreetDetail x={0} z={87} range={325}><Marina/></StreetDetail><Seabirds/>
     <hemisphereLight args={["#fff9ee","#a6c4f1",1.86]}/>
     <directionalLight position={[21,28,14]} intensity={1.529}/>
     <Screens small={small}>

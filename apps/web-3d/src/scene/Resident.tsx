@@ -86,6 +86,7 @@ function Character({appearance,person,visitor,seatmate,uniform,citizen,task,duty
     rig.response.update(delta,physicalLoad(actual,speed.current,body),inRain(!!art.u.rain.value,position,body));
     const reading=rig.gait(time,delta,speed.current/appearance.height,actual,selected,attention?.current,body);
     rig.animate(d2,time,delta,speed.current,currentDress(duty,actual,body));
+    rig.shadow.update(d2,body,headshot||!walker);
     if(!headshot&&posture.current){
       // Revolve about the pelvis so the head descends onto the pillow
       // while the hips remain in contact with the mattress.

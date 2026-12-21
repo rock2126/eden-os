@@ -22,7 +22,7 @@ export type CameraPresetId =
   | "mountains"
   | "islands"
   | "bridge";
-export type ActiveModal = null | "family" | "sociology" | "city_hall" | "workshop" | "careers" | "avatar";
+export type ActiveModal = null | "settings" | "family" | "sociology" | "city_hall" | "workshop" | "careers" | "avatar";
 export type SimSpeed = 0 | 1 | 2;
 export type ToastTone = "info" | "success" | "warn" | "error";
 export type GamePhase = "booting" | "title" | "entering" | "playing";
@@ -365,7 +365,10 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
         leftDrawerOpen: isNarrow && activeModal ? false : state.leftDrawerOpen,
       };
     }),
-  setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
+  setCommandPaletteOpen: (commandPaletteOpen) => set((state) => ({
+    commandPaletteOpen,
+    activeModal: commandPaletteOpen && state.activeModal === "settings" ? null : state.activeModal,
+  })),
   setSimSpeed: (simSpeed) => set({ simSpeed }),
   setVoiceEnabled: (voiceEnabled) => set({ voiceEnabled }),
   pushToast: (msg, tone) =>

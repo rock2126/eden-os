@@ -379,7 +379,7 @@ export function LeftDrawer() {
             </div>
 
             {filteredEvents.length === 0 && (
-              <EmptyHint text="该分类暂无最新动态，点击右上角「推演」或开启自动倍速观察 AI 自主生活。" />
+              <EmptyHint text="该分类暂无最新动态，在右上角设置中推演一回合，或开启自动演进。" />
             )}
 
             {filteredEvents.map((evt) => {

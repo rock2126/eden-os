@@ -62,6 +62,7 @@ function Athlete({id,map}:{id:Player;map:THREE.Texture}){
     const effort=(1-blend)*(1-smoothstep(Math.abs(p.phase),.066,.49));
     rig.response.update(dt,.68*(1-blend)+.42*effort+.11*speed,!!art.u.rain.value&&x>-7);
     body.recover(actor,session,racket.current,rig.gait,dt);
+    rig.shadow.update(d2);
     if(d2<530){
       rig.vision.update();
       const gaze=rig.vision.lookAt(toCity(focus.copy(body.eyes)));

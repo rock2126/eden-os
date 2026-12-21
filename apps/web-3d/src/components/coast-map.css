@@ -153,12 +153,12 @@
   .chart-wide .chart-place button {width:clamp(27px,8.2vw,35px)}
   .chart-wide .chart-place button span {font-size:10px;line-height:1.22}
   .chart-wide .chart-tools,.chart-wide header {gap:1px;justify-content:space-around}
-  .panorama-hint {bottom:auto;top:calc(106px + env(safe-area-inset-top));font-size:11.5px}
+  .panorama-hint {bottom:auto;top:calc(60px + env(safe-area-inset-top));font-size:11.5px}
   .place-spot i{width:26px;height:26px;top:-13px;left:-13px}
 }
 @media(max-height:560px){
-  .coast-chart,.chart-reopen {bottom:auto;top:96px}
-  .coast-chart {max-height:calc(100dvh - 179px);overflow-y:auto}
+  .coast-chart,.chart-reopen {bottom:auto;top:max(12px,env(safe-area-inset-top))}
+  .coast-chart {max-height:calc(100dvh - 104px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto}
   .chart-wide .chart-place button span {display:none}
   .panorama-hint {display:none}
 }

@@ -1,4 +1,4 @@
-// From the project's CC0 motion rigs keep only skeletons, fitted body
+// From the project's motion rigs keep only skeletons, fitted body
 // surfaces, UV regions and skin weights. No original material, face,
 // hair, photo, or normal map is copied into the illustrated renderer.
 import {resolve} from "node:path";
@@ -20,6 +20,9 @@ const bodies=["tennis/mei","tennis/shawn","residents/artist","residents/broker",
 for(const source of bodies){
   const doc=await io.read(resolve(sourceDir,source+".glb"));
   const root=doc.getRoot();
+  if(source==="visitors/dune"){
+    root.getAsset().copyright="EdenOS. CC0 MakeHuman and MPFB data. Swimwear by punkduck CC BY 3.0. See /anime/credits.txt";
+  }
   const node=n=>root.listNodes().find(i=>i.getName()===n);
   const head=node("Head"),actor=node("Citizen"),skin=actor.getSkin();
   node("Distant").dispose();

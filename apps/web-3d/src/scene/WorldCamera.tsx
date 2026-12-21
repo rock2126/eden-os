@@ -57,9 +57,8 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
   const lookAtVec = useMemo(() => new THREE.Vector3(2, 6, 4), []);
 
   const lastView=useRef({id:"",angle:0,radius:0,checkAt:-1});
-  const topBarBottom=useRef(0);
   const tracker=useMemo(()=>new PortraitTracker(),[]);
-  const frame=useRef(portraitFrame(size.width,size.height,65,cleanView));
+  const frame=useMemo(()=>portraitFrame(size.width,size.height,0,cleanView),[size.width,size.height,cleanView]);
   useEffect(()=>{
     if(!portrait||!(camera instanceof THREE.PerspectiveCamera))return;
     const {fov}=camera;
@@ -69,13 +68,6 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
       tracker.reset();
     };
   },[portrait,camera,tracker]);
-  useEffect(()=>{
-    const narrow=size.width<=820;
-    const bar=document.querySelector(narrow?".topbar-mobile-subbar":".topbar-shell");
-    topBarBottom.current=bar?.getBoundingClientRect().bottom || (narrow?94:65);
-    frame.current=portraitFrame(size.width,size.height,topBarBottom.current,cleanView);
-  },[size.width,size.height,gamePhase,cleanView,cameraMode,portrait]);
-
   function followResident(id:string,time:number){
     const body=livePedestrians.get(id);
     if(!body)return false;
@@ -151,7 +143,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
     const offset=mobile||cleanView?0:radius*Math.min(.33,165/size.height);
     const fov=camera instanceof THREE.PerspectiveCamera?camera.getEffectiveFOV():58;
     const {height,aim}=followFrame(radius,(body.headY??1.64)-.43*(body.sitting??0),fov,size.height,
-      mobile&&!cleanView,cleanView?0:topBarBottom.current);
+      mobile&&!cleanView,0);
     desiredCam.set(body.x+x*radius,body.y+height,body.z+z*radius);
     desiredTarget.set(body.x+z*offset,body.y+aim,body.z-x*offset);
     return true;
@@ -349,7 +341,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
       isFlying.current = false;
       if(portrait&&camera instanceof THREE.PerspectiveCamera){
         const body=livePedestrians.get(selectedAgentId);
-        const shot=body&&tracker.update(selectedAgentId,body,layout,frame.current,clock.elapsedTime,dt);
+        const shot=body&&tracker.update(selectedAgentId,body,layout,frame,clock.elapsedTime,dt);
         if(shot){
           camera.position.copy(tracker.position);
           controls.target.copy(tracker.focus);

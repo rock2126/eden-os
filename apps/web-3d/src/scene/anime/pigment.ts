@@ -42,7 +42,7 @@ const vertex=/* glsl */`
     if((paint.w>=17.&&paint.w<21.)||(paint.w>=32.&&paint.w<41.)){
       point.x-=normal.x;
       float away=distance(cameraPosition.xz,point.xz);
-      float width=clamp(.59*normal.z,paint.w>37.?.983:.28,5.86);
+      float width=clamp(.59*normal.z,paint.w>37. ? 1.19 : .28,5.86);
       leafVisibility=smoothstep(.483*width,width,away);
       if(leafVisibility<.012){
         gl_Position=vec4(2.,2.,2.,1.);

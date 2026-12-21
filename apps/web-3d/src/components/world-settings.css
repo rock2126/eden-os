@@ -1,0 +1,209 @@
+.settings-trigger, .world-settings {
+  --edge-x: max(14px, env(safe-area-inset-right));
+  --edge-y: max(14px, env(safe-area-inset-top));
+  position: fixed;
+  inset: var(--edge-y) var(--edge-x) auto auto;
+  color: #f4fbff;
+  border: 1px solid #cafffa59;
+  background: linear-gradient(145deg, #13364bec, #061c2ded);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 5px 22px #05243847, inset 0 1px #ffffff12;
+}
+.settings-trigger {
+  z-index: 26;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.settings-trigger svg {transition: transform 220ms ease}
+.settings-trigger:hover {color: #93f7ec; border-color: #aafbf1}
+.settings-trigger:hover svg {transform: rotate(24deg)}
+.settings-trigger[aria-expanded=true] {opacity: 0}
+
+.world-settings {
+  --accent: #90f3e3;
+  --stroke: #aedbf225;
+  --well: #03142285;
+  width: min(354px, 100vw - var(--edge-x) - max(12px, env(safe-area-inset-left)));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 22px;
+  border-color: #b3e5ff45;
+  background: linear-gradient(152deg, #10334afc, #071d30fa 50%, #071a29fc);
+  box-shadow: 0 18px 50px #02152555, inset 0 1px #ffffff0a;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.world-settings::backdrop {background: #05142438}
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--edge-y) - max(14px, env(safe-area-inset-bottom)) - 2px);
+}
+.settings-panel header, .settings-sync, .settings-world div, .settings-world span,
+.settings-row > span, .settings-progress, .settings-panel button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.settings-panel header {padding: 12px 12px 11px 17px;gap: 9px}
+.settings-panel h2 {font-size: 16px;letter-spacing: .035em;font-weight: 700}
+.settings-sync {margin-left: auto;color: #b6ccdc;font-size: 11px}
+.settings-sync::before {
+  content: "";
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  background: #f9bd69;
+}
+.settings-sync[data-live=true]::before {background: #67e7ba;box-shadow: 0 0 7px #59ebbb60}
+.settings-content {min-height: 0;padding: 0 16px 9px}
+.settings-panel button {
+  justify-content: center;
+  min-width: 0;
+  min-height: 38px;
+  border-radius: 11px;
+  color: #e1effa;
+  background: #b2dbff10;
+  border: 1px solid var(--stroke);
+  font-weight: 580;
+  white-space: nowrap;
+}
+.settings-panel button svg {flex: none}
+.settings-content svg {width: 16px; height: 16px}
+.settings-panel button span {overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.settings-panel .settings-close {border-radius: 50%;width: 34px;min-height: 34px}
+.settings-world {
+  background: linear-gradient(0deg, #00192ee6, #00355412 88%), linear-gradient(100deg,#042d49cc, #00264029),
+    #154768 url(/anime/arrival.webp) center 55% / cover;
+  border-radius: 14px;
+  padding: 12px 13px;
+  box-shadow: inset 0 0 0 1px #dcf9ff24;
+  text-shadow: 0 1px 4px #001b2f9c;
+  font-size: 12px;
+}
+.settings-world strong {font: 700 24px/1.18 var(--font-mono);letter-spacing: -.045em}
+.settings-world div:first-child {gap: 10px;font-weight: 650}
+.settings-world div:first-child span:last-child {margin-left: auto}
+.settings-world div + div, .settings-world p {margin-top: 12px;font-size: 11.5px;justify-content: space-between}
+.settings-world span {gap: 5px;white-space: nowrap}
+.settings-world svg {width: 14px;height: 14px;flex-shrink: 0}
+.settings-world div + div > span:nth-child(2) {min-width: 0}
+.settings-world span span {display: block; overflow: hidden; text-overflow: ellipsis}
+.settings-world div + div > span:nth-child(2) svg {color: #ffe3a1}
+.settings-world div + div > span:nth-child(3) svg {color: var(--accent)}
+.settings-section {
+  display: grid;
+  gap: 10px;
+  margin-top: 13px;
+  padding-top: 13px;
+  border-top: 1px solid var(--stroke);
+}
+.settings-actions, .settings-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 8px;
+}
+.settings-world + .settings-actions {margin-top: 10px}
+.settings-camera {grid-template-columns: 1fr 1.16fr .9fr}
+.settings-camera button:last-child svg {color: #f4bedc}
+.settings-panel .settings-follow {font-size: 12px;padding: 0 9px;color: var(--accent)}
+.settings-follow span {margin-right: auto;color: #d4e6f4}
+.settings-row {display: grid;grid-template-columns: 64px 1fr;align-items: center}
+.settings-row > span, .settings-toggles button {font-weight: 550;color: #d0e1f0}
+.settings-row > span svg, .settings-toggles svg, .settings-actions svg {color: #96dce7}
+.settings-choices {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  gap: 2px;
+  background: var(--well);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #c4e6ff10;
+}
+.settings-choices button {
+  border-radius: 9px;
+  min-height: 31px;
+  background: transparent;
+  color: #a8c1d3;
+  border-color: transparent;
+  font-size: 12px;
+  gap: 4px;
+}
+.settings-choices button svg {width: 13px;height: 13px}
+.settings-panel :is([aria-pressed=true], [aria-expanded=true]) {
+  color: var(--accent);
+  background: #36dac829;
+  border-color: #64ebd754;
+}
+.settings-toggles {gap: 20px}
+.settings-toggles button {
+  background: transparent;
+  border: none;
+  justify-content: flex-start;
+  min-height: 30px;
+}
+.settings-toggles button::after {
+  content: "";
+  margin-left: auto;
+  width: 32px;
+  height: 19px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 10px center, #cae0f2 6px,transparent 7px), #3e5468;
+}
+.settings-toggles button[aria-checked=true]::after {
+  background: radial-gradient(circle at calc(100% - 10px) center,#063239 6px,transparent 7px), #70e5ce;
+}
+.settings-panel .settings-tick {
+  background: linear-gradient(125deg, #1265b1, #3758be);
+  color: #fff;
+  border-color: #84caff70;
+}
+.settings-tick svg {color: inherit}
+.settings-panel .settings-home {
+  background: transparent;
+  border: none;
+  width: 100%;
+  margin-top: 10px;
+  color: #b5cedf;
+}
+.settings-progress {font-size: 12px;color: var(--accent);justify-content: center}
+.settings-trigger:focus-visible, .settings-panel button:focus-visible {
+  outline: 2px solid #90f3e3;
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .settings-panel button:hover:not(:disabled) {color: #fff;background-color: #b4edf728;transform: none}
+}
+@media (pointer: coarse) {
+  .settings-panel button {min-height: 42px}
+  .settings-panel .settings-close {width: 42px;min-height: 42px}
+  .settings-choices button {min-height: 37px}
+}
+@media (max-width: 380px) {
+  .settings-content {padding-inline: 11px}
+  .settings-panel header {padding-inline: 12px}
+  .settings-actions {gap: 5px}
+  .settings-panel button {gap: 4px;font-size: 12px}
+  .settings-row {grid-template-columns: 54px 1fr}
+  .settings-world {padding-inline: 9px}
+}
+@media (max-height: 670px) {
+  .settings-panel header {padding-block: 6px}
+  .settings-content {padding-bottom: 4px}
+  .settings-world {padding-block: 8px}
+  .settings-world div + div, .settings-world p {margin-top: 6px}
+  .settings-world + .settings-actions, .settings-panel .settings-home {margin-top: 5px}
+  .settings-section {margin-top: 6px;padding-top: 6px;gap: 6px}
+}
+@media (prefers-reduced-motion: no-preference) {
+  .world-settings[open] {animation: settings-enter .16s ease-out;transform-origin: top right}
+  @keyframes settings-enter {from {opacity: 0;transform: translateY(-4px) scale(.98)}}
+}
