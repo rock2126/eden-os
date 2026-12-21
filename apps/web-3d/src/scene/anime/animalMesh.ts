@@ -58,10 +58,12 @@ const fragment=/* glsl */`
   varying vec3 n,pt;
   void main(){
     vec3 c=ink.rgb;
-    if(ink.w>119.){
+    // Interpolation can put a constant ID just below its atlas row.
+    float swatch=floor(ink.w+.5);
+    if(swatch>119.){
       // A single painted front on the sculpted muzzle. The back of
       // the skull is registered to fur, even during a full turn.
-      float i=floor(ink.w-119.5);
+      float i=swatch-120.;
       vec2 tile=vec2(mod(i,3.),2.-floor(i/3.));
       vec2 p=clamp(st,.019,.981);
       vec3 pattern=texture2D(animalFaces,(tile+p)/3.).rgb;
@@ -75,12 +77,12 @@ const fragment=/* glsl */`
       float seam=abs(lid+.014-2.63*(across-center)*(across-center));
       pattern=mix(pattern,vec3(.112,.066,.075),cover*(1.-smoothstep(.003,.012,seam)));
       c=mix(c,pattern,smoothstep(.051,.593,forward));
-    }else if(ink.w>=74.){
-      float cellIndex=ink.w>=83.?ink.w-83.:ink.w-74.;
+    }else if(swatch>=74.){
+      float cellIndex=swatch>=83.?swatch-83.:swatch-74.;
       vec2 cell=vec2(mod(cellIndex,3.),2.-floor(cellIndex/3.));
       vec2 p=(cell+.037+.926*fract(st))/3.;
       vec2 dx=dFdx(st)*.31,dy=dFdy(st)*.31;
-      vec3 fur=ink.w>=83.?textureGrad(highlands,p,dx,dy).rgb:textureGrad(companions,p,dx,dy).rgb;
+      vec3 fur=swatch>=83.?textureGrad(highlands,p,dx,dy).rgb:textureGrad(companions,p,dx,dy).rgb;
       c*=mix(fur,vec3(.976,.928,.885),.088);
     }
     vec3 normal=normalize(n);
@@ -138,18 +140,23 @@ export class AnimalForm extends Forms{
     });
   }
   torso(sections:Section[],s:S,tint:number){
-    const steps=this.far?1:2;
+    const wool=s===S.Wool&&!this.far;
+    const steps=this.far?1:wool?6:2;
     const row=(v:number)=>{
       const t=v*(sections.length-1),i=Math.min(Math.floor(t),sections.length-2),f=t-i;
       const a=sections[Math.max(i-1,0)],b=sections[i],c=sections[i+1],d=sections[Math.min(i+2,sections.length-1)];
       return b.map((y,k)=>y+.5*f*(c[k]-a[k]+f*(2*a[k]-5*y+4*c[k]-d[k]+f*(3*(y-c[k])+d[k]-a[k]))));
     };
-    this.surface(steps*(sections.length-1),this.far?8:18,(u,v)=>{
+    this.surface(steps*(sections.length-1),this.far?8:wool?36:18,(u,v)=>{
       const [z,y,w,h]=row(v);
       const a=TAU*u,p=row(Math.min(1,v+.018)),q=row(Math.max(0,v-.018));
       const nx=sin(a),ny=cos(a);
       const nz=-(nx*nx*(p[2]-q[2])+ny*(p[1]-q[1]+ny*(p[3]-q[3])))/Math.max(.0001,p[0]-q[0]);
-      this.vertex([w*nx,y+h*ny,z],[nx,ny,nz],s,tint,1.96*v,1.31*u+.47*v,.876+.124*ny);
+      // A continuous fleece follows the rib cage. The periodic components
+      // agree across the back seam and taper to zero at both ends.
+      const tufts=wool?sin(9*a+2*sin(17*v))*cos(37*v+sin(5*a))+.42*sin(13*a+23*v):0;
+      const loft=(wool?.022+.009*tufts:0)*smoothstep(Math.min(w,h),0,.14);
+      this.vertex([(w+loft)*nx,y+(h+loft)*ny,z],[nx,ny,nz],s,tint,1.96*v,1.31*u+.47*v,.876+.124*ny+.038*tufts);
     });
   }
   stroke(a:Point,b:Point,r:number,t:number,end=r,s=S.Paint){
@@ -216,22 +223,8 @@ function quadruped(g:AnimalForm,kind:Species){
   else g.torso([[-.511,y-.027,.003,.005],[-.443,y,.117*back,.145*back],[-.325,y,.163*back,.188*back],
     [-.133,y+.012,.146*back,.151*back],[.061,y-.017,.148*back,.187*back],
     [.235,y-.016,.175*back,.225*back],[.349,y,.148*back,.187*back],[.466,y,.015,.029]],coat,base);
-  if(sheep&&!far)for(let j=0;j<7;j++)for(let k=0;k<8;k++){
-    const a=TAU*(k+j*.52)/8;
-    g.fur(.185*sin(a),y+.206*cos(a),-.344+.111*j,.069,.075,.102,base,coat,0,-1);
-  }
-  if(!far&&(tiger||kind==="tabby"||kind==="silver")){
-    for(let i=0;i<7;i++)for(const sign of [-1,1]){
-      const d=-.349+i*.106;
-      const w=(i<2?.165:i<5?.145:.17)*back;
-      const r=(i<2?.18:i<4?.154:.201)*back;
-      g.surface(5,2,(u,v)=>{
-        const a=.19+1.278*v;
-        g.vertex([sign*(w+.006)*sin(a),y+r*cos(a),d+.029*sin(5.4*v+i)+(u-.5)*(.036-.032*v)],
-          [sign*sin(a),cos(a),0],S.Paint,tiger?0x39252b:0x653e34,u,v);
-      });
-    }
-  }
+  // The coat atlas already carries stripes. Extra strips over the back
+  // separate from the silhouette as the rib cage curves into the hip.
   g.bind(0);
   g.stroke(fore,[0,h-.018,z-.02],long?.152:.17,skin,long?.089:.148,face);
   if(!rabbit)g.fur(0,y+.054,.386,.121,.163,.095,cheek,S.Paint,0,far?-1:0);
@@ -239,7 +232,10 @@ function quadruped(g:AnimalForm,kind:Species){
   if(collar){
     const color=kind==="silver"||kind==="retriever"?0x287d8c:0xd74742;
     g.stroke([0,y+.057,.36],[0,y+.082,.379],.176,color,.168);
-    if(!far)g.fur(0,y-.005,.533,.023,.027,.017,0xffc558);
+    if(!far){
+      g.stroke([0,y-.037,.483],[0,y-.094,.518],.007,0xe5ac51,.006);
+      g.fur(0,y-.109,.519,.023,.027,.009,0xffc558);
+    }
   }
   g.bind(1);
   const portrait=faces[kind];
@@ -247,13 +243,15 @@ function quadruped(g:AnimalForm,kind:Species){
   else g.fur(0,h,z,width,cat?.181:.159,depth,skin,face,0,1);
   if(sheep)g.fur(0,h+.101,z-.041,.174,.116,.143,base,coat);
   const muzzle=cat?.174:fox?.274:long?.24:rabbit?.143:.238;
+  // Bridge the brow and muzzle even in the coarser profile.
+  if(deer)g.fur(0,h-.017,z+.147,.078,.072,.106,skin);
   const eyes=width*.462,eyez=z+depth*.851;
   for(const s of [-1,1]){
     if(!portrait&&!far&&(cat||dog||fox))g.fur(s*width*.643,h-.048,z+.077,.081,.072,.067,cheek,S.Paint,.21*s);
     const out=s*(cat?.044:.036);
     if(!portrait)g.fur(out,h-.048,z+muzzle-.047,cat?.076:.055,.052,cat?.061:.079,cheek);
     if(!far){
-      for(let j=0;j<(cat?3:1);j++){
+      if(!long)for(let j=0;j<(cat?3:1);j++){
         const a:Point=[out,h-.048+j*.008,z+muzzle+.008];
         const b:Point=[s*(width+.092),h-.088+j*.03,z+muzzle+.029];
         g.stroke(a,b,.00157,0xfff4d4,.00034);
@@ -346,7 +344,7 @@ function quadruped(g:AnimalForm,kind:Species){
     g.bind(8+4*i);
   }
   const chain=tailJoints(kind);
-  const rings=far?6:18;
+  const rings=far?6:24;
   g.surface(rings,far?6:12,(u,v)=>{
     const t=v*6;
     const thickness=rabbit?.074:long?.063-.036*v:fox||dog?.059+.032*sin(v*PI)-.021*v:.037-.017*v;

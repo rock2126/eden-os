@@ -163,6 +163,26 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
       const z=lerp(c>=0?Math.max(edge,outer):Math.min(edge,outer),outer,Math.max(smoothstep(y,.207,.217),smoothstep(t,.913,1)));
       g.vertex([x,y,z],[q*cos(b),sin(b),c*cos(b)],hair,back,s*4,1-t);
     });
+    if(!far&&!capped&&face<32){
+      // Taper each fringe into the scalp above the brows, keeping the
+      // parting continuous with the crown even in a three-quarter view.
+      const count=short?9:curly?11:15;
+      for(let i=0;i<count;i++){
+        const part=(i/(count-1)-.5)*1.77;
+        const sweep=.095*sin(face+1.7)+.076*sin(3*part+face)+.043*cos(2.8*i);
+        const tip=(short?.14:face===0?.123:.13)+.009*sin(i*4.26+face)-.022*part*part;
+        strip(g,4,6,(s,t)=>{
+          const a=part+sweep*t*t+.047*sin(PI*t+face)+(s-.5)*(2.27/count)*(1-.97*t*t);
+          const y=lerp(.181,tip,t);
+          const [,width,f,b]=section(y);
+          const r=.003+(.011+.004*sin(3*i))*sin(PI*t)+.002*sin(s*PI);
+          const x=sin(a)*(width+r);
+          const z=(f+b)*.5+cos(a)*((f-b)*.5+r);
+          g.vertex([x,y,z],[sin(a),.56-.73*t,cos(a)],hair,back,
+            2+2*a/PI,.51+.473*t);
+        });
+      }
+    }
     if(short&&!far&&!capped){
       // Small tapered tips break up the forehead and the crown silhouette.
       for(let i=0;i<26;i++){
@@ -199,7 +219,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
           const r=halfWidth*crown+.021*sin(PI*s)+.061*sin(PI*t)-.109*(1-smoothstep(t,0,.31))
                    -fall*(bob?.236:.717);
           const p:Point=[sin(k)*.106*r,y,.019+cos(k)*.122*r];
-          g.vertex(p,[sin(k),.32-.44*t,cos(k)],hair,back,(j+1.17*s)/8,.077+.898*t);
+          g.vertex(p,[sin(k),.32-.44*t,cos(k)],hair,back,2+2*k/PI,.53+.455*t);
         });
       }
       if(face===33||face===35)for(let j=0;j<11;j++){

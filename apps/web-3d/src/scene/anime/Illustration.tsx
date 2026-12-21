@@ -1,5 +1,5 @@
 import {createContext,useContext,useEffect,useMemo,type ReactNode} from "react";
-import {useFrame,useLoader} from "@react-three/fiber";
+import {useFrame,useLoader,useThree} from "@react-three/fiber";
 import {TextureLoader} from "three";
 import {useAtmosphere} from "../Atmosphere";
 import {atlasNames,palette,type Palette} from "./pigment";
@@ -25,7 +25,8 @@ export function useArt(){
 // cameras. Separate uniforms keep the family studio in daylight at night.
 export function Illustration({children,studio=false}:{children:ReactNode;studio?:boolean}){
   const maps=useLoader(IllustrationLoader,paths);
-  const art=useMemo(()=>palette(maps),[maps]);
+  const gl=useThree(s=>s.gl);
+  const art=useMemo(()=>palette(maps,gl.getContext().getContextAttributes()?.antialias),[maps,gl]);
   const light=useAtmosphere();
   useEffect(()=>()=>art.dispose(),[art]);
   useFrame(({clock,camera})=>{

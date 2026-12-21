@@ -5,7 +5,8 @@ import {coast,uplands} from "../src/scene/anime/shore";
 import {animalMesh,coats,jointCount,legAnchor,markings} from "../src/scene/anime/animalMesh";
 import {buildAnimalPose,pawStep} from "../src/scene/anime/animalMotion";
 import {animalPoint,wildlife,grounds} from "../src/scene/anime/nature";
-import {footTraffic} from "../src/scene/anime/wildPlaces";
+import {animalShade} from "../src/scene/anime/animalShade";
+import {sill,footTraffic} from "../src/scene/anime/wildPlaces";
 import {Walkways,makePose,takeStep} from "../src/scene/pedestrians";
 
 const land=new Forms();
@@ -60,6 +61,44 @@ describe("wildlife in the panorama",()=>{
       expect(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),den.kind).toBeLessThan(.01);
     }
   });
+  it("keeps rear knees close to the hip-to-paw line while lowering the head",()=>{
+    for(const kind of ["tabby","shiba","deer","sheep"]){
+      const actor=buildAnimalPose(kind,3);
+      for(const forage of [0,.45,.75,.94]){
+        actor.update({kind,scale:1,x:0,y:0,z:0,yaw:0,time:1,phase:.36,speed:0,
+          forage,rest:0,attention:0,leap:0},()=>0);
+        for(const i of [2,3]){
+          const [x,h,z]=legAnchor(kind,i),j=5+4*i;
+          const hip=new Vector3(x,h,z).applyMatrix4(actor.pose[0]);
+          const paw=new Vector3(x,.059,z).applyMatrix4(actor.pose[j+3]);
+          const knee=new Vector3(x,.581*h,z+.097).applyMatrix4(actor.pose[j]);
+          const offset=knee.sub(hip).cross(paw.sub(hip).normalize()).length();
+          expect(offset/h,kind).toBeLessThan(.2);
+        }
+      }
+    }
+  });
+  it("projects each paw onto a slope and removes hidden or airborne contacts",()=>{
+    const ground=(x,z)=>.14*x-.09*z;
+    const shade=animalShade(1),draw=shade.bind("shiba",ground,false);
+    const actor=buildAnimalPose("shiba",4);
+    const state={x:0,y:0,z:0,scale:.6,yaw:1.22,speed:0,time:1,phase:0,rest:0,attention:0,forage:0,leap:0};
+    actor.update(state,ground);
+    shade.begin();draw(state,actor.pose,true);shade.end();
+    const {position}=shade.geometry.attributes;
+    expect(shade.geometry.drawRange.count).toBe(30);
+    for(let i=0;i<20;i++){
+      expect(position.getY(i)).toBeCloseTo(ground(position.getX(i),position.getZ(i))+.004,5);
+    }
+    const cat=shade.bind("tabby",()=>0,true);
+    shade.begin();cat({...state,x:sill.x,y:sill.top+.25,z:sill.z},actor.pose,true);shade.end();
+    expect(shade.geometry.drawRange.count).toBe(6);
+    for(let i=0;i<4;i++)expect(position.getY(i)).toBeCloseTo(sill.top+.004,5);
+    shade.begin();shade.end();
+    expect(shade.geometry.drawRange.count).toBe(0);
+    shade.geometry.dispose();
+  });
+
   it("plants paws while moving, and articulates the legs, tails, wings and head during a rest",()=>{
     let lowest=5,highest=-5;
     for(const {den,seed,cycle,sample,bed} of wildlife){

@@ -29,7 +29,7 @@ export const tones=/* glsl */`
 const vertex=/* glsl */`
   attribute vec4 paint;
   uniform vec3 sunward;
-  uniform float time;
+  uniform float time,rain;
   varying vec4 vPaint;
   varying float leafVisibility;
   varying vec3 point;
@@ -57,7 +57,20 @@ const vertex=/* glsl */`
         gl_Position=vec4(2.,2.,2.,1.);
         return;
       }
-      point.xz+=normalize(vec2(viewMatrix[0].x,viewMatrix[2].x))*normal.x;
+      // Tilt about the planted base on steep views. The crown bends
+      // in world space, independently of the camera's orbit.
+      vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
+      vec3 up=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y);
+      vec3 vertical=vec3(0.,1.,0.);
+      float tilt=.68*(1.-smoothstep(.15,.94,up.y));
+      vec3 stem=normalize(mix(vertical,up,tilt));
+      if(paint.w<21.){
+        float phase=.36*point.x+.19*point.z+time*1.42;
+        float wind=(sin(phase)+.31*sin(2.18*phase))*(.009+.016*rain);
+        point.xz+=vec2(1.,.34)*normal.z*wind*uv.y*uv.y;
+        point+=normalize(cross(right,stem))*normal.y;
+      }
+      point+=right*normal.x+(stem-vertical)*(normal.z*uv.y);
       light=.55;
     }
     st=uv;
@@ -83,8 +96,25 @@ const fragment=/* glsl */`
     vec2 p=cell+mix(edge,1.-edge,fract(local));
     return textureGrad(sheet,p/grid,dFdx(local)/grid,dFdy(local)/grid);
   }
+  // Keep atlas coordinates inside one cell, even at a mirrored seam.
+  // Gradients come from the continuous coordinates before folding.
+  vec3 terrainTile(sampler2D sheet,float i,vec2 local){
+    vec2 cell=vec2(mod(i,3.),2.-floor(i/3.));
+    vec2 uv=1.-abs(2.*fract(local*.5)-1.);
+    vec2 p=(cell+.021+.958*uv)/3.;
+    return textureGrad(sheet,p,dFdx(local)*.319,dFdy(local)*.319).rgb;
+  }
+  float foliage(float alpha,float threshold){
+    #ifdef ALPHA_TO_COVERAGE
+      float edge=clamp(fwidth(alpha)*.5,.012,.24);
+      return smoothstep(threshold-edge,threshold+edge,alpha)*leafVisibility;
+    #else
+      return step(threshold,alpha)*leafVisibility;
+    #endif
+  }
   float random(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005838))));}
   void main(){
+    float coverage=1.;
     float k=floor(vPaint.a+.5);
     float d=length(cameraPosition-point);
     vec3 c=vPaint.rgb;
@@ -92,13 +122,13 @@ const fragment=/* glsl */`
     shade+=.076*max(.0,light);
     float lamp=0.;
     if(k<9.) {
-      vec3 paving=tile(groundMap,k,vec2(3.),st).rgb;
+      vec3 paving=k<1.5?terrainTile(groundMap,k,st):tile(groundMap,k,vec2(3.),st).rgb;
       if(k<.5&&point.y<1.485&&point.z>36.){
         float coast=smoothstep(.026,1.456,point.y+.21*paving.g);
-        paving=mix(tile(groundMap,1.,vec2(3.),st).rgb,paving,coast);
+        paving=mix(terrainTile(groundMap,1.,st),paving,coast);
       }
       if(k==1.&&d<42.){
-        vec3 grain=tile(groundMap,1.,vec2(3.),st*3.718).rgb;
+        vec3 grain=terrainTile(groundMap,1.,mat2(.8,.6,-.6,.8)*st*3.718);
         paving=mix(paving,grain,.593*(1.-smoothstep(3.,19.,d)));
         float tideLine=point.y+.413+.049*sin(1.27*time+.145*point.x);
         float damp=1.-smoothstep(-.121,.144,tideLine);
@@ -106,7 +136,7 @@ const fragment=/* glsl */`
         paving+=vec3(.083,.116,.165)*damp;
       }
       if(k<.5&&d<18.){
-        vec3 grass=tile(highlands,7.,vec2(3.),point.xz*.492).rgb;
+        vec3 grass=terrainTile(highlands,7.,point.xz*.492);
         paving=mix(paving,grass, .594*(1.-smoothstep(5.,18.,d)));
       }
       c*=mix(paving,vec3(dot(paving,vec3(.29,.545,.165))),.108);
@@ -122,12 +152,18 @@ const fragment=/* glsl */`
       c*=tile(shops,k-13.,vec2(2.),st).rgb;
       lamp=smoothstep(.42,.865,c.r)*.72;
     }else if(k<21.){
-      // The trees share an irregular-width atlas; keep the outer leaves
-      // inside their individual crop at every mip level.
-      vec2 r=k<17.5?vec2(.004,.234):k<18.5?vec2(.237,.534):
-        k<19.5?vec2(.538,.712):vec2(.718,.998);
-      vec4 tree=texture2D(trees,vec2(mix(r.x,r.y,st.x),st.y));
-      if(tree.a<.403||leafVisibility<random(gl_FragCoord.xy))discard;
+      // The silhouettes in groves.webp overlap horizontally at different
+      // heights. Split at the transparent gaps, keeping UVs affine so
+      // the fronds cannot stretch or borrow another tree's lower branches.
+      vec2 bounds=k<17.5?vec2(8.,365.):k<18.5?vec2(340.,817.):
+        k<19.5?vec2(817.,1110.):vec2(1094.,1536.);
+      float x=mix(bounds.x,bounds.y,st.x);
+      float palmEdge=mix(330.,365.,smoothstep(.428,.45,st.y));
+      float pineEdge=mix(1115.,1094.,smoothstep(.44,.49,st.y));
+      vec4 tree=texture2D(trees,vec2(x/1536.,st.y));
+      coverage=foliage(tree.a,.403);
+      if((k<17.5&&x>palmEdge)||(k==18.&&x<palmEdge)||
+         (k==19.&&x>pineEdge)||(k==20.&&x<pineEdge))coverage=0.;
       shade=.936+.118*st.y;
       c*=tree.rgb;
     }else if(k<25.){
@@ -141,7 +177,7 @@ const fragment=/* glsl */`
       lamp=1.;
     }else if(k>=32.&&k<41.){
       vec4 plant=tile(botany,k-32.,vec2(3.),st);
-      if(plant.a<.42||leafVisibility<random(gl_FragCoord.xy))discard;
+      coverage=foliage(plant.a,.42);
       shade=.871+.177*st.y;
       c*=plant.rgb;
     }else if(k>=41.&&k<47.){
@@ -165,7 +201,7 @@ const fragment=/* glsl */`
       vec2 space=abs(fract(st)-.5)/max(fwidth(st),vec2(.014));
       if(min(space.x,space.y)>.64)discard;
     }else if(k==61.){
-      c*=tile(groundMap,1.,vec2(3.),st).rgb;
+      c*=terrainTile(groundMap,1.,st);
       c+=vec3(.13,.28,.2)*texture2D(tide,st*.53).r;
     }else if(k>=63.&&k<=65.){
       c*=tile(wildlife,k-63.,vec2(2.),st).rgb;
@@ -178,15 +214,15 @@ const fragment=/* glsl */`
         *smoothstep(.184,.561,warm);
       c*=facade;
     }else if(k>=89.&&k<=91.){
-      vec3 turf=tile(highlands,k-83.,vec2(3.),st).rgb;
+      vec3 turf=terrainTile(highlands,k-83.,st);
       if(k==90.&&d<36.){
-        vec3 close=tile(highlands,7.,vec2(3.),point.xz*vec2(.447,.395)).rgb;
-        turf=mix(turf,close,.826*(1.-smoothstep(8.,36.,d)));
+        vec3 close=terrainTile(highlands,7.,mat2(.8,.6,-.6,.8)*point.xz*vec2(.447,.395));
+        turf=mix(turf,close,.56*(1.-smoothstep(8.,36.,d)));
       }
       c*=turf;
     }else if(k>=92.&&k<101.){
       vec4 bush=tile(woodland,k-92.,vec2(3.),st).rgba;
-      if(bush.a<.437||leafVisibility<random(gl_FragCoord.xy))discard;
+      coverage=foliage(bush.a,.437);
       shade=.775+.236*st.y;
       c*=bush.rgb;
     }else if(k==31.){
@@ -216,16 +252,24 @@ const fragment=/* glsl */`
       float haze=1.-exp(-.077*d);
       rgb=mix(rgb*vec3(.87,1.,1.),vec3(.025,.321,.564),haze);
     }else rgb=distanceTint(rgb,d);
-    gl_FragColor=vec4(rgb,1.);
+    #ifdef ALPHA_TO_COVERAGE
+      if(coverage<=0.)discard;
+      gl_FragColor=vec4(rgb,coverage);
+    #else
+      if(coverage<1.&&coverage<=random(gl_FragCoord.xy))discard;
+      gl_FragColor=vec4(rgb,1.);
+    #endif
   }
 `;
 
-export function palette(maps:T.Texture[]){
+export function palette(maps:T.Texture[],multisampled=false){
   const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss,locks,wardrobe,wildlife,districts,companions,coastFaces,highlands,courtKnit,players,animalFaces,woodland]=maps;
   for(const t of maps){
     t.colorSpace=T.NoColorSpace;
     t.anisotropy=2;
   }
+  // Grazing angles along roads and walls need a longer sampling footprint.
+  for(const t of [groundMap,fronts,districts,highlands])t.anisotropy=4;
   tide.wrapS=tide.wrapT=T.MirroredRepeatWrapping;
   summer.wrapS=ranges.wrapS=abyss.wrapS=T.MirroredRepeatWrapping;
   const u={
@@ -241,6 +285,7 @@ export function palette(maps:T.Texture[]){
   };
   const solid=new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:fragment,
     side:T.DoubleSide,toneMapped:false,name:"Eden / painted city"});
+  solid.alphaToCoverage=multisampled;
   const shade=new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide,
     transparent:true,depthWrite:false,toneMapped:false,name:"Eden / contact"});
   shade.forceSinglePass=true;

@@ -93,7 +93,9 @@ const common=/* glsl */`
     float sun=dot(normal,vec3(.648,.27,.375));
     float shade=smoothstep(-.036,.03,p.z)*smoothstep(-.125,-.007,p.y);
     vec3 tone=skin*mix(vec3(.887,.812,.805),vec3(1.,.979,.945),smoothstep(-.734,.438,sun));
-    return tone*mix(vec3(1.),vec3(.986,.919,.915),shade);
+    // Soft occlusion directly below the jaw follows the head on turns.
+    float jaw=smoothstep(-.081,-.006,p.y)*smoothstep(-.049,.042,p.z);
+    return tone*mix(vec3(1.),vec3(.986,.919,.915),shade)*mix(vec3(1.),vec3(.84,.776,.794),jaw);
   }
   vec3 swatch(sampler2D sheet,float i,vec2 coords){
     vec2 pos=vec2(mod(i,3.),2.-floor(i/3.));
@@ -102,11 +104,13 @@ const common=/* glsl */`
   vec3 cloth(float i,vec2 coords){return swatch(costume,i,coords);}
   vec4 lightInk(vec3 color,float softness){
     vec3 norm=normalize(n);
-    float lum=dot(norm,normalize(vec3(.578,.719,.432)));
+    float lum=dot(norm,normalize(sunward+vec3(0.,.18,.42)));
     float lit=.68+.115*smoothstep(-.75,-.19,lum)+.171*smoothstep(-.087,.018,lum)+.084*max(0.,lum);
     float rim=abs(dot(norm,normalize(cameraPosition-point)));
     vec3 rgb=mix(color*lit+vec3(.019,.023,.049)*max(0.,1.-lit),color,softness);
     rgb=mix(vec3(.115,.073,.153),rgb,.68+.32*smoothstep(.016,.227,rim));
+    float sheen=(1.-smoothstep(.04,.45,rim))*smoothstep(.04,.72,lum)*(1.-rain);
+    rgb+=vec3(.089,.076,.06)*sheen;
     return vec4(distanceTint(localLight(rgb,point),length(cameraPosition-point)),1.);
   }
 `;

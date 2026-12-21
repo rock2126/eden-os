@@ -122,8 +122,12 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     // elbow kept flexed during recovery and a soft lag at the wrist.
     const lower=lerp(.213,Math.max(lift+.13,frame[Channel.Fore]*lerp(.78,.735,run)),movement);
     const abduction=clamp(frame[Channel.UpperOut],.06,.29);
-    pointArm(a,lift+.26*gesture-.22*loaded,.196+.62*walk*(abduction-.15)+.14*loaded+.21*gesture);
-    pointArm(b,lower+.94*gesture-.035*loaded,.024+movement*clamp(frame[Channel.ForeOut],-.25,.16)*.51-.34*gesture);
+    // Leave room for the hip and swinging thigh when a free hand passes
+    // the hem. A loaded arm must retain its prop-specific reach.
+    const clearance=(1-loaded)*(1-can)*(1-gesture)*(1-wave);
+    const out=.196+.62*walk*(abduction-.15);
+    pointArm(a,lift+.26*gesture-.22*loaded,out+clearance*Math.max(0,.258-out)+.14*loaded+.21*gesture);
+    pointArm(b,lower+.94*gesture-.035*loaded,.024+movement*clamp(frame[Channel.ForeOut],-.25,.16)*.51-.34*gesture+.057*clearance);
     pointArm(pointer,lower-.12+.84*gesture-.13*loaded,-.064-.27*gesture-.1*run);
     bodyPoint(arm,shoulder);
     const y=hip.position.y;

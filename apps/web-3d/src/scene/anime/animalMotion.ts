@@ -71,6 +71,7 @@ export function pawStep(phase:number,stance:number,stride:number){
 export function buildAnimalPose(kind:Species,seed:number){
   const pose=poseOf(),m=markings(kind),{chest:y,height,snout:z}=m;
   const legs=feet(kind);
+  const lateral=new V(),up=new V(),back=new V();
   const chain=tailJoints(kind).map(p=>new V(...p)),a=new V(),b=new V();
   const stride=m.rabbit?.92:m.long?1.013:m.tiger?1.145:.948;
   const slope=(s:AnimalFrame,ground:Ground,dx:number,dz:number)=>{
@@ -118,9 +119,12 @@ export function buildAnimalPose(kind:Species,seed:number){
       pole.set(.142*sign,0,front?-1:1);
       pole.addScaledVector(direction,-pole.dot(direction)).normalize();
       const fold=Math.sqrt(Math.max(0,reach*reach-span*span));
-      knee.lerpVectors(start,end,.468).addScaledVector(pole,(front?.24:.369)*fold+.019);
+      // Keep the stifle under the thigh. An unrestricted bend pushes it
+      // through the belly on short strides and while grazing downhill.
+      const bendOffset=front?.24*fold+.019:Math.min(.27*fold+.01,.19*a.y);
+      knee.lerpVectors(start,end,.468).addScaledVector(pole,bendOffset);
       heel.lerpVectors(knee,end,.643);
-      if(!front)heel.addScaledVector(pole,-.044-.116*fold);
+      if(!front)heel.addScaledVector(pole,-.039-.097*fold);
       else heel.addScaledVector(pole,-.023);
       // Register the pad centre and the toe, not just the ankle,
       // against the same local triangle as the visible grass.
@@ -138,6 +142,9 @@ export function buildAnimalPose(kind:Species,seed:number){
       pose[j+3].elements[14]+=end.z-d.z;
     }
     a.copy(chain[0]).applyMatrix4(pose[0]);
+    // Transport the cross section along the curl. Independent shortest-arc
+    // rotations flip the fur when a Shiba tail bends past 180 degrees.
+    lateral.set(1,0,0).transformDirection(pose[0]);
     let turn=0;
     for(let i=0;i<6;i++){
       const u=i/5;
@@ -150,7 +157,12 @@ export function buildAnimalPose(kind:Species,seed:number){
       const length=chain[i].z-chain[i+1].z;
       b.set(cos(arch)*sin(arc),sin(arch),-cos(arch)*cos(arc)).multiplyScalar(length).add(a);
       b.y=Math.max(b.y,.069+slope(s,ground,b.x,b.z));
-      segment(pose[21+i],chain[i],chain[i+1],a,b);
+      const bone=pose[21+i];
+      back.subVectors(a,b).normalize();
+      up.crossVectors(back,lateral).normalize();
+      lateral.crossVectors(up,back);
+      bone.makeBasis(lateral,up,back.multiplyScalar(a.distanceTo(b)/length));
+      bone.setPosition(offset.copy(a).sub(v.copy(chain[i]).applyMatrix4(bone)));
       a.copy(b);
     }
   }

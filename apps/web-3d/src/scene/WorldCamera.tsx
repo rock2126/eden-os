@@ -1,3 +1,4 @@
+import {isAnimal} from "./anime/wildPlaces";
 import {journeys} from "./residentJourney";
 import {routeFrame} from "./wayfinding";
 import {Arrival,chartElevation,clearView,liveFrame,placeSights,trackSubject,sightAtPixel,highlightSight} from "./sights";
@@ -318,11 +319,13 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
         journey.arriving=true;
       }
       if(journey.arriving){
-        journey.arriving=journey.arrival.advance(dt,camera.position,controls.target,desiredCam,desiredTarget);
+        journey.arriving=journey.arrival.advance(delta,camera.position,controls.target,desiredCam,desiredTarget);
       }
       if(!journey.arriving){
         const directCut=directed&&(lastTour.current!==cut||cityView||birdView||bayView||railView);
-        const alpha=directCut||scenicView==="metro"?1:1-Math.exp(-dt*(scenicView==="fishing"?6.5:15.2));
+        // Habitat cameras already damp their bearing. Filtering translation
+        // again loses the subject when the simulation advances by a long frame.
+        const alpha=directCut||scenicView==="metro"||isAnimal(scenicView)?1:1-Math.exp(-dt*(scenicView==="fishing"?6.5:15.2));
         camera.position.lerp(desiredCam,alpha);
         controls.target.lerp(desiredTarget,alpha);
       }

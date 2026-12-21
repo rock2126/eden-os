@@ -11,15 +11,29 @@ const officeTints=[0xe1fbff,0xffe5cc,0xdde7ff,0xe3fffc,0xfff2db,0xcde0ff];
 
 export function tree(g:Forms,s:S,x:number,y:number,z:number,h:number,tint=0xffffff){
   const width=h*(s>=S.Citrus?1:s===S.Pine?.548:s===S.Palm?.737:s===S.Cherry?.966:.932);
-  const dx=s===S.Palm?.208*width:0;
+  // Vary the silhouette without moving the trunk away from its footprint.
+  const seed=sin(x*12.9898+z*78.233);
+  const flip=seed<0?-1:1;
+  // Trunk centres in the four irregular crops of groves.webp.
+  const root=s===S.Palm?.30:s===S.Shade?.45:s===S.Pine?.51:s===S.Cherry?.49:.5;
+  const dx=(.5-root)*width;
   const a=g.count;
-  // These illustrations rotate about the root at street level. Their
-  // upright trunks stay on the original walk and traffic collision points.
-  for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
-    const side=(u-.5)*width+dx;
-    g.vertex([x+side,y+h*v-.018*h,z],[side,0,h],s,tint,u,v);
+  // Only trees need depth across the crown. Keep flowers and ground
+  // cover on a single quad. The normal attribute packs offset, depth, height.
+  const canopy=s>=S.Palm&&s<=S.Cherry;
+  const cols=canopy?3:1,rows=canopy?3:1;
+  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+    const u=i/cols,v=j/rows;
+    const side=((u-.5)*width+flip*dx)*(1+.074*seed);
+    const crown=canopy?sin(PI*u)*sin(PI*v)*v:0;
+    const depth=width*crown*(s===S.Palm?.104:.18);
+    g.vertex([x+side,y+h*v-.018*h,z],[side,depth,h],s,tint,flip<0?1-u:u,v,.88+.12*v+.07*crown);
+    if(i&&j){
+      const k=a+j*(cols+1)+i;
+      g.tri(k-cols-2,k-cols-1,k);
+      g.tri(k-cols-2,k,k-1);
+    }
   }
-  g.tri(a,a+1,a+2);g.tri(a,a+2,a+3);
 }
 
 export function street(g:Forms,x:number,y:number,z:number,length:number,width:number,east=true){
@@ -188,11 +202,21 @@ export function downtown(g:Forms,plants:Forms,shadow:Forms,highest:number){
   }
   for(let i=0;i<16;i++){
     const x=-33.5+5.31*i;
-    if(Math.abs(x-6)>2.2)tree(plants,S.Palm,x,-.03,32.561,5.3+rand()*2.914);
-    if(Math.abs(x)>5&&Math.abs(x-19)>3)tree(plants,i%5===2?S.Cherry:S.Shade,x,-.025,24.14,4.62+rand()*2.1);
-    shadow.blob(x-.66,-.008,32.61,5.8,3.3,.25);
+    if(Math.abs(x-6)>2.2){
+      tree(plants,S.Palm,x,-.03,32.561,5.3+rand()*2.914);
+      shadow.blob(x-.66,-.008,32.61,5.8,3.3,.25);
+      shadow.blob(x,-.012,32.561,1.38,.84,.57);
+    }
+    if(Math.abs(x)>5&&Math.abs(x-19)>3){
+      tree(plants,i%5===2?S.Cherry:S.Shade,x,-.025,24.14,4.62+rand()*2.1);
+      shadow.blob(x-.64,-.012,24.22,5.6,3.5,.32);
+      shadow.blob(x,-.008,24.14,1.54,1.02,.51);
+    }
   }
-  for(const b of benches)bench(g,b.x,b.ground,b.z,b.yaw);
+  for(const b of benches){
+    bench(g,b.x,b.ground,b.z,b.yaw);
+    shadow.blob(b.x-.11,b.ground+.012,b.z,2.68,1.02,.46,b.yaw);
+  }
   g.post(0,.023,0,10.15,.029,0xd5d4e2,10.15,40,S.Asphalt);
   g.post(0,.054,0,6.35,.246,0xffebcd,6.35,40);
   g.plane(0,.302,0,8.8,8.8,S.Tile,0xfff5e3,3.65);
@@ -217,17 +241,29 @@ export function sunRoom(g:Forms,p:Forms,s:Forms,w:number,d:number){
   for(const side of [-1,1]){
     const u=x+side*chair;
     g.block(a+side*(doorWidth*.5+.54),y,z+shutterZ,1.08,2.141,.126,0xfff3e0,S.Deck,2);
+    g.block(a+side*(doorWidth*.5+.035),y,z+shutterZ+.066,.07,2.028,.06,rail);
     g.block(u,y+seat-.137,f,.588,.137,.668,0x6daba3,S.Fabric);
     g.block(u+side*.279,y+seat,f,.108,.595,.681,0x8ccdc8,S.Fabric);
     for(const l of [-1,1])for(const k of [-1,1])
       g.post(u+l*.224,y,f+k*.261,.026,seat-.088,rail,.027,6);
     s.blob(u,y+.008,f,1.288,1.031,.428);
+    // Cup handles, saucers and contact on the tabletop.
+    const cup=x+side*.263;
+    g.post(cup,y+.698,f,.121,.008,cream,.126,20);
+    s.blob(cup-.015,y+.6978,f,.352,.32,.52);
+    for(let i=0;i<8;i++){
+      const at=(a:number):Point=>[cup+side*(.078+.057*sin(a)),y+.764+.042*cos(a),f];
+      g.tube(at(i*PI/8),at((i+1)*PI/8),.009,cream,.009,6,S.Paint,false);
+    }
     g.post(x+side*.263,y+.697,f,.083,.126,cream,.089,12);
     g.post(x+side*.263,y+.823,f,.072,.002,0x683e31,.072,12);
     for(const j of [-1,1]){
       const tx=x+side*(w*.5-.448),tz=z+j*(d*.5-.671);
       g.block(tx,y,tz,.773,.477,.739,0xe6a16f);
-      tree(p,j>0?S.Hydrangea:S.Citrus,tx,y+.477,tz,j>0?.873:1.744);
+      g.block(tx,y+.421,tz,.826,.072,.795,0xffc58f);
+      g.plane(tx,y+.494,tz,.726,.689,S.Soil,0x885947);
+      s.blob(tx,y+.012,tz,1.37,1.18,.48);
+      tree(p,j>0?S.Hydrangea:S.Citrus,tx,y+.494,tz,j>0?.873:1.744);
     }
   }
   g.post(x,y,f,.062,.685,rail);

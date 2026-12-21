@@ -4,6 +4,7 @@ import {automobile} from "../src/scene/FleetDisplay";
 import {vessel} from "../src/scene/anime/BlueWater";
 import {Forms, Swatch} from "../src/scene/anime/forms";
 import {sculpt} from "../src/scene/anime/head";
+import {tree} from "../src/scene/anime/architecture";
 import {uplands} from "../src/scene/anime/shore";
 
 const material = new MeshBasicMaterial({side: DoubleSide});
@@ -72,6 +73,26 @@ describe("geometry visible from street level and the coast", () => {
     geo.dispose();
   });
 
+  it("anchors the painted trunk to its planted position on both mirrored variants", () => {
+    for (const [kind, root] of [[Swatch.Palm,.30],[Swatch.Shade,.45],[Swatch.Pine,.51],[Swatch.Cherry,.49]]) {
+      const orientations = new Set();
+      for (const x of [-2,2]) {
+        const g = new Forms();
+        tree(g,kind,x,0,0,6);
+        const geo = g.geometry();
+        const {position,uv,normal} = geo.attributes;
+        const base = Array.from({length:position.count},(_,i)=>i).filter(i=>uv.getY(i)===0);
+        const left = base.find(i=>uv.getX(i)===0),right = base.find(i=>uv.getX(i)===1);
+        expect(base.every(i=>normal.getY(i)===0)).toBe(true);
+        expect(normal.array.some((n,i)=>i%3===1&&n>0)).toBe(true);
+        orientations.add(left);
+        expect(position.getX(left)*(1-root)+position.getX(right)*root).toBeCloseTo(x,5);
+        geo.dispose();
+      }
+      expect(orientations.size).toBe(2);
+    }
+  });
+
   it("keeps the full width of rotating pines clear of the highway and observatory", () => {
     const land = new Forms(), plants = new Forms();
     uplands(land, plants);
@@ -82,15 +103,15 @@ describe("geometry visible from street level and the coast", () => {
     }
     terrain.dispose();
     const geo = plants.geometry();
-    const {position, normal, paint} = geo.attributes;
+    const {position, normal, paint, uv} = geo.attributes;
     let pines = 0;
-    for (let i = 0; i < position.count; i += 4) {
+    for (let i = 0; i < position.count; i++) {
       if (paint.getW(i) !== Swatch.Pine) continue;
-      const radius = Math.abs(normal.getX(i));
+      const radius = Math.hypot(normal.getX(i),normal.getY(i));
       const x = position.getX(i) - normal.getX(i), z = position.getZ(i);
       expect(Math.abs(x) - radius).toBeGreaterThan(5.25);
       expect(Math.hypot(x + 28, z + 172) - radius).toBeGreaterThan(8);
-      pines++;
+      if(uv.getX(i)===0&&uv.getY(i)===0)pines++;
     }
     expect(pines).toBeGreaterThan(600);
     geo.dispose();
