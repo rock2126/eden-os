@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import type { AgentProfile } from "@eden/shared";
-import { citizenCode, residentLook, siblingsOf } from "../residents";
+import { citizenCode, currentLook, currentPace, siblingsOf } from "../residents";
 import { Resident } from "../scene/Resident";
 import { useEdenStore } from "../store";
 
@@ -14,8 +14,8 @@ function FamilyMember({ agent, index, count, closeUp }: {
   const size = useThree(s => s.size);
   const offset = index - (count - 1) / 2;
   const spacing = Math.min(1.62, 2.26 * size.width / size.height / count);
-  const look = useMemo(() => residentLook(agent),
-    [agent.id, agent.citizenNumber, agent.avatarSeed, agent.traits.appearance?.seed]);
+  const look = useMemo(() => currentLook(agent),
+    [agent.id, agent.citizenNumber, agent.avatarSeed, agent.traits.appearance?.seed, agent.lifeStage, agent.ageYears, agent.traits.isHumanAvatar]);
   const speed = useRef(0);
   return (
     <group position={closeUp ? [offset * spacing, 1.21, 0] : [offset * .97, 0, index === 1 ? .27 : 0]}
@@ -34,16 +34,16 @@ function TraitComparison({ family }: { family: AgentProfile[] }) {
       </tr></thead>
       <tbody>
         <tr><th scope="row">发色</th>
-          {family.map(person => <td key={person.id}><i style={{ background: residentLook(person).hair }} /></td>)}
+          {family.map(person => <td key={person.id}><i style={{ background: currentLook(person).hair }} /></td>)}
         </tr>
         <tr><th scope="row">衣着</th>
           {family.map(person => {
-            const { outfit, accent } = residentLook(person);
+            const { outfit, accent } = currentLook(person);
             return <td key={person.id}><i style={{ background: `linear-gradient(to right,${outfit} 66%,${accent} 66%)` }} /></td>;
           })}
         </tr>
         <tr><th scope="row">步速</th>
-          {family.map(person => <td key={person.id}>{residentLook(person).pace.toFixed(2)}</td>)}
+          {family.map(person => <td key={person.id}>{currentPace(person).toFixed(2)}</td>)}
         </tr>
       </tbody>
     </table>

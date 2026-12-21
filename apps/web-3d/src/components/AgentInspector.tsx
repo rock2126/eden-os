@@ -1,7 +1,7 @@
 import {DailyItinerary,useLiveAction} from "./DailyItinerary";
 import {livePedestrians} from "../scene/pedestrians";
 import { ResidentPortrait } from "./ResidentPortrait";
-import { citizenCode, occupation } from "../residents";
+import { ageLabel, genderOf, stageOf, citizenCode, occupation } from "../residents";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Brain,
@@ -33,8 +33,6 @@ import {
 import {
   ADULT_AGE_YEARS,
   FERTILE_MAX_AGE_YEARS,
-  GENDER_META,
-  LIFE_STAGE_META,
   WORLD_DISTRICTS,
   adultResident,
   committedPartners,
@@ -189,8 +187,8 @@ export function AgentInspector() {
 
   const isFollowing = cameraMode === "follow" && agent.status !== "ascended";
   const lifeSummary = computeAgentLifeSummary(agent);
-  const stageMeta = LIFE_STAGE_META[agent.lifeStage];
-  const genderMeta = GENDER_META[agent.gender];
+  const stageMeta = stageOf(agent);
+  const genderMeta = genderOf(agent);
   const ownChildren = agents.filter((a) => a.parentAId === agent.id || a.parentBId === agent.id);
   const desiredChildrenCap = computeDesiredChildrenCap(agent.balanceCredits);
   const selectedPartner = otherActiveAgents.find((a) => a.id === partnerId) ?? null;
@@ -503,7 +501,7 @@ export function AgentInspector() {
           >
             {orderedAgents.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} ({GENDER_META[a.gender].symbol}{a.traits.isHumanAvatar ? "永生" : `${a.ageYears}岁`}) · {citizenCode(a)} ·{" "}
+                {a.name} ({genderOf(a).symbol}{ageLabel(a)}) · {citizenCode(a)} ·{" "}
                 {a.status === "ascended" ? "🌌先贤祠" : a.status === "hibernated" ? "❄️休眠" : `${a.balanceCredits}¢`}
               </option>
             ))}
@@ -604,7 +602,7 @@ export function AgentInspector() {
                     ? `🌌 先祖 · 享年${agent.ageYears}岁`
                     : agent.traits.isHumanAvatar
                       ? `👤 永生分身`
-                      : `${stageMeta.emoji} ${agent.ageYears}岁 · ${stageMeta.shortLabel}`}
+                      : `${stageMeta.emoji} ${ageLabel(agent)} · ${stageMeta.shortLabel}`}
                 </span>
                 <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>{lifeSummary.wealthClass}</span>
               </div>
@@ -1057,7 +1055,7 @@ export function AgentInspector() {
                     const kinTag = kin === "lineal" ? " [直系血亲]" : kin === "sibling" ? " [亲兄妹]" : "";
                     return (
                       <option key={other.id} value={other.id}>
-                        {other.name} ({GENDER_META[other.gender].symbol}{other.traits.isHumanAvatar ? "永生" : `${other.ageYears}岁`})
+                        {other.name} ({genderOf(other).symbol}{ageLabel(other)})
                         {kinTag} · {citizenCode(other)} · {other.balanceCredits}¢ · {occupation(other, snapshot?.careers)}
                       </option>
                     );

@@ -1,4 +1,4 @@
-import { citizenCode,occupation } from "../residents";
+import { ageLabel, genderOf, citizenCode,occupation } from "../residents";
 import { ResidentPortrait } from "./ResidentPortrait";
 import { useMemo, useState } from "react";
 import {
@@ -812,7 +812,7 @@ export function HumanAvatarModal({ open, onClose }: { open: boolean; onClose: ()
                   return (
                     <option key={a.id} value={a.id}>
                       {a.traits.isHumanAvatar ? "👤 " : ""}
-                      {a.name} ({GENDER_META[a.gender].symbol}{a.traits.isHumanAvatar ? "永生" : `${a.ageYears}岁`}) · {citizenCode(a)} · {occupation(a,snapshot?.careers)} · {st} {rel ? `${Math.round(rel.affinity)}好感` : ""}
+                      {a.name} ({genderOf(a).symbol}{ageLabel(a)}) · {citizenCode(a)} · {occupation(a,snapshot?.careers)} · {st} {rel ? `${Math.round(rel.affinity)}好感` : ""}
                     </option>
                   );
                 })}

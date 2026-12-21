@@ -1,5 +1,5 @@
 import { ResidentPortrait } from "./ResidentPortrait";
-import { citizenCode, matchesCitizenCode } from "../residents";
+import { ageLabel, genderOf, stageOf, citizenCode, matchesCitizenCode } from "../residents";
 import { useMemo, useState } from "react";
 import {
   Briefcase,
@@ -19,7 +19,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { GENDER_META, LIFE_STAGE_META, getProfessionMeta, type WorldEventEffect, type WorldSnapshot } from "@eden/shared";
+import { getProfessionMeta, type WorldEventEffect, type WorldSnapshot } from "@eden/shared";
 import { apiRequest, useEdenStore, type LeftTab } from "../store";
 
 type EventFilter = "all" | "economy" | "romance" | "life";
@@ -951,12 +951,12 @@ export function LeftDrawer() {
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, color: "#f8fafc", display: "flex", alignItems: "center", gap: 5 }}>
                         <span>{a.name}</span>
-                        <span style={{ fontSize: 10, color: GENDER_META[a.gender].color }}>
-                          {GENDER_META[a.gender].symbol}
+                        <span style={{ fontSize: 10, color: genderOf(a).color }}>
+                          {genderOf(a).symbol}
                         </span>
                         <span className="citizen-number">{citizenCode(a)}</span>
-                        <span style={{ fontSize: 10, color: LIFE_STAGE_META[a.lifeStage].color }}>
-                          {a.status === "ascended" ? "🌌先祖" : a.traits.isHumanAvatar ? "👤永生" : `${a.ageYears}岁`}
+                        <span style={{ fontSize: 10, color: stageOf(a).color }}>
+                          {a.status === "ascended" ? "🌌先祖" : a.traits.isHumanAvatar ? "👤永生" : ageLabel(a)}
                         </span>
                         <span style={{ fontSize: 10, color: pm.color }}>{pm.emoji}</span>
                       </div>

@@ -1,8 +1,8 @@
 import { FamilyPortrait } from "./FamilyPortrait";
 import { ResidentPortrait } from "./ResidentPortrait";
-import { citizenCode, occupation } from "../residents";
+import { ageLabel, genderOf, stageOf, citizenCode, occupation } from "../residents";
 import { Dna } from "lucide-react";
-import { GENDER_META, LIFE_STAGE_META, type AgentProfile } from "@eden/shared";
+import { type AgentProfile } from "@eden/shared";
 import { useEdenStore } from "../store";
 import { ModalShell } from "./ModalShell";
 
@@ -59,8 +59,8 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
                   const pA = m.parentAId ? agentMap.get(m.parentAId) : null;
                   const pB = m.parentBId ? agentMap.get(m.parentBId) : null;
                   const isAscended = m.status === "ascended";
-                  const stageMeta = LIFE_STAGE_META[m.lifeStage];
-                  const gMeta = GENDER_META[m.gender];
+                  const stageMeta = stageOf(m);
+                  const gMeta = genderOf(m);
                   return (
                     <div
                       key={m.id}
@@ -91,7 +91,7 @@ export function FamilyTreeModal({ open, onClose }: FamilyTreeModalProps) {
                                 ? `🌌 先祖 (享年${m.ageYears}岁)`
                                 : m.traits.isHumanAvatar
                                   ? "👤 永生分身"
-                                  : `${stageMeta.emoji}${m.ageYears}岁`}
+                                  : `${stageMeta.emoji}${ageLabel(m)}`}
                             </div>
                           </div>
                         </div>

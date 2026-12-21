@@ -1,4 +1,4 @@
-import { citizenCode, matchesCitizenCode } from "../residents";
+import { ageLabel, citizenCode, matchesCitizenCode } from "../residents";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
@@ -188,7 +188,7 @@ export function CommandPalette() {
             ? "❄️ 休眠舱"
             : a.traits.isHumanAvatar
               ? "👤 人类分身"
-              : `${a.ageYears}岁`;
+              : ageLabel(a);
       items.push({
         id: `agent-${a.id}`,
         group: "居民",

@@ -1,7 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import cards from "./residentCards.json";
-import { residentLook,residentSeed,type AgentProfile,type ResidentAppearance } from "@eden/shared";
+import { currentLook } from "./residents";
+import { residentSeed,type AgentProfile,type ResidentAppearance } from "@eden/shared";
 
 // Only build a portrait when the corresponding card is visible. A single
 // GPU readback per idle callback keeps the cost out of the first city frame.
@@ -50,7 +51,7 @@ export function registerPortrait(look:ResidentAppearance,render:()=>void) {
 }
 
 export function usePortrait(person:AgentProfile) {
-  const look=residentLook(person);
+  const look=currentLook(person);
   const {model}=look,seed=portraitKey(look);
   const subscribe=useCallback((listener:()=>void)=>{
     const group=listeners.get(seed)??new Set<()=>void>();
