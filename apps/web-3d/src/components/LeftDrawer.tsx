@@ -354,7 +354,7 @@ export function LeftDrawer() {
       </div>
 
       {/* Body */}
-      <div className="hud-scroll" style={{ flex: 1, padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+      <div key={leftTab} className="hud-scroll" style={{ flex: 1, padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
         {/* TAB 1: LIVE EVENTS */}
         {leftTab === "events" && (
           <>

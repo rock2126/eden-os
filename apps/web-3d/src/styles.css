@@ -1279,3 +1279,67 @@ select:focus {
 .arrival-screen progress::-webkit-progress-value{background:#b6fff3}
 .arrival-screen progress::-moz-progress-bar{background:#b6fff3}
 .arrival-screen p {font-size:12px;line-height:1.7;margin:14px 0 0;min-height:3em;color:#ecfcff}
+
+/* Keep the biography and tab content on the same touch scroll surface. */
+.inspector-toolbar {flex:none;flex-wrap:wrap}
+.inspector-picker-row {flex:1 1 144px}
+.inspector-scroll {position:relative;min-height:0;flex:1;overflow-x:hidden;overflow-wrap:anywhere;overflow-anchor:none}
+.inspector-tabs {position:sticky;top:0;z-index:2;background:#101b2c!important}
+.inspector-tabs button,.inspector-toolbar button {min-height:40px;min-width:38px}
+.inspector-content {min-height:calc(100% - 40px)}
+.modal-body {min-height:0}
+.modal-body > * {flex-shrink:0}
+.resident-trigger,.resident-picker button,.resident-picker header {
+  display:flex;align-items:center;gap:10px;color:#edf6ff;text-align:left;
+}
+.resident-trigger {flex:1;justify-content:space-between;min-width:0;background:#ffffff10;border-radius:10px;padding:8px 10px}
+.resident-trigger strong,.resident-picker strong,.resident-picker small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resident-trigger svg,.resident-picker svg {flex:none}
+.resident-picker {
+  padding:0;margin:auto;width:min(380px,calc(100vw - 24px));border:1px solid #ffffff24;
+  border-radius:22px;background:#101b2c;color:#edf6ff;box-shadow:0 20px 70px #02061780;
+}
+.resident-picker::backdrop {background:#02061794}
+.resident-picker section {display:flex;flex-direction:column;padding:6px 12px 12px;gap:8px;max-height:min(485px,80dvh)}
+.resident-picker header {padding-left:6px;font-size:17px}
+.resident-picker header button {margin-left:auto;width:44px;height:44px;justify-content:center}
+.resident-picker input {flex:none;width:100%;font-size:16px;padding:11px;border-radius:12px}
+.resident-picker .hud-scroll {min-height:0;scroll-padding:6px}
+.resident-picker .hud-scroll button {width:100%;padding:10px;min-height:62px;border-radius:12px;content-visibility:auto;contain-intrinsic-size:auto 62px}
+.resident-picker .resident-thumb {width:38px;height:38px;flex:none;border-radius:50%}
+.resident-picker button span:nth-child(2) {min-width:0;flex:1}
+.resident-picker small {font-size:12px;color:#b4c6da}
+.resident-picker strong+small {margin-top:4px}
+.resident-picker button[aria-current=true] {background:#38bdf824;color:#7dd3fc}
+.resident-picker button:is(:hover,:focus-visible),.resident-trigger:active {background:#ffffff16}
+.resident-picker p {text-align:center;padding:24px 6px;color:#b4c6da}
+@media(max-width:820px),(max-height:510px){
+  .drawer-panel-right,.drawer-panel-right.following {height:min(78dvh,calc(100dvh - env(safe-area-inset-top) - 8px));top:auto;bottom:0}
+  .inspector-toolbar {flex-direction:row;gap:4px}
+  .inspector-picker-row {flex:1 1 150px}
+  .inspector-actions-row {width:auto;margin-left:auto}
+  .inspector-tabs button,.inspector-toolbar button {min-height:44px;min-width:44px}
+  .inspector-content {min-height:calc(100% - 44px)}
+  .inspector-content :is(input,textarea,select),.modal-body :is(input,textarea,select) {font-size:16px!important}
+}
+.resident-picker button {background:transparent;border:none;border-radius:12px}
+.resident-picker .hud-scroll button+button {margin-top:3px}
+.resident-picker .hud-scroll button[aria-current=false] {background:#ffffff05}
+@media (pointer:coarse) {
+  .inspector-content button {min-height:44px}
+  .inspector-tabs button {font-size:13px!important}
+}
+.drawer-panel-left > .hud-scroll {min-height:0;overflow-wrap:anywhere}
+.drawer-panel-left > .hud-scroll > * {flex-shrink:0}
+@media(max-height:510px) {
+  .drawer-panel-right,.drawer-panel-right.following,.drawer-panel-left {
+    height:calc(100dvh - env(safe-area-inset-top) - 6px);
+    top:auto;bottom:0;z-index:45;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .drawer-panel-right,.drawer-panel-right.following {
+    left:auto;right:0;width:min(460px,100vw);padding-right:env(safe-area-inset-right)
+  }
+  .inspector-toolbar {padding:4px 8px}
+  .drawer-panel-right .sheet-drag-handle {display:none}
+}

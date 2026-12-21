@@ -1,3 +1,4 @@
+import {ResidentPicker} from "./ResidentPicker";
 import { ResidentPortrait } from "./ResidentPortrait";
 import { useState } from "react";
 import { Briefcase, Car, Hammer, Home, MapPin, Sparkles, Sprout } from "lucide-react";
@@ -192,20 +193,11 @@ export function LifeWorkshopModal({ open, onClose }: { open: boolean; onClose: (
       title="城乡生活工坊"
       subtitle="种植、手作、建造，或和居民聊聊他们想做的事"
       headerRight={
-        <label style={{ fontSize: 11, color: "#cbd5e1", display: "flex", alignItems: "center", gap: 6, minWidth: 0, width: "100%", maxWidth: 380 }}>
-          <span style={{ flexShrink: 0 }}>当前居民</span>
-          <select aria-label="当前居民" value={workerId} onChange={(e) => setSelectedWorkerId(e.target.value)} style={{ fontSize: 12, minWidth: 0, flex: 1, maxWidth: "100%" }}>
-            {activeAgents.map((a) => {
-              const c = careers.find((x) => x.agentId === a.id);
-              const pm = getProfessionMeta(c?.profession,c?.service);
-              return (
-                <option key={a.id} value={a.id}>
-                  {pm.emoji} {a.name} · {citizenCode(a)} ({pm.zhName} Lv.{c?.level ?? 1} · {a.balanceCredits}¢)
-                </option>
-              );
-            })}
-          </select>
-        </label>
+        <ResidentPicker people={activeAgents} value={workerId} onPick={setSelectedWorkerId}
+          detail={a=>{
+            const c=careers.find(x=>x.agentId===a.id);
+            return getProfessionMeta(c?.profession,c?.service).zhName+" Lv."+(c?.level??1);
+          }}/>
       }
     >
       {/* Tabs */}

@@ -1,3 +1,4 @@
+import {ResidentPicker} from "./ResidentPicker";
 import {JourneyGoal} from "./JourneyGoal";
 import {DailyItinerary,useLiveAction} from "./DailyItinerary";
 import {livePedestrians} from "../scene/pedestrians";
@@ -495,18 +496,7 @@ export function AgentInspector() {
           >
             <ChevronLeft size={13} />
           </button>
-          <select
-            value={agent.id}
-            onChange={(e) => selectAgent(e.target.value, isFollowing)}
-            style={{ flex: 1, fontSize: 12, fontWeight: 700, padding: "4px 8px", minWidth: 0 }}
-          >
-            {orderedAgents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name} ({genderOf(a).symbol}{ageLabel(a)}) · {citizenCode(a)} ·{" "}
-                {a.status === "ascended" ? "🌌先贤祠" : a.status === "hibernated" ? "❄️休眠" : `${a.balanceCredits}¢`}
-              </option>
-            ))}
-          </select>
+          <ResidentPicker people={orderedAgents} value={agent.id} onPick={id=>selectAgent(id,isFollowing)}/>
           <button
             onClick={() => cycleAgent(1)}
             title="下一位居民"
@@ -559,6 +549,7 @@ export function AgentInspector() {
         </div>
       </div>
 
+      <div className="hud-scroll inspector-scroll" key={agent.id}>
       {/* Identity & Sims Vitals Header */}
       <div style={{ padding: "12px 14px 10px", borderBottom: "1px solid rgba(255,255,255,0.08)", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
@@ -658,8 +649,7 @@ export function AgentInspector() {
         </div>
       </div>
 
-      {/* 5 Clean Sub-Tabs */}
-      <div
+      <div className="inspector-tabs"
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(5, 1fr)",
@@ -680,7 +670,12 @@ export function AgentInspector() {
           return (
             <button
               key={id}
-              onClick={() => setSubTab(id)}
+              aria-pressed={active}
+              onClick={e=>{
+                setSubTab(id);
+                const tabs=e.currentTarget.parentElement!;
+                tabs.parentElement!.scrollTop=(tabs.previousElementSibling as HTMLElement).offsetHeight;
+              }}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -702,7 +697,7 @@ export function AgentInspector() {
       </div>
 
       {/* Sub-Tab Body */}
-      <div className="hud-scroll" style={{ flex: 1, padding: 13, display: "flex", flexDirection: "column", gap: 11 }}>
+      <div className="inspector-content" style={{ padding: 13, display: "flex", flexDirection: "column", gap: 11 }}>
         {/* SUB-TAB 1: INTERACTIONS */}
         {subTab === "actions" && (
           <>
@@ -1291,6 +1286,7 @@ export function AgentInspector() {
             )}
           </>
         )}
+      </div>
       </div>
     </aside>
   );
