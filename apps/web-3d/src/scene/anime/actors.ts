@@ -360,8 +360,8 @@ const headFragment=/* glsl */`
       vec2 glint=vec2((abs(p.x-feature.x)-halfSpan)+.011*sign(x),p.y-feature.y+.012);
       tex=mix(tex,vec3(1.,.986,.932),nearEye*(1.-smoothstep(.003,.007,length(glint)))*.63);
       tex*=vec3(1.,.987,.976)*(.961+.064*complexion);
-      float span=grid.y<1.5?.11:grid.x<2.5?.084:.069;
-      float height=grid.y<1.5?.064:.053;
+      float span=grid.y<1.5?.11:grid.x<2.5?.084:.074;
+      float height=grid.y<1.5?.064:grid.x<2.5?.058:mix(.055,.076,smoothstep(.115,.12,halfSpan));
       float lidArea=length(vec2(lid/span,eye/height));
       float fold=smoothstep(-.05,.12,eye+.04+.012*(1.-mood.z));
       // Sweep the eyelid over the painted iris instead of showing both
@@ -389,7 +389,7 @@ const headFragment=/* glsl */`
       float edge=feature.w*width;
       float side=smoothstep(.058,.088,rest.z)*(1.-smoothstep(edge-.041,edge,abs(x)));
       float face=side*smoothstep(.38,.68,front)*smoothstep(-.008,.012,rest.y)
-                     *(1.-smoothstep(.125,.161,rest.y));
+                     *(1.-smoothstep(.12,.149,rest.y));
       c=mix(c,tex,face);
       float blush=exp(-233.*((abs(x)-.125)*(abs(x)-.125)+(eye-.077)*(eye-.077)));
       c+=vec3(.084,-.055,-.037)*effort.x*blush;

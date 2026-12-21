@@ -109,9 +109,9 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
   // jaw. The bottom of the tube stays inside the shirt as the head turns.
   strip(g,far?10:28,far?3:10,(s,t)=>{
     const a=s*TAU;
-    const r=(male&&!young?.064:.053)+.003*Math.cos(PI*(t-.75)*2)+.002*t;
+    const r=lerp(.047,male&&!young?.065:.055,smoothstep(t,0,.424));
     const y=-.079+.124*t;
-    g.vertex([sin(a)*r,y,.005+.012*t+cos(a)*r],[sin(a),.026,cos(a)],7,tint,s,t);
+    g.vertex([sin(a)*r,y,.009+cos(a)*.046],[sin(a),.026,cos(a)],7,tint,s,t);
   });
   if(!far)for(const sign of [-1,1]){
     // One sculpted ear on each side, with a raised rim and recessed bowl.
@@ -145,7 +145,8 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
     strip(g,far?14:72,far?6:14,(s,t)=>{
       const a=(s-.5)*TAU,c=cos(a),q=sin(a);
       const rim=face>=32?.165-.022*Math.abs(q):male&&!young?.139:face===0?.125:.143;
-      const h=lerp(short?.044:male?.023:tied?.009:-.016,rim,smoothstep(c,face>=32?-.27:.114,.853));
+      const overEar=short?.034*(1-smoothstep(Math.abs(c),.05,.31)):0;
+      const h=lerp(short?.044:male?.023:tied?.009:-.016,rim,smoothstep(c,face>=32?-.27:.114,.853))+overEar;
       const f=h+(.0025*cos(locks*a)+.004*sin(6*a))*(far?0:1);
       const b=lerp(Math.asin(T.MathUtils.clamp((f-.103)/.132,-.984,.972)),PI*.5,t);
       const wave=far?0:(curly?.032:.013)*sin(a*locks+.8*sin(t*4.35))*cos(t*3.27);
@@ -230,7 +231,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
     for(const k of [-1,1]){
       // Follow the temple instead of running a straight chord inside it.
       const arm=(t:number):Point=>{
-        const angle=.73+.96*t;
+        const angle=.78+.91*t;
         return [k*(width+.004)*sin(angle),.087-.006*t,
           (front+rear)*.5+((front-rear)*.5+.004)*cos(angle)];
       };
