@@ -154,7 +154,7 @@ export function EcoFarmAndBuilds3D(){
   const snapshot=useEdenStore(s=>s.snapshot);
   const showLabels=useEdenStore(s=>s.showLabels);
   return <group>
-    <Farmyard/>
+    <StreetDetail x={19} z={8} range={186}><Farmyard/></StreetDetail>
     {showLabels&&<Html center position={[33,4.4,2.2]} zIndexRange={[8,0]} style={{pointerEvents:"none"}}>
       <div className="agent-tag">东岸有机农庄</div>
     </Html>}

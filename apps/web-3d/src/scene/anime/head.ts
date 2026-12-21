@@ -107,16 +107,21 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1){
     // is below the forehead, clear of the neck when the wearer looks up.
     const capped=hat!=="none";
     const locks=curly?11:male?17:21;
-    strip(g,far?9:48,far?3:10,(s,t)=>{
+    strip(g,far?12:48,far?5:12,(s,t)=>{
       const a=(s-.5)*TAU,c=cos(a),q=sin(a);
       const rim=male&&!young?.151:face===0?.125:.143;
       const h=lerp(short?.044:male?.023:-.016,rim,smoothstep(c,.114,.853));
       const f=h+(.005*cos(locks*a)+.006*sin(6*a))*(far?0:1);
       const b=lerp(Math.asin(T.MathUtils.clamp((f-.103)/.132,-.984,.972)),PI*.5,t);
-      const r=(capped?.961:short?.971:curly?1.107:1)+(far?0:(curly?.054:.017)*sin(a*locks+.8*sin(t*4.35))*cos(t*3.27));
-      const x=sin(a)*cos(b)*.107*r;
+      // Wide jaws also have a squarer crown. Keep each hair strip outside
+      // the temples, including the chord between two low-detail samples.
+      const wave=far?0:(curly?.054:.017)*sin(a*locks+.8*sin(t*4.35))*cos(t*3.27);
+      const crown=smoothstep(sin(b),.05,.62);
+      const thickness=capped?.961:curly?1.107:short?.971:1;
+      const r=Math.max(thickness+wave,1+crown*.036+(far?.055:0));
+      const x=q*cos(b)*.107*r;
       const z=.023+.123*c*cos(b)*r;
-      const y=.106+(capped?.103:short?.119:.125)*sin(b)*r;
+      const y=.106+(capped&&hat!=="visor"?.112:.125)*sin(b)*r;
       g.vertex([x,y,z],[q*cos(b),sin(b),c*cos(b)],hair,back,s*4,1-t);
     });
     if(short&&!far&&!capped){

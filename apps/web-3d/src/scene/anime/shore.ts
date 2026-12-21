@@ -1,6 +1,6 @@
 import {umbrellas} from "../coastLayout";
 import {randomStream} from "../geometry";
-import {beachHeight,westDeckHeight,pierHeight,northHeight,eastHeight,islandHeight,ISLANDS} from "../terrain";
+import {beachHeight,westDeckHeight,pierHeight,northHeight,eastHeight,islandHeight,ISLANDS,smooth} from "../terrain";
 import {cream,rail,tree,roofTop,shop,street} from "./architecture";
 import {Forms,Swatch as S,TAU,type Point} from "./forms";
 
@@ -112,17 +112,28 @@ export const windFarm=[48,62,90,118,172,210].map(x=>{
 });
 export function uplands(g:Forms,p:Forms){
   const rand=randomStream(1594);
-  g.terrain(-269,-418,362,-48,98,79,northHeight,(x,y,z)=>y>57?[S.Stone,0xd1e7ff]:
+  // Match the walkable north (-360..360) and east (48..380) extents.
+  // Only the outer, inaccessible apron slopes down below the waterline.
+  const northernGround=g.terrain(-420,-474,420,-48,140,96,(x,z)=>{
+    const land=(1-smooth(360,420,Math.abs(x)))*(1-smooth(340,474,-z));
+    return (northHeight(x,z)+2)*land-2;
+  },(x,y,z)=>y>57?[S.Stone,0xd1e7ff]:
     [S.Grass,y<18?0x8ac5bd:0x72a8c2],18.7);
-  g.terrain(49,-48,380,95,73,36,eastHeight,(x,y)=>[S.Grass,0xf8f5ce],9);
+  const easternGround=g.terrain(48,-48,420,95,93,36,(x,z)=>
+    (eastHeight(x,z)+2)*(1-smooth(380,420,x))-2,()=>[S.Grass,0xf8f5ce],9);
   for(let j=0;j<960;j++){
     const x=rand()*438-229,z=-128-rand()*186;
-    const y=northHeight(x,z);
-    if(Math.abs(x)>8&&y>.04)tree(p,S.Pine,x,y-1.91,z,7+rand()*15.63,0x9dcdd8);
+    const y=northernGround(x,z);
+    if(Math.abs(x)<=8||y<=.04)continue;
+    const height=7+rand()*15.63;
+    // A billboard can turn its full width across the road or the dome.
+    const radius=.274*height;
+    if(Math.abs(x)>5.25+radius&&Math.hypot(x+28,z+172)>8+radius)
+      tree(p,S.Pine,x,y-.12,z,height,0x9dcdd8);
   }
   for(let j=0;j<161;j++){
     const x=60+rand()*252,z=rand()*115-35;
-    if(Math.abs(z-12)>7.21)tree(p,j%9?S.Shade:S.Cherry,x,eastHeight(x,z)-.25,z,3.9+rand()*5.86);
+    if(Math.abs(z-12)>7.21)tree(p,j%9?S.Shade:S.Cherry,x,easternGround(x,z)-.25,z,3.9+rand()*5.86);
   }
   street(g,0,.2,-190,285,10.5,false);
   street(g,190,.2,12,280,9.6);

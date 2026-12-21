@@ -60,11 +60,12 @@ function Islands({art,highest}:{art:Palette;highest:number}){
   useDrawing(land);
   useDrawing(city);
   return <>
-    <primitive object={land}/><StreetDetail x={0} z={0} range={365}><primitive object={city}/></StreetDetail>
+    {/* The city batch includes the island itself. Keep it at every zoom. */}
+    <primitive object={land}/><primitive object={city}/>
     <mesh onUpdate={o=>o.layers.enable(9)} material={art.dome} frustumCulled={false} renderOrder={100}>
       <sphereGeometry args={[1,32,16]}/>
     </mesh>
-    <mesh onUpdate={o=>o.layers.enable(9)} material={art.sea} rotation-x={-Math.PI/2} position={[-105,-.7,-30]}>
+    <mesh frustumCulled={false} onUpdate={o=>o.layers.enable(9)} material={art.sea} rotation-x={-Math.PI/2} position={[-105,-.7,-30]}>
       <planeGeometry args={[1980,1650,120,98]}/>
     </mesh>
   </>;
@@ -80,7 +81,8 @@ function Homes(){
   return <>
     {inside&&<BayHouse/>}
     <StreetDetail x={0} z={0} range={59} distant={<HotelFronts/>}><ShoreHotels/></StreetDetail>
-    <StreetDetail x={0} z={0} range={303}><WalkableInteriors/><Rooftop/></StreetDetail>
+    <WalkableInteriors/>
+    <StreetDetail x={0} z={0} range={303}><Rooftop/></StreetDetail>
   </>;
 }
 
@@ -97,19 +99,20 @@ function World({onReady,cleanView}:Props){
   const highest=Math.max(1,...residents.map(a=>Math.ceil((a.citizenNumber??1)/4)));
   return <>
     <Islands art={art} highest={highest}/>
-    <StreetDetail x={29} z={-9} range={367}><Settlements/></StreetDetail><WeatherEffects/><ParticleEffects/><WalkMode/>
+    <Settlements/><WeatherEffects/><ParticleEffects/><WalkMode/>
     <WindFarm/><BlueWater/><StreetDetail x={0} z={87} range={325}><Marina/></StreetDetail><Seabirds/>
     <hemisphereLight args={["#fff9ee","#a6c4f1",1.86]}/>
     <directionalLight position={[21,28,14]} intensity={1.529}/>
     <Screens small={small}>
-      <Homes/><StreetDetail x={19} z={8} range={186}><EcoFarmAndBuilds3D/></StreetDetail>
+      <Homes/><EcoFarmAndBuilds3D/>
       <WestBay/><NeighborhoodCourt/>
       <StreetDetail x={-412.5} z={-40.5} range={178}><TennisClub/></StreetDetail>
       <StreetDetail x={0} z={11} range={202}>
       <TrafficSystem/><StreetDetail x={0} z={5} range={80}><TrafficLights/></StreetDetail>
       <Beachgoers/><AmbientCitizenSystem layout={layout}/><StreetDetail x={0} z={4} range={79}><Workbenches/></StreetDetail>
-      <DockWorkers layout={layout}/><Port/>
+      <DockWorkers layout={layout}/>
       </StreetDetail>
+      <Port/>
       {residents.map((agent,i)=><AgentAvatar key={agent.id} agent={agent} clean={cleanView}
         layout={layout} destination={targets[i]} isSelected={agent.id===selected}
         onSelect={id=>{const st=useEdenStore.getState();if(st.gamePhase==="playing")st.selectAgent(id,true)}}/>)}

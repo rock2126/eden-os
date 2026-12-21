@@ -122,6 +122,16 @@ export class Forms {
       push(0,0,k);push(1,0,k+1);push(1,1,k+n+2);push(0,1,k+n+1);
       this.indices.push(p,p+1,p+2,p,p+2,p+3);
     }
+    // Match the two rendered triangles, not the continuous height field
+    // between samples. A steep ridge can differ by several metres.
+    return (x:number,z:number)=>{
+      const u=T.MathUtils.clamp((x-x1)/dx,0,n), v=T.MathUtils.clamp((z2-z)/dz,0,m);
+      const i=Math.min(n-1,Math.floor(u)), j=Math.min(m-1,Math.floor(v));
+      const a=u-i,b=v-j,k=i+j*(n+1);
+      return a>b
+        ? grades[k]*(1-a)+grades[k+1]*(a-b)+grades[k+n+2]*b
+        : grades[k]*(1-b)+grades[k+n+1]*(b-a)+grades[k+n+2]*a;
+    };
   }
   geometry(){
     const g=new T.BufferGeometry();

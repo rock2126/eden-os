@@ -30,7 +30,7 @@ export const WestWheel=memo(function WestWheel(){
   },[]);
   useFrame(({clock,camera})=>{
     if(!group.current||!rotor.current||!cabins.current)return;
-    group.current.visible=camera.position.x< -98;
+    group.current.visible=camera.position.distanceToSquared(group.current.position)<880**2;
     if(!group.current.visible)return;
     const t=clock.elapsedTime;
     rotor.current.rotation.z=wheelAngle(t);

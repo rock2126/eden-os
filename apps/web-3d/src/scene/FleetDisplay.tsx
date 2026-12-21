@@ -16,37 +16,72 @@ function style(type:VehicleType){
   return type==="yellow-taxi"?1:type==="electric-gt"?2:type==="pickup-truck"||type==="suv"?3:0;
 }
 
-// The side drawings wrap the broad faces of a tapered volume. The roof,
-// front lights, screen, bumpers, wheel wells and tail are actual geometry.
-function automobile(i:number){
+// A closed cross-section at each change of slope. Project the side artwork
+// onto the body itself so the window edges always meet the roof and pillars.
+export function automobile(i:number){
   const g=new Forms(),base=[0x98dcc8,0xffbd35,0xe85352,0x93cdef][i];
-  const end=i===3?1.97:i===2?1.34:1.687;
-  const h=i===2?.784:.916,r=i===3?1.931:1.226;
-  const dark=0x233b51;
-  const span:[number,number,number][]=[
-    [2.13,.259,.716],[2.13,h-.211,.785],[1.162,h,.847],
-    [.576,end-.118,.692],[-r,end-.104,.701],[-1.976,h+.03,.843],[-2.187,h-.16,.793],[-2.187,.245,.751],
+  const van=i===3,gt=i===2;
+  const top=van?1.97:gt?1.31:1.58;
+  const belt=gt?.764:.919;
+  const pane=0x28475f,dark=0x1f2d3a,trim=0xbcd1d7;
+  // Front and rear in the corresponding atlas cell, excluding transparent margins.
+  const [u0,u1,v0,v1]=[[.053,.956,.026,.899],[.018,.986,.026,.864],
+    [.039,.972,.066,.88],[.103,.896,.026,.988]][i];
+  const sections=[
+    [2.15,belt-.198,.788],[1.92,belt-.042,.845],[van?1.52:1.11,belt,.862],
+    [van?.89:.51,top-.052,.718],[-.25,top,.742],
+    [van?-1.89:-1.056,top-.047,.72],
+    [van?-2.08:-1.632,belt+.038,.847],[-2.14,belt-.057,.802]
   ];
-  for(let j=1;j<span.length;j++){
-    const pt=(k:number,s:number):Point=>[s*span[k][2],span[k][1],span[k][0]];
-    g.quad(pt(j-1,-1),pt(j-1,1),pt(j,1),pt(j,-1),S.Paint,j===3||j===5&&i!==3?dark:base);
-  }
-  g.block(0,.197,0,1.596,h-.274,3.899,dark);
-  const w=i===3?5.94:4.741,high=i===3?2.244:i===2?1.796:1.885;
-  for(const side of [-1,1]){
-    // In the atlas +U points to the rear bumper.
-    const x=side*.875;
-    g.quad([x,-.051,w*.5],[x,-.051,-w*.5],[x,high-.051,-w*.5],[x,high-.051,w*.5],S.Mint+i);
-    g.block(.537*side,h-.406,2.137,.341,.132,.04,0xfff6bf,S.Lamp);
-    g.block(.546*side,h-.33,-2.19,.291,.144,.053,0xf83644);
-    for(const k of [-1,1]){
-      const a:Point=[side*.59,.34,k*1.443],b:Point=[side*.829,.34,k*1.443];
-      g.tube(a,b,.333,0x202436,.338,12);
+  const lower=.232;
+  const corner=(j:number,tier:number,side:number):Point=>{
+    const [z,h,w]=sections[j];
+    if(tier===0)return [side*(Math.abs(z)>2?.757:.846),lower,z];
+    if(tier===1)return [side*(Math.abs(z)>2?.81:.875),Math.min(belt-.109,h-.032),z];
+    return [side*w,h,z];
+  };
+  const cap=(j:number,side:number)=>corner(j,2,side);
+  for(let j=1;j<sections.length;j++){
+    const glass=j===3||j===6;
+    g.quad(cap(j-1,-1),cap(j-1,1),cap(j,1),cap(j,-1),S.Paint,glass?pane:base);
+    g.quad(corner(j-1,0,1),corner(j-1,0,-1),corner(j,0,-1),corner(j,0,1),S.Paint,dark);
+    for(const side of [-1,1]){
+      for(let tier=0;tier<2;tier++){
+        const start=g.count;
+        for(const [k,t] of [[j-1,tier],[j,tier],[j,tier+1],[j-1,tier+1]]){
+          const point=corner(k,t,side);
+          const u=T.MathUtils.lerp(u0,u1,(2.15-point[2])/4.29);
+          const v=T.MathUtils.lerp(v0,v1,point[1]/top);
+          g.vertex(point,[side,0,0],S.Mint+i,base,u,v);
+        }
+        g.tri(start,start+1,start+2);g.tri(start,start+2,start+3);
+      }
+      if(glass)g.tube(cap(j-1,side),cap(j,side),.034,base,.034,5,S.Paint,false);
     }
   }
-  g.block(0,.273,2.163,1.589,.143,.146,dark);
-  g.block(0,.29,-2.193,1.517,.12,.094,dark);
-  if(i===1)g.block(0,end-.103,.182,.489,.134,.218,0xffc555,S.Lamp);
+  for(const j of [0,sections.length-1])for(let t=0;t<2;t++)
+    g.quad(corner(j,t,-1),corner(j,t,1),corner(j,t+1,1),corner(j,t+1,-1),S.Paint,base);
+  // Window frames, rear hatch, registration recess and bumper details.
+  for(const j of [2,3,5,6])g.tube(cap(j,-1),cap(j,1),.027,base,.027,5,S.Paint,false);
+  g.block(0,.37,2.154,.876,.198,.025,dark);
+  g.block(0,.394,-2.148,.489,.18,.037,trim);
+  g.block(0,.421,-2.169,.401,.118,.01,0x364966);
+  g.block(0,.265,2.169,1.598,.118,.115,dark);
+  g.block(0,.263,-2.15,1.549,.102,.12,dark);
+  for(const side of [-1,1]){
+    g.block(.594*side,belt-.416,2.158,.33,.124,.041,0xfff6bf,S.Lamp);
+    g.block(.581*side,belt-.312,-2.151,.315,.153,.039,0xdd2437);
+    g.block(.904*side,belt+.04,.898,.157,.113,.24,base);
+    for(const z of [van?1.543:1.319,van?-1.526:-1.407]){
+      const center=(x:number):Point=>[side*x,.339,z];
+      g.tube(center(.573),center(.899),.337,0x202436,.337,16);
+      g.tube(center(.896),center(.913),.219,trim,.211,12);
+      g.tube(center(.911),center(.919),.138,dark,.138,10);
+      g.tube(center(.917),center(.923),.072,trim,.068,8);
+    }
+  }
+  if(van)g.block(0,.38,-2.166,.023,.47,.018,dark);
+  if(i===1)g.block(0,top-.03,.151,.486,.133,.218,0xffc555,S.Lamp);
   return g.geometry();
 }
 
