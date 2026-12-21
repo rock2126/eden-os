@@ -1,3 +1,4 @@
+import {renderScale} from "../../renderQuality";
 import {useEffect,useRef} from "react";
 import {useFrame,useThree} from "@react-three/fiber";
 import {useEdenStore} from "../../store";
@@ -10,12 +11,20 @@ export function quietView(now:number,active:number,phase:string,mode:string){
   return phase==="playing"&&mode==="orbit"&&now-active>=quietAfter;
 }
 
-export function FramePacer({maxDpr}:{maxDpr:number}){
+export function FramePacer({touch}:{touch:boolean}){
+  const quality=useEdenStore(s=>s.quality);
+  const size=useThree(s=>s.size);
+  const cap=renderScale(quality,size.width,size.height,window.devicePixelRatio,touch);
   const invalidate=useThree(s=>s.invalidate);
   const setDpr=useThree(s=>s.setDpr);
   const timer=useRef(0);
   const busy=useRef(performance.now());
   const budget=useRef({frames:0,slow:0,fast:0,hold:0});
+  useEffect(()=>{
+    setDpr(cap);
+    budget.current={frames:0,slow:0,fast:0,hold:performance.now()+1800};
+    invalidate();
+  },[cap,quality,setDpr,invalidate]);
   useEffect(()=>{
     function wake(){
       busy.current=performance.now();
@@ -47,13 +56,13 @@ export function FramePacer({maxDpr}:{maxDpr:number}){
     // A single large camera cut, loading frame or return from a background
     // tab is not evidence of sustained GPU pressure.
     const b=budget.current;
-    if(s.gamePhase!=="playing"||dt>.18||dt<.004||now<b.hold)return;
+    if(quality!=="auto"||s.gamePhase!=="playing"||dt>.18||dt<.004||now<b.hold)return;
     b.slow+=Number(dt>.027);b.frames++;
     if(b.frames<72)return;
-    const cap=Math.min(window.devicePixelRatio||1,maxDpr);
+    const floor=Math.min(cap,Math.max(1,cap*.65));
     const current=viewport.dpr;
     b.fast=b.slow<3?b.fast+1:0;
-    const next=b.slow>19?Math.max(.78,current-.175):b.fast>=5?Math.min(cap,current+.075):current;
+    const next=b.slow>19?Math.max(floor,current-.175):b.fast>=5?Math.min(cap,current+.075):current;
     if(Math.abs(next-current)>.01){
       setDpr(next);b.fast=0;b.hold=now+2200;
     }

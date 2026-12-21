@@ -858,7 +858,7 @@ export function LeftDrawer() {
         {/* TAB 6: SEARCHABLE CITIZEN ROSTER */}
         {leftTab === "citizens" && (
           <>
-            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+            <div className="roster-filters">
               {(
                 [
                   ["living", `在世 ${livingCount}`],
@@ -872,14 +872,14 @@ export function LeftDrawer() {
                   type="button"
                   onClick={() => setCitizenStatusFilter(id)}
                   className={`pill-btn ${citizenStatusFilter === id ? "active" : ""}`}
-                  style={{ height: 24, padding: "0 9px", fontSize: 10 }}
+                  aria-pressed={citizenStatusFilter === id}
                 >
                   {label}
                 </button>
               ))}
             </div>
 
-            <div style={{ display: "flex", gap: 6 }}>
+            <div className="roster-query">
               <div style={{ position: "relative", flex: 1 }}>
                 <Search
                   size={13}
@@ -889,14 +889,14 @@ export function LeftDrawer() {
                 <input
                   value={citizenQuery}
                   onChange={(e) => setCitizenQuery(e.target.value)}
-                  placeholder="搜索市民号、姓名、职业或行为"
-                  style={{ width: "100%", paddingLeft: 28, fontSize: 11 }}
+                  type="search" aria-label="搜索市民号、姓名、职业或行为" placeholder="姓名或市民号"
+                  style={{ width: "100%", paddingLeft: 28 }}
                 />
               </div>
               <select
                 value={citizenSort}
                 onChange={(e) => setCitizenSort(e.target.value as CitizenSort)}
-                style={{ fontSize: 11, padding: "6px 8px" }}
+                aria-label="居民排序"
               >
                 <option value="wealth">按财富</option>
                 <option value="mood">按心情</option>
@@ -914,10 +914,10 @@ export function LeftDrawer() {
               const pm = getProfessionMeta(career?.profession,career?.service);
               const isSelected = a.id === selectedAgentId;
               return (
-                <div
+                <button type="button"
                   key={a.id}
                   onClick={() => selectAgent(a.id, true)}
-                  className="hud-card hud-card-interactive"
+                  className="hud-card hud-card-interactive roster-row"
                   style={{
                     borderColor: isSelected ? "rgba(56, 189, 248, 0.55)" : undefined,
                     display: "flex",
@@ -927,14 +927,14 @@ export function LeftDrawer() {
                     fontSize: 12,
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
-                    <span style={{ color: "#64748b", width: 18, fontSize: 10, fontFamily: "var(--font-mono)" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                    <span style={{ color: "#9daec4", flexShrink: 0, width: 18, fontSize: 11, fontFamily: "var(--font-mono)" }}>
                       #{idx + 1}
                     </span>
-                    <div
+                    <span
                       style={{
-                        width: 28,
-                        height: 28,
+                        width: 34,
+                        height: 34,
                         borderRadius: 9,
                         background: `linear-gradient(135deg, ${a.traits.primaryColor}, ${a.traits.secondaryColor})`,
                         display: "grid",
@@ -947,22 +947,24 @@ export function LeftDrawer() {
                       }}
                     >
                       <ResidentPortrait className="resident-thumb" person={a}/>
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, color: "#f8fafc", display: "flex", alignItems: "center", gap: 5 }}>
-                        <span>{a.name}</span>
-                        <span style={{ fontSize: 10, color: genderOf(a).color }}>
+                    </span>
+                    <span className="roster-detail">
+                      <span style={{ fontWeight: 700, color: "#f8fafc", display: "flex", alignItems: "center", gap: 5 }}>
+                        <span className="roster-name" title={a.name}>{a.name}</span>
+                        <span style={{ fontSize: 11, color: genderOf(a).color }}>
                           {genderOf(a).symbol}
                         </span>
+                      </span>
+                      <span className="roster-meta">
                         <span className="citizen-number">{citizenCode(a)}</span>
-                        <span style={{ fontSize: 10, color: stageOf(a).color }}>
+                        <span style={{ fontSize: 11, color: stageOf(a).color }}>
                           {a.status === "ascended" ? "🌌先祖" : a.traits.isHumanAvatar ? "👤永生" : ageLabel(a)}
                         </span>
-                        <span style={{ fontSize: 10, color: pm.color }}>{pm.emoji}</span>
-                      </div>
-                      <div
+                        <span style={{ fontSize: 11, color: pm.color }}>{pm.emoji}</span>
+                      </span>
+                      <span
                         style={{
-                          fontSize: 10,
+                          fontSize: 11,
                           color: "#94a3b8",
                           whiteSpace: "nowrap",
                           overflow: "hidden",
@@ -974,18 +976,18 @@ export function LeftDrawer() {
                           : a.status === "hibernated"
                             ? "❄️ 休眠冻龄中"
                             : a.currentAction || pm.zhName}
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right", flexShrink: 0 }}>
-                    <div style={{ fontWeight: 800, color: a.balanceCredits <= 0 ? "#fb7185" : "#facc15" }}>
+                      </span>
+                    </span>
+                  </span>
+                  <span style={{ display: "grid", gap: 4, textAlign: "right", flexShrink: 0 }}>
+                    <span style={{ fontWeight: 800, color: a.balanceCredits <= 0 ? "#fb7185" : "#facc15" }}>
                       {a.balanceCredits}¢
-                    </div>
-                    <div style={{ fontSize: 10, color: "#64748b" }}>
+                    </span>
+                    <span style={{ fontSize: 11, color: "#9daec4" }}>
                       心{Math.round(a.mood)} · 精{Math.round(a.energy)}
-                    </div>
-                  </div>
-                </div>
+                    </span>
+                  </span>
+                </button>
               );
             })}
           </>

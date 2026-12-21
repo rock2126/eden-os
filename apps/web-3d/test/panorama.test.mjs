@@ -1,3 +1,4 @@
+import {renderScale} from "../src/renderQuality";
 import {describe,it,expect,vi} from "vitest";
 import {PerspectiveCamera,Vector3} from "three";
 import {CAMERA_PRESETS,scenicKeys,SCENIC_VIEWS} from "../src/store";
@@ -178,4 +179,15 @@ describe("the twelve chart and in-world subjects",()=>{
       expect(arrival.advance(2,p.camera.position,p.target,eye,aim)).toBe(false);
     }
   });
+});
+
+it("distinguishes quality presets while capping the rotated drawing buffer",()=>{
+  for(const [w,h,d,touch] of [[390,844,3,true],[1366,768,1,false],[1440,900,2,false]]){
+    const scale=mode=>renderScale(mode,w,h,d,touch);
+    expect(scale("high")).toBeGreaterThan(scale("auto"));
+    expect(scale("auto")).toBeGreaterThan(scale("eco"));
+    expect(scale("high")).toBe(renderScale("high",h,w,d,touch));
+    expect(scale("high")**2*w*h).toBeLessThanOrEqual(touch?2500001:6000001);
+  }
+  expect(renderScale("auto",3840,2160,2,false)**2*3840*2160).toBeCloseTo(3800000);
 });

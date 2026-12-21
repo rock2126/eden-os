@@ -1,3 +1,4 @@
+import {savedQuality,type RenderQuality} from "./renderQuality";
 import type {Visitor} from "./scene/coastMotion";
 import {animalPlaces} from "./scene/anime/wildPlaces";
 import type {WestShot,RidingShot} from "./scene/bayCamera";
@@ -105,6 +106,8 @@ interface EdenUIStore {
   pointerLocked: boolean;
   playerPose: PlayerPose;
   leftTab: LeftTab;
+  quality: RenderQuality;
+  setQuality: (quality:RenderQuality)=>void;
   dayNightMode: DayNightMode;
   showLabels: boolean;
   activeModal: ActiveModal;
@@ -173,6 +176,11 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   pointerLocked: false,
   playerPose: { x: 0, y: 1.72, z: 22, yaw: 0 },
   leftTab: "events",
+  quality:savedQuality(),
+  setQuality:(quality)=>{
+    set({quality});
+    try{window.localStorage.setItem("eden_render_quality",quality)}catch{/* Retain the session setting. */}
+  },
   dayNightMode: "day",
   showLabels: false,
   activeModal: null,

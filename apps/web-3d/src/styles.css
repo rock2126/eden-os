@@ -1343,3 +1343,23 @@ select:focus {
   .inspector-toolbar {padding:4px 8px}
   .drawer-panel-right .sheet-drag-handle {display:none}
 }
+
+/* Keep names, identity details and the current action on separate lines. */
+.roster-row {width:100%;text-align:left;color:inherit;font-family:inherit}
+.roster-detail {display:grid;min-width:0;gap:3px}
+.roster-name {font-size:14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.roster-meta {display:flex;align-items:center;gap:5px;white-space:nowrap;flex-wrap:wrap}
+.roster-filters {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.roster-filters .pill-btn {padding:0 2px;min-height:36px;font-size:11px;justify-content:center}
+.roster-query {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.roster-query :is(input,select) {min-height:42px;font-size:14px;padding-inline:8px}
+@media (pointer:coarse) {
+  .roster-query :is(input,select) {min-height:44px;font-size:16px}
+  .roster-filters .pill-btn {min-height:44px}
+}
+@media (max-width:820px) and (min-height:511px) {
+  .drawer-panel-left:has(.roster-query) {
+    height:min(82dvh,calc(100dvh - max(14px,env(safe-area-inset-top)) - 108px));
+    z-index:45;
+  }
+}

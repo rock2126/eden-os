@@ -50,14 +50,15 @@ export function street(g:Forms,x:number,y:number,z:number,length:number,width:nu
   }
 }
 
-export function facade(g:Forms,x:number,y:number,z:number,w:number,h:number,d:number,style:number,k:number,rich=true){
+export function facade(g:Forms,x:number,y:number,z:number,w:number,h:number,d:number,style:number,k:number,rich=true,plants?:Forms){
   const tint=officeTints[k%officeTints.length];
   const floors=Math.max(1,Math.round(h/2.97));
   const type=S.Veranda+style;
   const span=(style===1?3.26:4.5);
   // The painted elevations have six real storeys. Register row boundaries
   // to the ledges and step in the upper floors of larger towers.
-  const levels=h>29?[.692,.892,1]:h>15?[.793,1]:[1];
+  const tiers=h>29?(k%4===0?[.62,1]:[.61+.042*(k%3),.86,1]):h>15?[.71+.044*(k%4),1]:[1];
+  const levels=tiers.map(t=>Math.round(t*floors)/floors);
   let foot=y;
   for(let i=0;i<levels.length;i++){
     const f=y+h*levels[i],count=Math.max(1,Math.round(floors*(f-foot)/h));
@@ -72,7 +73,21 @@ export function facade(g:Forms,x:number,y:number,z:number,w:number,h:number,d:nu
       const line=foot+(f-foot)*j/count;
       g.block(x,line-.072,z,w+.22,.107,d+.22,k%2===0?0xd9cabb:0xfff8ea);
     }
-    foot=f;w*=.844;d*=.844;
+    // Planted setbacks on apartments, deeper stepped cornices on offices.
+    const setback=style===1?.86:style===0?.74:.81;
+    if(plants&&i<levels.length-1&&style!==1){
+      const edge=z+d*(1+setback)*.25;
+      const boxWidth=w*.34;
+      for(const sign of [-1,1]){
+        const cx=x+sign*w*.245;
+        g.block(cx,f+.054,edge,boxWidth,.28,d*(1-setback)*.39,0xc38c68);
+        for(let j=-1;j<=1;j++){
+          const flower=(k+j+i)%2===0?S.Hydrangea:S.Bougainvillea;
+          tree(plants,flower,cx+j*boxWidth*.307,f+.311,edge,.68+.135*(1+j));
+        }
+      }
+    }
+    foot=f;w*=setback;d*=setback;
   }
   if(!rich)return;
   g.block(x,foot,z,w*.601,.75,d*.642,0xacc9cc,S.Tile,4);
@@ -131,7 +146,7 @@ export function downtown(g:Forms,plants:Forms,shadow:Forms,highest:number){
     if(x===terrace.x&&z===terrace.z){
       g.block(x,y,z,w,h-y,d,0xfff1df,S.Veranda,4.27,1,S.Tile);
       sunRoom(g,plants,shadow,w,d);
-    }else facade(g,x,y,z,w,h-y,d,style,k);
+    }else facade(g,x,y,z,w,h-y,d,style,k,true,plants);
     if(x===0){
       g.post(x,h+.15,z,2.41,5.093,0x67b5d4,.22,8);
       g.post(x,h+5.2,z,.102,3.17,cream,.018);

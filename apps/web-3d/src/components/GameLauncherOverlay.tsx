@@ -28,6 +28,13 @@ const LOADING_TIPS = [
   "拖动海图可横跨星湾。按 M 展开或收起海图，Home 回到全景。",
 ];
 
+const TOUCH_TIPS = [
+  "单指拖动平移，双指捏合缩放，双指转动调整视角。",
+  "轻点左下角的海图，选择想去的地方。",
+  "打开底部的居民名册，按姓名或市民号找人。",
+  "轻点右上角的任务，查看动态、悬赏和市政进展。",
+];
+
 export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
   const {active:loading,loaded,total}=useProgress();
   const [allowPreview,setAllowPreview]=useState(false);
@@ -49,14 +56,14 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
   const [tipIndex, setTipIndex] = useState(0);
   const [hasAutoEntered, setHasAutoEntered] = useState(false);
 
-  // Rotate loading screen tips during boot
+  const tips = window.matchMedia("(pointer: coarse)").matches ? TOUCH_TIPS : LOADING_TIPS;
   useEffect(() => {
     if (gamePhase !== "booting") return;
     const t = window.setInterval(() => {
-      setTipIndex((i) => (i + 1) % LOADING_TIPS.length);
+      setTipIndex((i) => (i + 1) % tips.length);
     }, 3200);
     return () => window.clearInterval(t);
-  }, [gamePhase]);
+  }, [gamePhase, tips]);
 
   useEffect(()=>{
     if(gamePhase!=="booting")return;
@@ -134,7 +141,7 @@ export function GameLauncherOverlay({sceneReady}:{sceneReady:boolean}) {
         <h1>星湾漫游</h1>
         <div className="arrival-progress"><span>{phaseName}</span><strong>{pct}%</strong></div>
         <progress aria-label="城市载入进度" value={pct} max={100}/>
-        <p>{LOADING_TIPS[tipIndex]}</p>
+        <p>{tips[tipIndex]}</p>
       </section>
     </div>;
   }

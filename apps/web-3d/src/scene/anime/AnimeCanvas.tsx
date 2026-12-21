@@ -1,3 +1,4 @@
+import {renderScale} from "../../renderQuality";
 import {Wildlife} from "./Wildlife";
 import {RouteGuide} from "../RouteGuide";
 import {NeighborhoodCourt} from "../tennis/NeighborhoodCourt";
@@ -127,14 +128,15 @@ function World({onReady,cleanView}:Props){
 
 export function AnimeCanvas(props:Props){
   const small=useMemo(()=>window.innerWidth<=820||window.matchMedia("(pointer: coarse)").matches,[]);
-  return <Canvas flat frameloop="demand" dpr={[1,small?1.5:1.15]} gl={{antialias:true,powerPreference:"low-power",toneMapping:T.NoToneMapping}}
+  const initial=useMemo(()=>renderScale(useEdenStore.getState().quality,window.innerWidth,window.innerHeight,window.devicePixelRatio,small),[small]);
+  return <Canvas flat frameloop="demand" dpr={initial} gl={{antialias:true,powerPreference:"default",toneMapping:T.NoToneMapping}}
     camera={{position:CAMERA_PRESETS.overview.pos,fov:small?58:46,near:.095,far:2200}}
     style={{width:"100%",height:"100%"}}
     onPointerMissed={()=>{
       const state=useEdenStore.getState();
       if(state.gamePhase==="playing"&&state.cameraMode!=="first_person"&&state.cameraMode!=="tour")state.selectAgent(null,false);
     }}>
-    <FramePacer maxDpr={small?1.5:1.15}/>
+    <FramePacer touch={small}/>
     <Suspense fallback={null}>
       <Atmosphere><Illustration>
         <World {...props}/>

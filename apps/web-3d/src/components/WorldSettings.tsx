@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import {
-  Map, CloudRain, CloudSun, Compass, Crosshair, Crown, Eye, FastForward,
+  Monitor, Map, CloudRain, CloudSun, Compass, Crosshair, Crown, Eye, FastForward,
   Globe2, Heart, House, Loader2, Moon, Pause, Play, Search, Settings, StepForward,
   Sun, Sunset, Tag, TrendingUp, UserCheck, UserPlus, Users, Volume2, VolumeX, X, Zap,
 } from "lucide-react";
@@ -57,6 +57,8 @@ function SettingsDialog() {
   const cameraMode = useEdenStore((s) => s.cameraMode);
   const selectedAgentId = useEdenStore((s) => s.selectedAgentId);
   const myAvatarId = useEdenStore((s) => s.myAvatarId);
+  const quality = useEdenStore(s=>s.quality);
+  const setQuality = useEdenStore(s=>s.setQuality);
   const dayNightMode = useEdenStore((s) => s.dayNightMode);
   const showLabels = useEdenStore((s) => s.showLabels);
   const voiceEnabled = useEdenStore((s) => s.voiceEnabled);
@@ -181,6 +183,14 @@ function SettingsDialog() {
           </section>
 
           <section className="settings-section" aria-label="环境">
+            <div className="settings-row" role="group" aria-label="画质">
+              <span><Monitor />画质</span>
+              <div className="settings-choices">
+                {([["auto","自动"],["high","高清"],["eco","省电"]] as const).map(([id,label])=>(
+                  <button key={id} aria-pressed={quality===id} onClick={()=>setQuality(id)}>{label}</button>
+                ))}
+              </div>
+            </div>
             <div className="settings-row" role="group" aria-label="光照">
               <span><LightIcon />光照</span>
               <div className="settings-choices">

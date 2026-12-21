@@ -22,7 +22,7 @@ export const tones=/* glsl */`
     // The orbit radius can reach 715 m. Higher viewpoints look through
     // less of the near-ground haze; retain the original street-level mist.
     float height=max(0.,cameraPosition.y-32.);
-    float density=mix(.00315,.00086,smoothstep(0.,154.,height));
+    float density=mix(.00274,.00086,smoothstep(0.,154.,height));
     float d=distance*(density+rain*.0043);
     float loss=1.-1./(1.+d*(.248+1.42*d*d));
     return mix(rgb,skyTint,min(.98,loss));
@@ -164,7 +164,12 @@ const fragment=/* glsl */`
       vec2 room=floor(st*vec2(3.,6.));
       float lit=random(room+floor(.072*point.xz));
       lamp=window*smoothstep(.453,.525,lit)*(.649+.287*lit);
-      c*=wall;
+      // Break up the repeated glass with broad sky reflections and
+      // warm curtains. Keep the effect stable as the camera moves.
+      float sky=.5+.5*sin(.31*point.y+.14*(point.x+point.z));
+      vec3 glazing=mix(vec3(.91,.963,1.06),vec3(1.095,1.048,.982),sky);
+      glazing=mix(glazing,vec3(1.13,1.018,.89),smoothstep(.81,.96,lit));
+      c*=wall*mix(vec3(1.),glazing,window*(1.-dark));
       c*=mix(.84,1.,smoothstep(.2,4.,point.y));
     }else if(k<17.){
       c*=tile(shops,k-13.,vec2(2.),st).rgb;
@@ -290,7 +295,8 @@ export function palette(maps:T.Texture[],multisampled=false){
     t.anisotropy=2;
   }
   // Grazing angles along roads and walls need a longer sampling footprint.
-  for(const t of [groundMap,fronts,districts,highlands])t.anisotropy=4;
+  for(const t of [portraits,companions,highlands,tiger,muzzles,trees,botany,woodland])t.anisotropy=4;
+  for(const t of [groundMap,fronts,districts,shops])t.anisotropy=8;
   tide.wrapS=tide.wrapT=T.MirroredRepeatWrapping;
   summer.wrapS=ranges.wrapS=abyss.wrapS=T.MirroredRepeatWrapping;
   const u={
@@ -365,7 +371,7 @@ const skyFragment=/* glsl */`
     }else if(rain>.5)rgb=vec3(.294,.343,.419)+rgb.g*.387;
     vec4 hills=texture2D(ranges,vec2(a+.157,(b+ground+.022)*5.318));
     float shore=smoothstep(-.358,.421,-dir.z+.168*dir.x);
-    vec3 mountain=mix(hour(hills.rgb),skyTint,.606);
+    vec3 mountain=mix(hour(hills.rgb),skyTint,.49+.116*rain);
     float ridge=smoothstep(-.022,.013,b+ground)*(1.-smoothstep(.139,.159,b+ground));
     // At survey height the real peaks sit below the horizon. Let the
     // ground-level painted ridge fade out before it becomes a floating strip.
