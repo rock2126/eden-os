@@ -44,12 +44,19 @@ for(const source of bodies){
   const remove=[];
   for(let i=0;i<uv.getCount();i++){
     const [u,v]=uv.getElement(i,[]);
-    const [,y,z]=pos.getElement(i,[]);
+    const [x,y,z]=pos.getElement(i,[]);
     const h=y*inv[5]+inv[13],ahead=z*inv[10]+inv[14];
     // Preserve the throat but remove the original jaw, including its
     // lower front rim below the pivot of the replacement head.
-    const skull=h>.005||h>-.029&&ahead>.031||h>-.061&&ahead>.044;
+    const skull=h>.005||h>-.029&&ahead>.031;
     remove[i]=v>=2/3?u<.5||u>.75:u<.5&&skull;
+    // The original jaw continues into the throat below the head joint.
+    // Tuck its remaining vertices inside the new neck without cutting
+    // open the collar seam. Keep the same skin weights at both LODs.
+    if(!remove[i]&&u<.5&&v<2/3&&h>-.073&&ahead>.04){
+      const limit=.04+.73*Math.max(0,-h-.055);
+      if(ahead>limit)pos.setElement(i,[x,y,(limit-inv[14])/inv[10]]);
+    }
   }
   const keep=[];
   for(let i=0;i<original.length;i+=3){

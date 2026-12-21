@@ -105,19 +105,22 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
     const lip=mouth*(y-.025)*3954;
     g.vertex([x,y,z],[nx,(y-.084)*4+lip+nose*(y-.055)*2188,c],front?1:2,tint,u,v);
   });
-  // The collar stays covered when a resident turns to look over a shoulder.
   // Blend a continuous throat from the neck joint into the lower
   // jaw. The bottom of the tube stays inside the shirt as the head turns.
   strip(g,far?10:28,far?3:10,(s,t)=>{
     const a=s*TAU;
-    const r=(male&&!young?.064:.053)+.003*Math.cos(PI*(t-.75)*2);
+    const r=(male&&!young?.064:.053)+.003*Math.cos(PI*(t-.75)*2)+.002*t;
     const y=-.079+.124*t;
     g.vertex([sin(a)*r,y,.005+.012*t+cos(a)*r],[sin(a),.026,cos(a)],7,tint,s,t);
   });
   if(!far)for(const sign of [-1,1]){
-    strip(g,10,7,(s,t)=>{
-      const a=s*TAU,b=(t-.5)*PI,dx=cos(b)*sin(a),dz=cos(b)*cos(a);
-      g.vertex([.091*sign+dx*.013,.061+sin(b)*.024,.026+dz*.016],[dx,sin(b),dz],0,tint,s,t);
+    // One sculpted ear on each side, with a raised rim and recessed bowl.
+    strip(g,16,10,(s,t)=>{
+      const a=s*TAU,b=(t-.5)*PI,dx=cos(b)*cos(a),dz=cos(b)*sin(a),dy=sin(b);
+      const bowl=smoothstep(dx,.57,.94);
+      const x=.09+.014*dx-.005*bowl;
+      const z=.027+.016*dz*(1+.18*dy)-.004*dy;
+      g.vertex([sign*x,.061+dy*.024,z],[sign*dx,dy,dz],0,tint,s,t,1-.27*bowl);
     });
   }
   if(!far&&face>=32)for(const sign of [-1,1]){
@@ -223,10 +226,16 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
   if(!far&&[5,8,13,18,21,25,30].includes(face)){
     // Painted rims on the portrait join actual temple arms around the ears.
     const metal=face===25?0x773128:face===30?0xb7a789:0x38273a;
+    const [,width,front,rear]=chin[5];
     for(const k of [-1,1]){
-      g.tube([.066*k,.088,.094],[.093*k,.082,.042],.00174,metal,.00239,5,6);
-      g.tube([.093*k,.082,.042],[.093*k,.079,.017],.00243,metal,.00289,5,6);
-      g.tube([.093*k,.079,.017],[.092*k,.06,.011],.00267,metal,.00188,5,6);
+      // Follow the temple instead of running a straight chord inside it.
+      const arm=(t:number):Point=>{
+        const angle=.73+.96*t;
+        return [k*(width+.004)*sin(angle),.087-.006*t,
+          (front+rear)*.5+((front-rear)*.5+.004)*cos(angle)];
+      };
+      for(let j=0;j<6;j++)g.tube(arm(j/6),arm((j+1)/6),.0019,metal,.0019,5,6,false);
+      g.tube(arm(1),[.093*k,.061,.011],.0024,metal,.00188,5,6);
     }
   }
   if(hat==="kitchen"){
