@@ -102,8 +102,9 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
     const z=(b+f)*.5+(f-b)*.5*c+(bridge+nose+cheeks+socket+mouth)*Math.max(0,c);
     const [u,v]=front?portraitUV(face,x,y,principal):[0,0];
     const nx=sin(a)+Math.sign(x)*nose*29;
+    const jawShade=1-smoothstep(y,.006,.057);
     const lip=mouth*(y-.025)*3954;
-    g.vertex([x,y,z],[nx,(y-.084)*4+lip+nose*(y-.055)*2188,c],front?1:2,tint,u,v);
+    g.vertex([x,y,z],[nx,(y-.084)*4+lip+nose*(y-.055)*2188-.37*jawShade,c],front?1:2,tint,u,v);
   });
   // Blend a continuous throat from the neck joint into the lower
   // jaw. The bottom of the tube stays inside the shirt as the head turns.
@@ -158,7 +159,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
       const x=q*Math.max(cos(b)*.107*r,width+guard)*(1-smoothstep(t,.912,1));
       // Curl the inner lip of the hairline back onto the forehead.
       const hairline=smoothstep(c,.37,.97)*(1-smoothstep(t,0,.24));
-      const outer=.023+.123*c*cos(b)*r-.019*hairline;
+      const outer=.023+.123*c*cos(b)*r-.016*hairline;
       const edge=(fore+rear)*.5+((fore-rear)*.5+guard)*c;
       const z=lerp(c>=0?Math.max(edge,outer):Math.min(edge,outer),outer,Math.max(smoothstep(y,.207,.217),smoothstep(t,.913,1)));
       g.vertex([x,y,z],[q*cos(b),sin(b),c*cos(b)],hair,back,s*4,1-t);
@@ -169,8 +170,9 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
       const count=short?9:curly?11:15;
       for(let i=0;i<count;i++){
         const part=(i/(count-1)-.5)*1.77;
-        const sweep=.095*sin(face+1.7)+.076*sin(3*part+face)+.043*cos(2.8*i);
-        const tip=(short?.14:face===0?.123:.13)+.009*sin(i*4.26+face)-.022*part*part;
+        const sweep=.163*sin(face+1.7)+.085*sin(3*part+face)+.019*cos(2.8*i);
+        const tip=(short?.14:face===0?.123:.133)+.006*sin(i*2.31+face)-.026*part*part
+          +.009*sin(3.7*part+face);
         strip(g,4,6,(s,t)=>{
           const a=part+sweep*t*t+.047*sin(PI*t+face)+(s-.5)*(2.27/count)*(1-.97*t*t);
           const y=lerp(.181,tip,t);
@@ -211,13 +213,13 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
         strip(g,5,8,(s,t)=>{
           const arc=fringe?.094:male?.52:curly?.428:.326;
           const wave=sin(2.43*t+.55*j)*sin(t*PI*.79);
-          const k=a+(s-.5)*arc*(1-t*t*t*(bob?.796:.97))+(curly?.167:.093)*wave;
+          const k=a+(s-.5)*arc*(1-t*t*(bob?.968:.991))+(curly?.167:.093)*wave;
           const y=base-length*(.973+.098*sin(2.33*j))*t;
           const fall=Math.max(0,.104-y);
           const crown=Math.sqrt(Math.max(.13,1-((Math.max(y,.103)-.103)/.128)**2));
           const halfWidth=(bang?1.011:1.029)+(!capped&&curly?.067:0);
           const r=halfWidth*crown+.021*sin(PI*s)+.061*sin(PI*t)-.109*(1-smoothstep(t,0,.31))
-                   -fall*(bob?.236:.717);
+                   -fall*(bob?.497:.717);
           const p:Point=[sin(k)*.106*r,y,.019+cos(k)*.122*r];
           g.vertex(p,[sin(k),.32-.44*t,cos(k)],hair,back,2+2*k/PI,.53+.455*t);
         });

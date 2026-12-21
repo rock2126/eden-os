@@ -15,7 +15,7 @@ import {expression} from "../expression";
 import {fabricMotion,coastVertex,type Visitor} from "../coastMotion";
 import {cutNumber,type Duty} from "../duty";
 import {Forms,Swatch as S,type Point} from "./forms";
-import {tones,type Palette} from "./pigment";
+import {fibersGLSL,tones,type Palette} from "./pigment";
 import {landmarks,skinTones} from "./casting";
 import {eyeY,eyeZ,spacing,sculpt,ponytail,jawProfile,hairCells,type Headwear} from "./head";
 
@@ -112,10 +112,10 @@ const common=/* glsl */`
   vec4 lightInk(vec3 color,float softness){
     vec3 norm=normalize(n);
     float lum=dot(norm,normalize(sunward+vec3(0.,.18,.42)));
-    float lit=.68+.115*smoothstep(-.75,-.19,lum)+.171*smoothstep(-.087,.018,lum)+.084*max(0.,lum);
+    float lit=.703+.119*smoothstep(-.81,-.152,lum)+.14*smoothstep(-.176,.119,lum)+.069*max(0.,lum);
     float rim=abs(dot(norm,normalize(cameraPosition-point)));
     vec3 rgb=mix(color*lit+vec3(.019,.023,.049)*max(0.,1.-lit),color,softness);
-    rgb=mix(vec3(.115,.073,.153),rgb,.68+.32*smoothstep(.016,.227,rim));
+    rgb=mix(vec3(.115,.073,.153),rgb,.819+.181*smoothstep(.019,.196,rim));
     float sheen=(1.-smoothstep(.04,.45,rim))*smoothstep(.04,.72,lum)*(1.-rain);
     rgb+=vec3(.089,.076,.06)*sheen;
     return vec4(distanceTint(localLight(rgb,point),length(cameraPosition-point)),1.);
@@ -123,6 +123,7 @@ const common=/* glsl */`
 `;
 const bodyFragment=/* glsl */`
   ${common}
+  ${fibersGLSL}
   varying float zone;
   uniform float trousers;
   uniform vec3 skin,dye,trim;
@@ -276,7 +277,20 @@ const bodyFragment=/* glsl */`
           color*=1.+.094*tension*(1.-smoothstep(.093,.337,waist))*fold;
         }
       }
-      color*=.91+.121*variation;
+      // Weave follows the bind pose around the waist and thighs. Both
+      // faces of a sleeve keep the same thread density during a reach.
+      vec2 warp=vec2(rest.x+.58*rest.z,rest.y)*2.21;
+      float textile=lower?6.:role==11.||role==12.?8.:7.;
+      vec3 threadColor=fiberSample(textile,warp);
+      float value=dot(threadColor,vec3(.265,.634,.101));
+      float grain=value-(lower?.244:textile==8.?.74:.57);
+      float nearCloth=1.-smoothstep(2.4,8.,length(cameraPosition-point));
+      color*=.91+.121*variation+clamp(grain,-.32,.32)*nearCloth*.56;
+      if(lower){
+        float fold=rest.y-form.y+.44*abs(rest.x)+.082*rest.z;
+        float tension=1.-smoothstep(.015,.145,abs(fold));
+        color*=1.+tension*(.047*sin(109.*fold)+.023*sin(215.*fold));
+      }
       // Collar, placket and waist details stay in rest-pose coordinates.
       if(role==11.||role==12.){
         float top=smoothstep(1.055,1.151,rest.y)*smoothstep(.046,.083,rest.z);
@@ -332,7 +346,12 @@ const bodyFragment=/* glsl */`
     float throatArea=zone<.5?smoothstep(.902,.943,rest.y/form.x)*(1.-smoothstep(.064,.105,abs(rest.x))):0.;
     if(throatArea>0.)color=mix(color,throat(skin),throatArea);
     color*=1.-effort.z*.146;
-    vec4 lit=lightInk(color,.159+.841*throatArea);
+    float skinLight=zone<.5?.374:.154;
+    if(zone<.5){
+      float sideLight=1.-abs(dot(normalize(n),normalize(cameraPosition-point)));
+      color+=vec3(.036,.012,.006)*sideLight*(1.-throatArea);
+    }
+    vec4 lit=lightInk(color,mix(skinLight,1.,throatArea));
     if(throatArea>0.)lit.rgb=mix(lit.rgb,distanceTint(localLight(color,point),length(cameraPosition-point)),throatArea);
     gl_FragColor=lit;
   }
@@ -401,14 +420,24 @@ const headFragment=/* glsl */`
       float side=smoothstep(.058,.088,rest.z)*(1.-smoothstep(edge-.041,edge,abs(x)));
       float face=side*smoothstep(.38,.68,front)*smoothstep(-.008,.012,rest.y)
                      *(1.-smoothstep(.12,.149,rest.y));
-      c=mix(c,tex,face);
+      // Restore the skin tone of the mesh between painted features.
+      // This keeps the side of a cheek continuous with the temple.
+      float features=max(nearEye,1.-smoothstep(.027,.083,abs(mouth)));
+      float tint=smoothstep(.24,.69,dot(tex,vec3(.299,.587,.114)))*(1.-features);
+      c=mix(c,mix(tex,c,.286*tint),face);
+      float jaw=smoothstep(-.012,.049,rest.y);
+      c*=mix(vec3(.957,.88,.879),vec3(1.),jaw);
+      float brow=smoothstep(.101,.141,rest.y);
+      c*=mix(vec3(1.),vec3(.941,.877,.867),brow);
       float blush=exp(-233.*((abs(x)-.125)*(abs(x)-.125)+(eye-.077)*(eye-.077)));
-      c+=vec3(.084,-.055,-.037)*effort.x*blush;
+      c+=vec3(.052,-.031,-.028)*(.51+effort.x)*blush;
       gl_FragColor=lightInk(c,.614+.129*face);
       return;
     }else if(part>=3.&&part<6.){
       vec3 sampleHair=swatch(locks,hairSample,vec2(st.x,1.-st.y));
-      c=mix(mix(c,sampleHair,.856),hair,hairSample>6.5?.034:.134);
+      c=mix(mix(c,sampleHair,.683),hair,hairSample>6.5?.034:.134);
+      float sheen=exp(-pow(abs(rest.y-.155)*49.,2.))*smoothstep(-.17,.72,normalize(n).z);
+      c+=vec3(.052,.043,.039)*sheen;
       c*=.892+.116*smoothstep(.014,.143,rest.y);
     }else if(part==6.){
       c*=.827+.28*cloth(0.,st).g;

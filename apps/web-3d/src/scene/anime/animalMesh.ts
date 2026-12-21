@@ -1,7 +1,7 @@
 import * as T from "three";
 import {Forms,Swatch as S,TAU,type Point} from "./forms";
 const {smoothstep}=T.MathUtils;
-import {tones,type Palette} from "./pigment";
+import {fibersGLSL,tones,type Palette} from "./pigment";
 
 export const coats={
   tabby:S.Ginger,silver:S.Silver,calico:S.Calico,shiba:S.Shiba,retriever:S.Golden,collie:S.Collie,
@@ -26,9 +26,10 @@ export const jointCount=28;
 // One indexed mesh per animal. The small pose palette is independent of
 // the art atlases and does not require a skeleton texture or a mixer.
 const vertex=/* glsl */`
-  attribute float joint;
+  attribute float joint,torsoWeight;
   attribute vec4 paint;
   varying vec3 rest;
+  varying float tail;
   uniform mat4 pose[28];
   uniform vec3 sunward;
   varying vec4 ink;
@@ -39,8 +40,11 @@ const vertex=/* glsl */`
     mat4 local=pose[int(k)];
     float blend=joint-k;
     if(blend>.001)local=local*(1.-blend)+pose[int(k)+1]*blend;
+    // The scapula follows the rib cage while the lower leg swings.
+    if(torsoWeight>0.)local=local*(1.-torsoWeight)+pose[0]*torsoWeight;
     mat4 m=modelMatrix*local;
     rest=position;
+    tail=joint>=21.&&joint<=26.?1.-uv.y:0.;
     pt=(m*vec4(position,1.)).xyz;
     n=normalize(mat3(m)*normal);
     ink=paint;
@@ -50,9 +54,11 @@ const vertex=/* glsl */`
 `;
 const fragment=/* glsl */`
   ${tones}
+  ${fibersGLSL}
   uniform sampler2D companions,highlands;
   uniform float blink;
   varying vec3 rest;
+  varying float tail;
   varying vec4 ink;
   varying vec2 st;
   varying vec3 n,pt;
@@ -82,31 +88,38 @@ const fragment=/* glsl */`
     }
     if(id==77.||id==83.||id==79.)
       c=mix(c,ivory,.89*oval(vec2(x-.415,y-.397-.25*(x-.415)),vec2(.108,.049)));
-    vec2 e=vec2(x-(id==86.?.59:.465),y-.142);
-    e.y-=e.x*(cat||id==84.?.29:.12);
+    bool rabbit=id==80.,hoof=id==85.||id==86.,fox=id==84.;
+    float separation=hoof?.746:rabbit?.678:fox?.466:tiger?.48:cat?.434:.441;
+    vec2 e=vec2(x-separation,y-(hoof?.237:rabbit?.137:.157));
+    e.y-=e.x*(cat||fox?.236:hoof?-.09:.125);
     float open=1.-smoothstep(.05,.96,blink);
-    float w=tiger?.129:cat?.138:.122;
-    vec2 q=e/vec2(w,.018+.135*open);
-    float eye=length(q);
-    vec3 iris=cat?(tiger?vec3(.98,.55,.12):vec3(.45,.72,.52)):vec3(.66,.32,.14);
-    vec3 pupil=mix(dark,iris,smoothstep(.4,.82,eye)*(1.-smoothstep(-.74,.09,q.y)));
-    pupil=mix(pupil,vec3(1.),open*oval(q-vec2(-.31,.38),vec2(.235)));
-    pupil=mix(pupil,ivory,open*oval(q-vec2(.4,-.38),vec2(.106)));
-    c=mix(c,dark,fill(eye-1.13-.085*q.y));
-    c=mix(c,pupil,fill(eye-.91));
-    float nose=cat?-.222:-.314;
-    if(cat||id==77.||id==84.){
+    float w=hoof?.086:rabbit?.098:tiger?.115:cat?.153:.108;
+    float h=hoof?.083:rabbit?.145:cat&&!tiger?.134:.076;
+    vec2 q=e/vec2(w,.009+h*open);
+    float eye=length(q)+abs(q.x*q.y)*(rabbit?.035:.173);
+    vec3 iris=cat?(tiger?vec3(.85,.51,.182):vec3(.518,.691,.388)):vec3(.527,.289,.138);
+    float aperture=length(q*vec2(cat&&!tiger?1.8:1.,.94));
+    vec3 pupil=mix(dark,iris,smoothstep(.51,.72,aperture)*(1.-smoothstep(-.59,.59,q.y)));
+    pupil=mix(pupil,vec3(1.),open*oval(q-vec2(-.26,.318),vec2(.149,.176)));
+    c=mix(c,dark,.154*(1.-smoothstep(.93,1.72,eye)));
+    c=mix(c,dark,fill(eye-1.11-.13*q.y));
+    c=mix(c,pupil,fill(eye-.901));
+    float nose=cat?-.249:rabbit?-.306:hoof?-.523:-.373;
+    float width=rabbit?.073:cat?(tiger?.159:.098):hoof?.176:fox?.117:.169;
+    vec2 tip=vec2(x,y-nose);
+    float lip=tip.y+(cat?.192:.218);
+    float seam=abs(lip+.023*sin(x*11.)-.028*x)-.008;
+    float line=max(x-.008,abs(tip.y+.129)-.09);
+    c=mix(c,dark,.84*fill(min(line,max(seam,x-(rabbit?.134:cat?.245:.344)))));
+    vec2 noseUV=tip/vec2(width+.39*clamp(tip.y,-.085,.085),rabbit?.055:.092);
+    vec3 leather=id<77.||rabbit||tiger?vec3(.639,.348,.334):vec3(.169,.14,.162);
+    leather+=.119*oval(noseUV-vec2(.15,.51),vec2(.51,.149));
+    leather*=1.-.65*oval(noseUV-vec2(.637,.008),vec2(.205,.299));
+    c=mix(c,leather,fill(length(noseUV)-1.));
+    if(cat||id==77.||fox){
       float spots=min(length(vec2(x-.222,y+.364)),length(vec2(x-.291,y+.326)));
       c=mix(c,dark,.44*fill(spots-.014));
     }
-    float lip=y-nose+.278;
-    float smile=abs(lip+.042*sin(x*15.))-.011;
-    float line=max(x-.011,abs(y-nose+.181)-.102);
-    c=mix(c,dark,fill(min(line,max(smile,x-.232))));
-    vec2 tip=vec2(x,y-nose);
-    float button=length(tip/vec2((cat?.118:.151)+.32*clamp(tip.y,-.1,.1),.096));
-    vec3 leather=id<77.||id==80.?vec3(.74,.369,.35):dark;
-    c=mix(c,leather+.14*oval(p-vec2(-.028,nose+.04),vec2(.049,.016)),fill(button-1.));
     return c;
   }
   void main(){
@@ -125,14 +138,23 @@ const fragment=/* glsl */`
       vec2 p=(cell+.04+.92*(1.-abs(2.*fract(uv*.5)-1.)))/3.;
       vec2 dx=dFdx(uv)*.307,dy=dFdy(uv)*.307;
       vec3 fur=id>=83.?textureGrad(highlands,p,dx,dy).rgb:textureGrad(companions,p,dx,dy).rgb;
-      if(!bird){
+      if(bird){
+        vec3 plumage=id==81.?vec3(.388,.414,.512):id==82.?vec3(.653,.393,.242):
+          id==87.?vec3(.108,.129,.196):vec3(.082,.45,.731);
+        fur=mix(plumage,fur,.57);
+      }else{
         vec3 ground=id==74.?vec3(.92,.56,.25):id==75.?vec3(.57,.55,.59):
           id==76.?vec3(.91,.73,.56):id==77.?vec3(.91,.51,.225):
           id==78.?vec3(.94,.68,.36):id==79.?vec3(.19,.17,.23):
           id==80.?vec3(.99,.906,.813):id==83.?vec3(.957,.56,.18):
           id==84.?vec3(.893,.388,.147):id==85.?vec3(.97,.886,.758):vec3(.74,.423,.24);
         vec3 faceTone=ground;
-        float detail=id==76.?.74:id<=75.?.49:.21;
+        float tile=id==74.?3.:id==75.?4.:id==78.?1.:id==79.?2.:id==85.?5.:0.;
+        vec3 fiber=fiberSample(tile,field*.92);
+        float detail=id==76.?.74:id==86.?.52:id==80.?.26:.067;
+        if(id<=75.||id==77.||id==78.||id==79.||id==85.)
+          ground=mix(ground,fiber,id==77.?.55:.746);
+        faceTone=mix(faceTone,ground,.43);
         if(id==83.){
           float phase=rest.z*42.+1.21*sin(10.*rest.y+rest.z*7.)+abs(rest.x)*4.;
           float band=cos(phase)+.39*sin(2.*phase+.83);
@@ -145,8 +167,14 @@ const fragment=/* glsl */`
           ground=mix(ground,vec3(1.,.909,.769),max(socks,max(chest,.87*belly)));
         }
         fur=mix(ground,fur,detail);
+        // Colour the end of the tail directly on its tapered rings.
+        if(tail>0.){
+          float tip=smoothstep(.73,.92,tail);
+          if(id==83.)fur=mix(fur,vec3(.166,.124,.153),tip);
+          else if(id<78.||id==84.)fur=mix(fur,vec3(.994,.902,.756),tip);
+        }
         if(head){
-          float front=smoothstep(.08,.57,ink.r);
+          float front=smoothstep(.08,.414,ink.r);
           vec3 nape=mix(faceTone,fur,.49);
           fur=mix(nape,markings(faceTone,id,st),front);
         }
@@ -185,14 +213,19 @@ function sectionAt(sections:Section[],v:number,skinned=false){
 }
 export class AnimalForm extends Forms{
   private joints:number[]=[];
+  private torsoWeights:number[]=[];
   constructor(readonly far:boolean){super()}
-  bind(id:number){
-    while(this.joints.length<this.count)this.joints.push(id);
+  bind(id:number,torsoWeight=0){
+    while(this.joints.length<this.count){
+      this.joints.push(id);
+      this.torsoWeights.push(torsoWeight);
+    }
   }
   skin(){
     if(this.joints.length!==this.count)throw new Error("Unbound surface");
     const geo=this.geometry();
     geo.setAttribute("joint",new T.Float32BufferAttribute(this.joints,1));
+    geo.setAttribute("torsoWeight",new T.Float32BufferAttribute(this.torsoWeights,1));
     // Cover lateral strides, outstretched wings and a raised tail.
     geo.boundingSphere=new T.Sphere(new T.Vector3(0,.56,0),2.32);
     return geo;
@@ -255,14 +288,21 @@ export function tailJoints(kind:Species){
 // records face coordinates and the red channel selects the front hemisphere.
 function skull(g:AnimalForm,kind:Species,rx:number,rz:number){
   const {cat,tiger,sheep,fox,deer,rabbit,height:h,snout:z,coat}=markings(kind);
-  const ry=cat?.165:sheep?.17:.151;
-  const reach=fox||deer?.126:rabbit?.022:tiger?.057:cat?.032:sheep?.065:.098;
+  const ry=tiger?.167:cat?.143:sheep?.168:deer?.145:rabbit?.136:.139;
+  const reach=deer?.142:fox?.148:sheep?.102:rabbit?.031:tiger?.086:cat?.043:.121;
+  const nose=cat?-.249:rabbit?-.306:deer||sheep?-.523:-.373;
   const shape=(a:number,b:number):T.Vector3=>{
-    const x=sin(a)*cos(b),y=sin(b),d=cos(a)*cos(b);
-    const jaw=smoothstep(-y,.23,.98);
-    const bridge=Math.exp(-((x/(deer?.54:.43))**2)-(((y+(cat?.25:.36))/.421)**2));
-    const rise=reach*bridge*smoothstep(d,.04,.74);
-    return new T.Vector3(x*rx*(1-.24*jaw),h+y*ry,z+rz*d+rise+.044*jaw);
+    const x=sin(a)*cos(b),y=sin(b),d=cos(a)*cos(b),side=Math.abs(x);
+    const jaw=smoothstep(-y,.19,.96);
+    const width=deer||sheep?.515:fox?.294:tiger?.524:cat?.463:.379;
+    const forward=smoothstep(d,.1,.76);
+    const muzzle=Math.exp(-((side/width)**2.7)-(((y-nose)/.411)**2));
+    const stop=Math.exp(-((x/.257)**2)-((y-.09)/.36)**2);
+    const socket=Math.exp(-(((side-.449)/.163)**2)-(((y-.146)/.133)**2));
+    const arch=Math.exp(-(((side-.49)/.28)**2)-(((y-.328)/.144)**2));
+    const cheek=1+.069*Math.exp(-(((y+.145)/.267)**2))-(cat?.231:.34)*jaw;
+    const rise=reach*muzzle+.018*stop+.009*arch-.009*socket;
+    return new T.Vector3(x*rx*cheek,h+y*ry,z+rz*d+rise*forward+(cat?.044:.081)*jaw);
   };
   g.surface(g.far?10:32,g.far?18:56,(u,v)=>{
     const a=TAU*(u-.5),b=PI*(v-.5),p=shape(a,b);
@@ -291,11 +331,9 @@ function quadruped(g:AnimalForm,kind:Species){
   const far=g.far;
   const back=sheep?1.39:tiger?1.16:deer?1.125:1;
   const face=long?S.Paint:coat;
-  const cheek=kind==="collie"?white:sheep?0xf3d4b4:cream;
   const skin=sheep?0xe4bc8b:deer?0xbe7341:base;
-  const paw=long?0x40303a:fox?0x41303b:tiger?0xf2c18d:cheek;
-  const width=tabby?.178:tiger?.201:rabbit?.158:long?.134:.166;
-  const depth=cat?.166:rabbit?.151:.158;
+  const width=tabby?.155:tiger?.188:rabbit?.139:long?.118:fox?.134:.146;
+  const depth=tiger?.185:cat?.151:long?.183:rabbit?.146:.175;
   if(rabbit)g.fur(0,y-.039,-.03,.217,.233,.393,base,coat,0,1);
   else g.torso([[-.511,y-.027,0,0],[-.443,y,.117*back,.145*back],[-.325,y,.163*back,.188*back],
     [-.133,y+.012,.146*back,.151*back],[.061,y-.017,.148*back,.187*back],
@@ -348,45 +386,65 @@ function quadruped(g:AnimalForm,kind:Species){
     const [x,top,d]=legAnchor(kind,i);
     const fore=i<2;
     const r=long?.058:rabbit&&!fore?.104:tiger?.11:dog?.086:.072;
-    const knee=top*.581,ankle=.059,heel=top*.28;
+    const knee=top*.581,heel=top*.28;
     const k=d+(fore?-.042:.097),l=d+(fore?.004:-.063);
-    // One continuous surface from shoulder to paw. Each joint ring
-    // shares skin between two bones to keep the elbows closed.
+    // Height, forward axis, relative width and joint offset. The sole
+    // belongs to the foot bone so that it stays level throughout stance.
+    const pad=rabbit?.061:tiger?.084:dog?.067:.055;
+    const stride=rabbit?.052:.031;
     const sections:Section[]=[
-      [top+.093,d,.04,0],[top+.058,d,.736,0],[top,d,1.12,0],[top-.106,d*.967,fore?1.11:1.37,0],
-      [knee+.063,k*.51+d*.49,fore?.907:1.129,.21],[knee,k,.762,.5],
-      [knee-.061,k*.66+l*.34,.631,.822],[heel,l,.608,1.51],
-      [heel-.048,l*.61+d*.39,.508,1.93],[ankle,d,.524,2.39],[ankle-.023,d+.012,.419,2.84],
+      [top+.106,d,0,0],[top+.063,d,.72,0],[top,d,1,0],
+      [top-.089,d*.967,fore?1.03:1.19,0],
+      [knee+.064,k*.56+d*.44,fore?.826:1.06,.17],[knee,k,.71,.5],
+      [knee-.057,k*.66+l*.34,.607,.9],[heel+.046,k*.26+l*.74,.53,1.14],
+      [heel,l*.92+d*.08,.504,1.51],[heel-.042,l*.61+d*.39,.451,1.86],
     ];
-    g.surface((sections.length-1)*(far?1:2),far?6:16,(u,v)=>{
-      const [y,axis,w,j]=sectionAt(sections,v,true);
-      const angle=TAU*u,dx=sin(angle),dz=cos(angle);
-      const mid=1+.341*(1-smoothstep(v,.246,.51))*(fore?.56:.9);
-      const n:Point=[dx,.152*cos(PI*v)+.882*(1-smoothstep(v,.01,.19)),dz];
-      const shade=fox?1-.85*smoothstep(v,.3,.675):1;
-      g.vertex([x+dx*r*w,y,axis+dz*r*w*mid],n,face,skin,u,1-v,shade);
-      g.bind(5+4*i+j);
+    if(long)sections.push([.059,d,.524,2.39],[.036,d+.012,.419,2.84]);
+    else sections.push([.091,d+.004,.456,2.24],[.073,d+stride*.47,pad*.78/r,2.73],
+      [.049,d+stride,pad/r,3],[.023,d+stride,pad*.96/r,3],
+      [.006,d+stride,pad*.716/r,3],[0,d+stride,0,3]);
+    const profile=(v:number)=>{
+      const [y,axis,width,bone]=sectionAt(sections,v,true);
+      const root=smoothstep(y,top-.195,top+.039);
+      const foot=long?0:1-smoothstep(y,.049,.101);
+      const breadth=r*width;
+      const length=breadth*T.MathUtils.lerp(1+(fore?.23:.47)*root,rabbit?1.95:1.28,foot);
+      return {y,axis,bone,root,foot,breadth,length};
+    };
+    // Share the section and its derivatives around the entire ring.
+    const rows=(sections.length-1)*(far?1:2);
+    const rings=Array.from({length:rows+1},(_,i)=>{
+      const t=i/rows;
+      return {section:profile(t),a:profile(Math.max(0,t-.002)),b:profile(Math.min(1,t+.002))};
     });
-    g.fur(x,.049,d+.031,long?.042:r*.884,.049,long?.074:rabbit?.122:.094,paw,S.Paint,0,far?-1:1);
-    if(!far&&!long)for(const t of [-1,0,1])g.fur(x+t*r*.456,.036,d+.079,.341*r,.034,.041,paw,S.Paint);
-    g.bind(8+4*i);
+    g.surface(rows,far?6:20,(u,v)=>{
+      const {section,a,b}=rings[Math.round(v*rows)];
+      const {y,axis,bone,root,foot,breadth,length}=section;
+      const angle=TAU*u,dx=sin(angle),dz=cos(angle);
+      const toe=foot*smoothstep(dz,.36,.88)*(1-cos(angle*10))*.5;
+      const slope=(dx*dx*(b.breadth-a.breadth)+dz*(b.axis-a.axis+dz*(b.length-a.length)))/Math.max(.00001,a.y-b.y);
+      // Match the outer shoulder normal to the flank as the two meet.
+      const n:Point=[dx,T.MathUtils.lerp(slope,.32,root),dz*(1-.48*root)];
+      const shade=fox?1-.78*(1-smoothstep(y,.143,.31)):1-.105*toe;
+      g.vertex([x+dx*breadth,y,axis+dz*length*(1-.068*toe)],n,face,skin,u,1-v,shade);
+      g.bind(5+4*i+bone,root);
+    });
+    if(long){
+      g.fur(x,.049,d+.031,.042,.049,.074,0x40303a,S.Paint,0,far?-1:1);
+      g.bind(8+4*i);
+    }
   }
   const chain=tailJoints(kind);
-  const rings=far?6:24;
+  const rings=far?6:36;
   g.surface(rings,far?6:12,(u,v)=>{
     const t=v*6;
     const thickness=rabbit?.074:long?.063-.036*v:fox||dog?.059+.032*sin(v*PI)-.021*v:.037-.017*v;
-    const radius=thickness*(1-smoothstep(v,.79,1));
+    const radius=thickness*Math.sqrt(1-smoothstep(v,.78,1));
     const a=u*TAU;
     const q:Point=[sin(a)*radius,chain[0][1]+cos(a)*radius,T.MathUtils.lerp(chain[0][2],chain[6][2],v)];
-    g.vertex(q,[sin(a),cos(a),-.131],coat,base,u,1-v);
+    g.vertex(q,[sin(a),cos(a),-.09-.87*smoothstep(v,.81,1)],coat,base,u,1-v);
     g.bind(21+T.MathUtils.clamp(t-.5,0,5));
   });
-  if(fox||tiger||tabby){
-    const tip=chain[5];
-    g.stroke(tip,chain[6],fox?.042:.022,tiger?black:cream,.004);
-    g.bind(26);
-  }
 }
 
 function bird(g:AnimalForm,kind:Species){
@@ -398,16 +456,26 @@ function bird(g:AnimalForm,kind:Species){
     [.097,.241,.117,.129],[.166,.247,.061,.077],[.192,.263,.002,.006]],coat,base);
   g.fur(0,.208,.069,.112,.102,.12,belly);
   g.bind(0);
-  g.fur(0,.332,.142,.106,.111,.11,base,coat,0,1);
+  // A swept throat widens into the breast and turns with the skull.
+  const profile:Section[]=[
+    [.194,.088,.064,.058],[.241,.1,.096,.103],[.284,.118,.099,.112],
+    [.339,.142,.102,.107],[.389,.144,.085,.093],[.428,.14,.048,.056],[.438,.139,0,0],
+  ];
+  g.surface(g.far?6:18,g.far?10:24,(u,v)=>{
+    const [y,z,w,h]=sectionAt(profile,v);
+    const a=TAU*u;
+    g.vertex([w*sin(a),y,z+h*cos(a)],[sin(a),5*(y-.318)+smoothstep(y,.375,.438),cos(a)],coat,base,u,v);
+    g.bind(2,1-smoothstep(y,.232,.326));
+  });
   g.stroke([0,.331,.225],[0,.312,raven?.41:.328],.043,beak,.002);
   if(!g.far){
     g.stroke([0,.314,.219],[0,.309,raven?.404:.321],.03,black,.001);
-    if(!raven&&!pigeon)for(const side of [-1,1])g.fur(.089*side,.337,.158,.016,.042,.064,white);
+    if(!raven&&!pigeon)for(const side of [-1,1])g.fur(.089*side,.337,.158,.014,.027,.046,cream);
   }
   g.bind(2);
   for(let side of [-1,1]){
-    g.fur(.091*side,.351,.176,.022,.021,.028,black);
-    if(!g.far)g.fur(.109*side,.358,.183,.007,.007,.008,white,S.Paint,0,-1);
+    g.fur(.091*side,.351,.176,.015,.017,.018,black,S.Paint,0,1);
+    if(!g.far)g.fur(.104*side,.357,.181,.004,.004,.004,white,S.Paint,0,-1);
     g.bind(27);
     const sideId=side>0?1:0;
     // Coverts, secondary feathers and primaries follow three hinges.

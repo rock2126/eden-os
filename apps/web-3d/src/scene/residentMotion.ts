@@ -116,7 +116,10 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const x=sample[C.Sway]*walkPower*(1+.59*coastSway)+.014*Math.sin(t*1.24)*idle*sway*free;
     const transition=Math.sin(sit*Math.PI);
     hips.position.set(x,restY,sample[C.Surge]*walkPower*.43+.028*transition);
-    hips.rotation.set(-.078*sit,pelvisYaw,pelvisRoll);
+    // Lead a step into a turn with the pelvis. Foot IK still uses the
+    // planted sole and the spine counter-rotates to preserve the gaze.
+    const pivotYaw=.044*turnSpeed*turning*free;
+    hips.rotation.set(-.078*sit,pelvisYaw+pivotYaw,pelvisRoll);
     const distance=stride*scale.y/scale.z;
     const a=left.contact({frame:sample,phase,run,walk,distance,turn:turning,sit,drive,root});
     const b=right.contact({frame:other,phase:opposite,run,walk,distance,turn:turning,sit,drive,root});
@@ -144,7 +147,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const chestYaw=sample[C.ChestYaw]*walkPower+.03*turnSpeed+
       watching*.079*Math.sin(.81*t)+(.019*sway*idle*free+.044*talk)*Math.sin(1.45*t)+.24*gaze-.042*steering+.12*haul*Math.sin(t*3.7);
     const roll=sample[C.ChestRoll]*walkPower-.021*turnSpeed*walk;
-    const twist=chestYaw-pelvisYaw;
+    const twist=chestYaw-pelvisYaw-pivotYaw;
     bones.Spine.rotation.set(lean*.52,twist*.52,(roll-pelvisRoll)*.75);
     bones.Spine1.rotation.set(lean*.32,twist*.23,(roll-pelvisRoll)*.2);
     bones.Spine2.rotation.set(lean*.16,twist*.25,(roll-pelvisRoll)*.05);

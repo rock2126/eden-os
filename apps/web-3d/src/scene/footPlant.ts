@@ -267,7 +267,9 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       const distance=clamp(local.length(),.05,length-.0001);
       local.normalize();
       const along=(first*first-second*second+distance*distance)/(2*distance);
-      normal.copy(forward).applyAxisAngle(up,yaw*.68);
+      // Aim the kneecap between the pelvis and the planted toes on turns.
+      const hipYaw=hip.rotation.y;
+      normal.copy(forward).applyAxisAngle(up,yaw*.68+hipYaw*.32);
       normal.addScaledVector(local,-normal.dot(local)).normalize();
       hinge.copy(local).multiplyScalar(along).addScaledVector(normal,Math.sqrt(Math.max(0,first*first-along*along)));
       upperRotation.setFromUnitVectors(a,bend.copy(hinge).normalize());

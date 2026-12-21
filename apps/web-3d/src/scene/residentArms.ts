@@ -117,16 +117,18 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     const beat=.5+.5*Math.sin(t*3.4+s+.42*Math.sin(t*1.1));
     const gesture=talk*(s>0?1-carry:1)*(.34+.66*beat)*(.73+.27*s*Math.cos(t*1.81));
     const movement=walk*(1-.84*loaded-.8*can);
-    const lift=lerp(-.093,frame[Channel.Upper]*lerp(.78,.85,run),movement);
+    const loose=(1-walk)*(1-sit)*(1-sleep)*(1-loaded)*(1-can)*(1-read)*(1-wave)*(1-talk)*(1-craft)*(1-haul)*(1-crate)*(1-helm)*(1-signal);
+    const drift=loose*(.031*Math.sin(1.51*t+s)+s*.026);
+    const lift=lerp(-.093+drift,frame[Channel.Upper]*lerp(.78,.85,run),movement);
     // Re-map the faster running capture to a relaxed city jog, with the
     // elbow kept flexed during recovery and a soft lag at the wrist.
-    const lower=lerp(.213,Math.max(lift+.13,frame[Channel.Fore]*lerp(.78,.735,run)),movement);
+    const lower=lerp(.213+.71*drift,Math.max(lift+.13,frame[Channel.Fore]*lerp(.78,.735,run)),movement);
     const abduction=clamp(frame[Channel.UpperOut],.06,.29);
     // Leave room for the hip and swinging thigh when a free hand passes
     // the hem. A loaded arm must retain its prop-specific reach.
     const clearance=(1-loaded)*(1-can)*(1-gesture)*(1-wave);
     const out=.196+.62*walk*(abduction-.15);
-    pointArm(a,lift+.26*gesture-.22*loaded,out+clearance*Math.max(0,.258-out)+.14*loaded+.21*gesture);
+    pointArm(a,lift+.26*gesture-.22*loaded,out+clearance*Math.max(0,.258-out+.009*loose*Math.sin(t*1.51+s))+.14*loaded+.21*gesture);
     pointArm(b,lower+.94*gesture-.035*loaded,.024+movement*clamp(frame[Channel.ForeOut],-.25,.16)*.51-.34*gesture+.057*clearance);
     pointArm(pointer,lower-.12+.84*gesture-.13*loaded,-.064-.27*gesture-.1*run);
     bodyPoint(arm,shoulder);
@@ -258,7 +260,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     hand.quaternion.premultiply(wristQ.setFromAxisAngle(pointer,twist)).premultiply(foreQ.invert());
 
     const held=clamp(loaded+can+drive+haul+.7*crate+helm+(s<0?meal:0),0,1);
-    const grip=clamp(.34+.048*walk+.31*run+.77*held+.17*read+.23*craft-.18*gesture-.32*wave-.25*computer,.025,1);
+    const grip=clamp(.34+.072*loose*Math.sin(.86*t+s)+.048*walk+.31*run+.77*held+.17*read+.23*craft-.18*gesture-.32*wave-.25*computer,.025,1);
     for(let i=0;i<fingers.length;i++){
       const {base,middle,end,amount}=fingers[i];
       let relaxed=lerp(grip*amount,.063+.012*i,lap);

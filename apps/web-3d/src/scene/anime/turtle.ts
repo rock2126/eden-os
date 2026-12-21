@@ -23,8 +23,19 @@ function carapace(g:Forms){
   rounded(g,[0,-.024,0],[.231,.063,.319],S.Fabric,0xe6d793);
   rounded(g,[0,.006,0],[.257,.149,.342],S.Shell,0xfff9d1,32,16);
   rounded(g,[0,.007,.32],[.074,.056,.151],S.Scaly,0xb8c79d);
-  rounded(g,[0,.034,.429],[.082,.081,.097],S.Scaly,0xffedac);
-  rounded(g,[0,-.001,.475],[.071,.039,.062],S.Paint,0xf0d095);
+  // Carry the scales down the brow and across the beak on one surface.
+  const start=g.count;
+  for(let j=0;j<=18;j++)for(let i=0;i<=32;i++){
+    const a=TAU*i/32,b=PI*(j/18-.5),x=sin(a)*cos(b),y=sin(b),z=cos(a)*cos(b);
+    const jaw=T.MathUtils.smoothstep(-y,.18,.82);
+    const beak=.019*Math.max(0,z)*Math.exp(-((y+.376)**2)*9);
+    g.vertex([.082*x*(1-.17*jaw),.034+.081*y,.429+.097*z+beak],
+      [x,y,z],S.Scaly,0xffedac,.5+.46*x,.5+.43*z+.059*y,.92+.08*y);
+    if(i&&j){
+      const k=start+j*33+i;
+      g.tri(k-34,k-33,k);g.tri(k-34,k,k-1);
+    }
+  }
   for(const k of [-1,1]){
     rounded(g,[k*.069,.064,.468],[.016,.016,.021],S.Paint,0x202738,10,6);
     rounded(g,[k*.078,.071,.478],[.004,.005,.006],S.Lamp,0xfffef2,7,4);

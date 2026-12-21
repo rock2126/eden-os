@@ -180,7 +180,7 @@ export function buildAnimalPose(kind:Species,seed:number){
         const pivot=[.076,.228,.448][j];
         const f=pose[5+3*i+j];
         const fold=(1-fly)*(j===0?1.353:j===1?.271:-.172);
-        const bank=lerp(j===0?-.482:.069,(j===0?.123:.032)+flutter*(j===0?.826:.392)*sin(beat-j*.825),fly);
+        const bank=lerp(j===0?-.126:.057,(j===0?.123:.032)+flutter*(j===0?.826:.392)*sin(beat-j*.825),fly);
         hinge(f,last,sign*pivot,.263-.054*pivot*pivot,.007,0,sign*fold,sign*bank);
         last=f;
       }

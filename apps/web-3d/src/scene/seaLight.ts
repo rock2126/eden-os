@@ -24,7 +24,8 @@ export const seaLight=/* glsl */`
     vec3 light=subsun();
     vec3 ray=normalize(p-cameraPosition);
     float rim=pow(max(0.,dot(reflect(light,n),ray)),23.);
-    vec3 body=base*(.747+.243*smoothstep(-.09,.113,dot(n,light)));
+    float sun=smoothstep(-.19,.193,dot(n,light));
+    vec3 body=base*mix(vec3(.653,.751,.834),vec3(1.,.993,.973),sun);
     float mark=texture2D(uLagoon,p.xz*.153+vec2(.011,.043)*uTime).r;
     body+=vec3(.043,.128,.162)*mark+gloss*rim;
     float depth=max(0.,-.7-p.y);
@@ -76,7 +77,11 @@ export const whaleFragment=seaLight+/* glsl */`
     float h=vData.y;
     vec2 p=clamp(vec2(.495-vBody.z*.065,.626+vBody.y*.137),.042,.951);
     vec4 tex=texture2D(fauna,(p+vec2(0.,2.))/vec2(2.,3.));
-    vec3 base=mix(vec3(.081,.176,.308),tex.rgb,tex.a*.934);
+    // The atlas contains an illustrated eye forward of the modelled eye.
+    // Keep its speckled flank and shade the rostrum from the real surface.
+    float rostrum=smoothstep(1.19,2.81,vBody.z);
+    vec3 skin=mix(vec3(.081,.176,.308),vec3(.286,.396,.537),smoothstep(-.17,.86,h));
+    vec3 base=mix(skin,tex.rgb,tex.a*.934*(1.-rostrum));
     if(code<.5){
       float white=smoothstep(.35,.484,-h)*smoothstep(-4.3,-1.3,vBody.z);
       float fold=.913+.085*cos(51.*atan(vData.x,h));

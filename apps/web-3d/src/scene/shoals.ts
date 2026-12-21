@@ -52,16 +52,37 @@ const fishFragment=seaLight+/* glsl */`
     float height=species==0.?2.66:species==1.?2.494:species==3.?2.27:1.68;
     vec2 uv=clamp(vec2(.49-.82*vBody.z,.503+height*vBody.y),.027,.973);
     vec4 flank=texture2D(fauna,(uv+cell)/vec2(2.,3.));
-    base=mix(base,flank.rgb,flank.a);
+    // Flank art includes its own pupil and mouth. Fade into the sculpted
+    // face before the printed eye, retaining the dark band on butterflyfish.
+    float head=smoothstep(.132,.268,vBody.z);
+    vec3 face=mix(base,vec3(.969,.926,.778),.48*(1.-smoothstep(-.122,.017,vBody.y)));
+    if(species==2.||species==4.){
+      float band=abs(vBody.z+.187*vBody.y-.332);
+      face=mix(face,vec3(.143,.123,.112),1.-smoothstep(.021,.042,band));
+    }
+    base=mix(face,flank.rgb,flank.a*(1.-head));
     if(species<.5){
       vec2 pattern=vec2(.512,.012)+.476*fract(vec2(vBody.z*2.126,vBody.y*4.833));
       base*=.681+.533*texture2D(scales,pattern).g;
     }
+    if(species==1.){
+      float stripe=1.-smoothstep(.012,.027,abs(vBody.y-.026+.04*vBody.z));
+      base=mix(base,vec3(.65,.773,.769),.56);
+      base=mix(base,vec3(.997,.797,.184),max(.84*stripe,1.-smoothstep(-.312,-.239,vBody.z)));
+    }
+    if(species==3.){
+      float collar=abs(vBody.z-.247+.31*vBody.y);
+      base=mix(base,vec3(.154,.12,.128),1.-smoothstep(.051,.062,collar));
+      base=mix(base,vec3(.962,.94,.85),1.-smoothstep(.038,.049,collar));
+    }
+    float mouth=abs(vBody.y+.019-.19*(vBody.z-.47));
+    base=mix(base,vec3(.202,.116,.133),.81*smoothstep(.423,.482,vBody.z)*(1.-smoothstep(.002,.008,mouth)));
     float area=vData.z;
     if(area>3.5)base=area<4.5?vec3(.964,.866,.363):vec3(.043,.092,.178);
+    if(area>4.5)base+=vec3(.78)*smoothstep(.49,.81,n.y)*smoothstep(.12,.53,abs(n.x));
     float edge=1.-smoothstep(.008,.188,abs(dot(view,n)));
     vec3 color=litInWater(base*(.922+.114*tint),vWorld,n,.142);
-    color=mix(color,vec3(.041,.148,.272),edge*.574);
+    color=mix(color,vec3(.041,.148,.272),edge*.303);
     float d=distance(vWorld,cameraPosition);
     float fade=sight*(1.-smoothstep(19.,37.,d));
     gl_FragColor=vec4(mix(vec3(.084,.484,.732),color,fade),1.);

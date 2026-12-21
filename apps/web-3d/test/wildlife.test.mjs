@@ -73,6 +73,29 @@ describe("wildlife in the panorama",()=>{
       }
     }
   });
+  it("anchors each shoulder to the chest and each pad to its own foot",()=>{
+    for(const kind of Object.keys(coats)){
+      const {bird,long}=markings(kind);
+      for(const far of [false,true]){
+        const geo=animalMesh(kind,far);
+        const {position,joint,torsoWeight}=geo.attributes;
+        expect(torsoWeight.count).toBe(position.count);
+        expect(torsoWeight.array.every(x=>x>=0&&x<=1)).toBe(true);
+        const shoulders=new Set(),pads=new Set();
+        for(let i=0;i<position.count;i++){
+          const bone=joint.getX(i),weight=torsoWeight.getX(i);
+          if(weight>0&&weight<1)shoulders.add(Math.floor(bone));
+          if(position.getY(i)<.0001&&weight===0)pads.add(bone);
+        }
+        if(bird)expect(shoulders.has(2),kind).toBe(true);
+        else for(let i=0;i<4;i++){
+          expect(shoulders.has(5+4*i),kind).toBe(true);
+          if(!long)expect(pads.has(8+4*i),kind).toBe(true);
+        }
+        geo.dispose();
+      }
+    }
+  });
   it("keeps each moving map target on the same path and the exact rendered slope",()=>{
     const out=new Vector3(),down=new Vector3(0,-1,0);
     for(const {den,cycle,sample} of wildlife){

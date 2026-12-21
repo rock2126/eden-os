@@ -34,7 +34,7 @@ describe("the published art inventory",()=>{
     const bytes=files.reduce((n,key)=>n+statSync(path(key)).size,0);
     // Count the extra coast and mountain sheets and each new rig, even
     // those that only load when the beach is open.
-    const extra=["animal-faces.webp","woodland.webp","nature-walks.webp","players.webp","court-knit.webp","coast-faces.webp","highlands.webp","maris.glb","coral.glb","lagoon.glb"];
+    const extra=["fibers.webp","woodland.webp","nature-walks.webp","players.webp","court-knit.webp","coast-faces.webp","highlands.webp","maris.glb","coral.glb","lagoon.glb"];
     expect(bytes-extra.reduce((i,f)=>i+binary(f).length,0)).toBeLessThan(5.5*1024*1024);
     expect(bytes).toBeLessThan(6.25*1024*1024);
     for(const name of names){
