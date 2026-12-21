@@ -1,12 +1,19 @@
 import {WORLD_DAY_MS} from "./worldClock";
 import {residentLook,residentSeed,type ResidentModel} from "./appearance";
+import {ADULT_AGE_TICKS} from "./lifecycle";
 import type {AgentProfile,RelationshipRecord} from "./index";
 
-/** Digital time. Founders are adults. Later generations reach social
- * adulthood after 18 full day cycles, independent of the visible mesh. */
+/** Digital time. Founders are adults. Later generations born through the lifecycle
+ * pipeline (appearance v1) reach adulthood at 18 sim-years (90 age_ticks), while
+ * legacy fixtures without an appearance record retain the 18-day fallback. */
 export function adultResident(a:AgentProfile,now:number){
-  if(a.ageYears!=null&&a.ageYears<18&&!a.traits?.isHumanAvatar)return false;
-  return a.generation===1||now-a.createdAt>=18*WORLD_DAY_MS;
+  if(a.traits?.isHumanAvatar)return true;
+  if(a.ageYears!=null&&a.ageYears<18)return false;
+  if(a.generation===1)return true;
+  if(a.traits?.appearance?.version===1&&a.ageTicks!=null){
+    return a.ageYears!=null?a.ageYears>=18:a.ageTicks>=ADULT_AGE_TICKS;
+  }
+  return now-a.createdAt>=18*WORLD_DAY_MS;
 }
 
 export const hotels=[
@@ -56,6 +63,7 @@ export function committedPartners(people:AgentProfile[],links:RelationshipRecord
     if(!married&&link.stage!=="partner")continue;
     const [a,b]=link.agentAId<link.agentBId?[link.agentAId,link.agentBId]:[link.agentBId,link.agentAId];
     const left=residents.get(a),right=residents.get(b);
+    if(left?.status==="ascended"||right?.status==="ascended")continue;
     if(familyOf(a,b)||(left&&!adultResident(left,now))||(right&&!adultResident(right,now)))continue;
     // Honour commitments to an absent spouse too. Neither family ties
     // nor manual avatars can generate a new automatic match here.
@@ -89,10 +97,13 @@ const femaleModels=new Set<ResidentModel>([
 ]);
 
 export function planFamily(a:AgentProfile,b:AgentProfile,link:RelationshipRecord|undefined,
-                           family:boolean,now:number,day:number,population:number){
-  if(!link||family||population>=24||link.affinity<90||link.trust<75||
+                           family:boolean,now:number,day:number,population:number,maxPopulation=24){
+  if(!link||family||population>=maxPopulation||link.affinity<90||link.trust<75||
     !["married","partner"].includes(link.stage)||now-link.lastIntimateAt<=120_000)return false;
-  if(femaleModels.has(residentLook(a).model)===femaleModels.has(residentLook(b).model))return false;
+  const oppositeSex=a.gender&&b.gender
+    ? a.gender!==b.gender
+    : femaleModels.has(residentLook(a).model)!==femaleModels.has(residentLook(b).model);
+  if(!oppositeSex)return false;
   const ready=(p:AgentProfile,other:AgentProfile)=>
     adultResident(p,now)&&!p.traits.isHumanAvatar&&p.balanceCredits>=300&&p.energy>=36&&p.mood>=50&&
     p.traits.romanceDrive>=.48&&residentSeed("family/"+day+"/"+p.id+"/"+other.id)%1000<

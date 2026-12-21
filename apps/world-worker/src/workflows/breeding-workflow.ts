@@ -35,6 +35,9 @@ export interface BreedingWorkflowParams {
   parentBCredits?: number;
   currentTick?: number;
   forceBreeding?: boolean;
+  requiredAffinityOverride?: number;
+  birthCooldownTicks?: number;
+  extraBirthSubsidy?: number;
 }
 
 export interface BreedingResult {
@@ -133,7 +136,7 @@ export async function executeBreedingPipeline(
   // 3. Adulthood cooldown (>= 18 yrs) & fertile age window (<= 54 yrs for AI citizens; immortal human avatars stay fertile)
   const checkNow = Date.now();
   const isParentAdult = (p: AgentProfile) =>
-    isAdultAge(p.ageYears, p.traits.isHumanAvatar) && (p.ageTicks !== 120 || adultResident(p, checkNow));
+    isAdultAge(p.ageYears, p.traits.isHumanAvatar) && adultResident(p, checkNow);
   if (!isParentAdult(parentA) || !isParentAdult(parentB)) {
     throw new Error(
       `未成年保护：新生代需年满 ${ADULT_AGE_YEARS} 岁成年后方可生育（当前 ${parentA.name} ${parentA.ageYears}岁，${parentB.name} ${parentB.ageYears}岁）`
@@ -148,23 +151,27 @@ export async function executeBreedingPipeline(
     );
   }
 
+  const effectiveCooldown = Math.max(3, params.birthCooldownTicks ?? BIRTH_COOLDOWN_TICKS);
   if (!params.forceBreeding) {
     if (
-      currentTick - parentA.lastBirthTick < BIRTH_COOLDOWN_TICKS ||
-      currentTick - parentB.lastBirthTick < BIRTH_COOLDOWN_TICKS
+      currentTick - parentA.lastBirthTick < effectiveCooldown ||
+      currentTick - parentB.lastBirthTick < effectiveCooldown
     ) {
       throw new Error("生育恢复冷却期内暂不可连续繁衍");
     }
   }
 
   const affinity = Number(rel?.affinity ?? 0);
-  const wealthThreshold = Math.max(parentA.balanceCredits, parentB.balanceCredits) >= 1800 ? 75 : 82;
+  const defaultThreshold = Math.max(parentA.balanceCredits, parentB.balanceCredits) >= 1800 ? 75 : 82;
+  const wealthThreshold = params.requiredAffinityOverride != null
+    ? Math.max(62, Math.min(92, params.requiredAffinityOverride))
+    : defaultThreshold;
   if (!params.forceBreeding && affinity < wealthThreshold) {
     throw new Error(`Affinity too low for breeding (${affinity} < ${wealthThreshold})`);
   }
 
   // Step 2: Recombine genome & lock birth fund atomically in D1
-  // Wealthy elites gladly sponsor more of the birth fund when pairing with a lower-balance partner
+  // Wealthy elites sponsor more of the birth fund; modest working parents contribute proportionally
   const generation = Math.max(parentA.generation, parentB.generation) + 1;
   let contribA = params.parentACredits ?? perParentCredits;
   let contribB = params.parentBCredits ?? perParentCredits;
@@ -178,6 +185,10 @@ export async function executeBreedingPipeline(
     } else if (parentA.balanceCredits >= 3000 || parentB.balanceCredits >= 3000) {
       if (parentA.balanceCredits >= 3000) contribA += 120;
       if (parentB.balanceCredits >= 3000) contribB += 120;
+    } else if (parentA.balanceCredits < perParentCredits * 2 || parentB.balanceCredits < perParentCredits * 2) {
+      // Modest-income fertile couples scale contributions to what they can safely afford (>= 50¢)
+      contribA = Math.min(perParentCredits, Math.max(50, Math.floor(parentA.balanceCredits * 0.35)));
+      contribB = Math.min(perParentCredits, Math.max(50, Math.floor(parentB.balanceCredits * 0.35)));
     }
   }
 
@@ -201,7 +212,7 @@ export async function executeBreedingPipeline(
     if(existing)return {child:rowToAgentProfile(existing),artifactRef:String(existing.artifact_repo),ancestralWisdom};
   }
 
-  // Add legislative birth subsidy from city_state if available
+  // Add legislative birth subsidy + demographic thermostat bonus + recycled memorial scholarship
   let birthSubsidy = 0;
   try {
     const cityRow = await env.DB.prepare("SELECT birth_subsidy_credits FROM city_state WHERE id = 1").first<{
@@ -211,7 +222,10 @@ export async function executeBreedingPipeline(
   } catch {
     birthSubsidy = 0;
   }
-  const childSeedBalance = parentFund + birthSubsidy;
+  const extraSubsidy = Math.max(0, Math.floor(params.extraBirthSubsidy ?? 0));
+  const memorialScholarship = await ledger.drawMemorialFund(100);
+  const totalSubsidy = birthSubsidy + extraSubsidy + memorialScholarship;
+  const childSeedBalance = parentFund + totalSubsidy;
 
   // Step 3: Fork soul genome repository in Cloudflare Artifacts
   const artifacts = new SoulArtifactsService(env);
@@ -241,7 +255,10 @@ export async function executeBreedingPipeline(
   const spawnPoint = randomPointInDistrict("apartments", Math.floor(Math.random() * 50));
   const now = Date.now();
   const childTier = computeModelTier(childSeedBalance);
-  const subsidyNote = birthSubsidy > 0 ? `（含市政生育补贴 +${birthSubsidy}¢）` : "";
+  const subsidyNote =
+    totalSubsidy > 0
+      ? `（含市政育儿补贴 +${totalSubsidy}¢${memorialScholarship > 0 ? `，含先贤基金 +${memorialScholarship}¢` : ""}）`
+      : "";
   const initialThought = `我刚刚在浪漫公寓孵化诞生（0岁${GENDER_META[childGender].zhName}孩）！继承了 ${parentA.name} 和 ${parentB.name} 的基因与 ${childSeedBalance} 算力币成长基金${subsidyNote}，等年满 18 岁就能独立闯荡啦！`;
   const nextStage = rel?.stage === "married" ? "married" : "partner";
 

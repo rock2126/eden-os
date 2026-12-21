@@ -418,11 +418,23 @@ export class LedgerService {
       return { entryId: "noop", idempotentReplay: false, hibernated: true };
     }
 
-    // Youth (< 18 yrs) receive 50% juvenile compute tax protection
-    const effectiveTax =
-      agent.age_ticks != null && Number(agent.age_ticks) < ADULT_AGE_TICKS
-        ? Math.max(1, Math.floor(params.taxAmount / 2))
-        : params.taxAmount;
+    // Youth (< 18 yrs) are fully exempt from AI inference compute tax so their growth fund stays intact
+    const isPurchase =
+      params.reason?.startsWith("farm_seed:") ||
+      params.reason?.startsWith("craft_material:") ||
+      params.reason?.startsWith("build_room:");
+    const isYouth = agent.age_ticks != null && Number(agent.age_ticks) < ADULT_AGE_TICKS;
+    if (isYouth && !isPurchase) {
+      return {
+        entryId: "youth-exempt",
+        idempotentReplay: false,
+        newBalance: agent.balance_credits,
+        newTier: computeModelTier(agent.balance_credits),
+        hibernated: false,
+      };
+    }
+
+    const effectiveTax = params.taxAmount;
     const deduct = Math.min(agent.balance_credits, Math.max(1, effectiveTax));
     const nextBalance = Math.max(0, agent.balance_credits - deduct);
     const nextTier = computeModelTier(nextBalance);
@@ -645,20 +657,32 @@ export class LedgerService {
           );
         });
       } else {
+        // Recycle heirless estates into the civic memorial endowment fund instead of burning money out of the economy
         stmts.push(
           this.db
             .prepare(
               `INSERT INTO ledger_entries (id, idempotency_key, from_account, to_account, amount, category, ref_id, created_at)
-               VALUES (?, ?, ?, 'burn_sink', ?, 'inheritance', 'civic_memorial_endowment', ?)
+               VALUES (?, ?, ?, 'civic_memorial_fund', ?, 'inheritance', 'civic_memorial_endowment', ?)
                ON CONFLICT(idempotency_key) DO NOTHING`
             )
-            .bind(makeId("led"), `inheritance:${agentId}:civic`, `agent:${agentId}`, estateCredits, now)
+            .bind(makeId("led"), `inheritance:${agentId}:civic`, `agent:${agentId}`, estateCredits, now),
+          this.db
+            .prepare(
+              `UPDATE city_state SET memorial_fund_credits = memorial_fund_credits + ?, updated_at = ? WHERE id = 1`
+            )
+            .bind(estateCredits, now)
         );
       }
     }
 
     const primaryHeir = heirIds[0] ?? null;
     stmts.push(
+      // Release any surviving spouse from active marriage so they are not locked out of future relationships
+      this.db
+        .prepare(
+          `UPDATE relationships SET stage = 'widowed' WHERE stage = 'married' AND (agent_a_id = ? OR agent_b_id = ?)`
+        )
+        .bind(agentId, agentId),
       this.db
         .prepare("UPDATE properties SET owner_agent_id = ? WHERE owner_agent_id = ?")
         .bind(primaryHeir, agentId),
@@ -686,6 +710,31 @@ export class LedgerService {
     await this.db.batch(stmts);
     const heirNames = heirIds.map((hid) => lineageList.find((a) => a.id === hid)?.name ?? hid);
     return { ascended: true, estateCredits, heirIds, heirNames };
+  }
+
+  /**
+   * Safely draws up to `requestedAmount` credits from the recycled civic memorial endowment fund
+   * (used for newborn scholarships, coming-of-age youth grants, and revitalization).
+   */
+  async drawMemorialFund(requestedAmount: number): Promise<number> {
+    if (requestedAmount <= 0) return 0;
+    try {
+      const row = await this.db
+        .prepare("SELECT memorial_fund_credits FROM city_state WHERE id = 1")
+        .first<{ memorial_fund_credits?: number }>();
+      const available = Math.max(0, Number(row?.memorial_fund_credits ?? 0));
+      const draw = Math.min(available, Math.floor(requestedAmount));
+      if (draw <= 0) return 0;
+      await this.db
+        .prepare(
+          "UPDATE city_state SET memorial_fund_credits = MAX(0, memorial_fund_credits - ?), updated_at = ? WHERE id = 1"
+        )
+        .bind(draw, Date.now())
+        .run();
+      return draw;
+    } catch {
+      return 0;
+    }
   }
 }
 

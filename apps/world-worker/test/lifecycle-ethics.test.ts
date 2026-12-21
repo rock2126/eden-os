@@ -3,9 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ADULT_AGE_TICKS,
   TICKS_PER_YEAR,
+  adultResident,
+  assessCommunityDemographics,
   buildAgentDailyPlan,
   computeAgeBodyScale,
   computeCityCarryingCapacity,
+  computeDemographicModifiers,
   computeDesiredChildrenCap,
   computeLifeStage,
   computeOppositeSexCraving,
@@ -103,10 +106,13 @@ describe("Sims-Style Age Stages, Wealth-Driven Opposite-Sex Craving & Fertility"
     expect(computeOppositeSexCraving(elder, true)).toBeLessThan(0.08);
 
     expect(computeDesiredChildrenCap(200)).toBe(0);
-    expect(computeDesiredChildrenCap(800)).toBe(1);
-    expect(computeDesiredChildrenCap(1600)).toBe(2);
+    expect(computeDesiredChildrenCap(450)).toBe(1);
+    expect(computeDesiredChildrenCap(800)).toBe(2);
+    expect(computeDesiredChildrenCap(1600)).toBe(3);
     expect(computeDesiredChildrenCap(2500)).toBe(4);
     expect(computeDesiredChildrenCap(4000)).toBe(6);
+    expect(computeDesiredChildrenCap(800, 1)).toBe(3);
+    expect(computeDesiredChildrenCap(200, 2)).toBe(0);
   });
 
   it("enforces opposite-sex attraction and lets wealthy elites pursue extramarital affairs far more boldly than poor citizens", () => {
@@ -419,8 +425,71 @@ describe.skipIf(!sqlite)("End-to-End D1 Breeding Ethics, Extramarital Drama & As
     const propOwner = (db.prepare("SELECT owner_agent_id FROM properties WHERE id = 'prop-1'").get() as { owner_agent_id: string }).owner_agent_id;
     expect([birthB.child.id, affairBirth.child.id]).toContain(propOwner);
 
-    // 10. Ascended ancestors cannot be revived, tipped, or receive credit transfers
+    // 10. Ascended ancestors cannot be revived, tipped, or receive credit transfers,
+    //     and surviving spouse marriage is automatically released to 'widowed'
+    const novaLyraStage = (
+      db.prepare("SELECT stage FROM relationships WHERE agent_a_id = 'agent-lyra' AND agent_b_id = 'agent-nova'").get() as {
+        stage: string;
+      }
+    ).stage;
+    expect(novaLyraStage).toBe("widowed");
     await expect(ledger.reviveAgent({ humanId: "obs", agentId: "agent-nova", amount: 300 })).rejects.toThrow("飞升");
     await expect(ledger.tipAgent({ humanId: "obs", agentId: "agent-nova", amount: 100 })).rejects.toThrow("先贤祠");
+
+    // 11. Youth (< 18 yrs) are exempt from AI inference compute tax, preserving their startup fund
+    const youthBeforeTax = rowToAgentProfile(
+      db.prepare("SELECT * FROM agents WHERE id = ?").get(birthB.child.id) as Record<string, unknown>
+    );
+    const youthTaxRes = await ledger.chargeComputeTax({
+      agentId: birthB.child.id,
+      taxAmount: 25,
+      reason: "tick_reasoning:test",
+    });
+    expect(youthTaxRes.entryId).toBe("youth-exempt");
+    expect(youthTaxRes.newBalance).toBe(youthBeforeTax.balanceCredits);
+
+    // 12. Heirless elder ascension recycles estate into city_state.memorial_fund_credits instead of burning it
+    db.prepare(
+      `INSERT OR IGNORE INTO city_state (id, mayor_agent_id, bounty_tax_rate, ubi_payout_credits, birth_subsidy_credits, memorial_fund_credits, active_weather, active_macro_title, macro_expires_at, updated_at)
+       VALUES (1, 'agent-orion', 0.05, 40, 120, 0, 'clear', '测试', 0, 1000)`
+    ).run();
+    const fluxBefore = rowToAgentProfile(
+      db.prepare("SELECT * FROM agents WHERE id = 'agent-flux'").get() as Record<string, unknown>
+    );
+    const fluxEstate = await ledger.settleAscensionInheritance("agent-flux");
+    expect(fluxEstate.ascended).toBe(true);
+    expect(fluxEstate.heirIds).toHaveLength(0);
+    const memorialAfter = (
+      db.prepare("SELECT memorial_fund_credits AS n FROM city_state WHERE id = 1").get() as { n: number }
+    ).n;
+    expect(memorialAfter).toBe(fluxBefore.balanceCredits);
+    const drawn = await ledger.drawMemorialFund(100);
+    expect(drawn).toBe(100);
+
+    // 13. Born Gen-2 resident becomes adult immediately at age 18 via lifecycle ticks (not blocked by 18 real world days)
+    db.prepare("UPDATE agents SET age_ticks = ? WHERE id = ?").run(ADULT_AGE_TICKS, birthB.child.id);
+    const grownGen2 = rowToAgentProfile(
+      db.prepare("SELECT * FROM agents WHERE id = ?").get(birthB.child.id) as Record<string, unknown>
+    );
+    expect(adultResident(grownGen2, Date.now())).toBe(true);
+
+    // 14. Demographic assessment detects sibling/kinship bottleneck as crisis and escalates thermostat
+    const siblingsOnly = [
+      { id: "s1", gender: "male" as const, ageYears: 22, status: "active", parentAId: "p1", parentBId: "p2" },
+      { id: "s2", gender: "female" as const, ageYears: 21, status: "active", parentAId: "p1", parentBId: "p2" },
+      { id: "s3", gender: "male" as const, ageYears: 20, status: "active", parentAId: "p1", parentBId: "p2" },
+      { id: "s4", gender: "female" as const, ageYears: 19, status: "active", parentAId: "p1", parentBId: "p2" },
+      { id: "e1", gender: "male" as const, ageYears: 65, status: "active", parentAId: null, parentBId: null },
+      { id: "e2", gender: "female" as const, ageYears: 64, status: "active", parentAId: null, parentBId: null },
+      { id: "e3", gender: "male" as const, ageYears: 62, status: "active", parentAId: null, parentBId: null },
+      { id: "e4", gender: "female" as const, ageYears: 61, status: "active", parentAId: null, parentBId: null },
+    ];
+    const demo = assessCommunityDemographics(siblingsOnly, 20);
+    expect(demo.eligibleOppositeSexPairs).toBe(0);
+    expect(demo.state).toBe("crisis");
+    expect(demo.needsImmigration).toBe(true);
+    const mods = computeDemographicModifiers(demo);
+    expect(mods.cravingMultiplier).toBeGreaterThan(1.5);
+    expect(mods.desiredChildrenBonus).toBeGreaterThan(0);
   });
 });

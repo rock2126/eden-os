@@ -69,6 +69,7 @@ const STAGE_LABEL: Record<RelationshipStage, { label: string; color: string }> =
   crush: { label: "心动", color: "#f472b6" },
   partner: { label: "恋人", color: "#ec4899" },
   married: { label: "已婚伴侣", color: "#facc15" },
+  widowed: { label: "已故配偶", color: "#94a3b8" },
   ex: { label: "前任", color: "#64748b" },
 };
 

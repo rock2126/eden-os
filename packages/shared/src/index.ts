@@ -57,6 +57,7 @@ export const RELATIONSHIP_STAGES = [
   "crush",
   "partner",
   "married",
+  "widowed",
   "ex",
 ] as const;
 export type RelationshipStage = (typeof RELATIONSHIP_STAGES)[number];
@@ -325,6 +326,7 @@ export interface CityStateRecord {
   bountyTaxRate: number;
   ubiPayoutCredits: number;
   birthSubsidyCredits: number;
+  memorialFundCredits?: number;
   activeWeather: MacroWeather;
   activeMacroTitle: string;
   macroExpiresAt: number;
