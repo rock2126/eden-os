@@ -107,12 +107,15 @@ const fragment=/* glsl */`
     flank=mix(flank,vec3(.975,.851,.696),bib*.88);
     // Branching stripes taper into the pale underside. A separate
     // cross-grain pattern runs around the hocks and tail.
-    float band=sin(h*62.+z*12.+.9*sin(34.*z)+abs(p.x)*15.);
+    // Let the bars break on the inner leg and fork along the calf.
+    float phase=h*52.+z*11.+1.22*sin(27.*z+8.*h)+abs(p.x)*12.;
+    float band=sin(phase+.19*sin(63.*z-13.*h));
+    float taper=smoothstep(.057,.152,abs(p.x))*(.65+.35*sin(z*39.+h*17.));
     vec3 ink=vec3(.207,.144,.117);
-    float stripe=smoothstep(.68,.88,band)*smoothstep(.12,.29,h);
+    float stripe=smoothstep(.92-.61*taper,1.05-.38*taper,band)*smoothstep(.16,.325,h)*taper;
     vec3 leg=mix(vec3(.986,.866,.682),vec3(.859,.514,.232),smoothstep(.08,.35,h));
     leg=mix(leg,ink,stripe*(z<0.?.91:.58));
-    float belly=smoothstep(.315,.51,h+.14*abs(p.x));
+    float belly=smoothstep(.345,.533,h+.14*abs(p.x));
     vec3 body=mix(leg,flank,belly);
     if(z<-.525)body=mix(body,bengal(vec2(542.+p.x*308.,v)),smoothstep(.525,.646,-z));
     if(tailPhase>0.){
@@ -393,20 +396,45 @@ function trunk(g:AnimalForm,kind:Species,condition:number){
     const a=rails[Math.max(0,j-1)],b=rails[j],c=rails[j+1],d=rails[Math.min(rails.length-1,j+2)];
     return b.map((v,k)=>v+.5*t*(c[k]-a[k]+t*(2*a[k]-5*v+4*c[k]-d[k]+t*(3*(v-c[k])+d[k]-a[k]))));
   });
-  g.surface(rows,g.far?10:wool?36:28,(u,v)=>{
-    const i=Math.round(rows*v),a=u*TAU,x=sin(a),up=cos(a),t=.5+.5*up;
+  function flankNormal(i:number,x:number,up:number,t:number){
     const [by,bz,fy,fz,r]=rings[i];
-    const prev=rings[Math.max(i-1,0)],next=rings[Math.min(i+1,rows)];
+    const prev=rings[i-1],next=rings[i+1];
     const delta=(k:number)=>next[k]-prev[k];
     const along=new T.Vector3(x*delta(4),delta(2)*(1-t)+delta(0)*t,delta(3)*(1-t)+delta(1)*t);
     const around=new T.Vector3(r*up,-.5*x*(by-fy),-.5*x*(bz-fz));
-    const n=i===0||i===rows?new T.Vector3(0,0,i===0?-1:1):along.cross(around).normalize();
+    return along.cross(around).normalize();
+  }
+  g.surface(rows,g.far?10:wool?36:28,(u,v)=>{
+    const i=Math.round(rows*v),a=u*TAU,x=sin(a),up=cos(a),t=.5+.5*up;
+    const [by,bz,fy,fz,r]=rings[i];
+    const n=i===0||i===rows?new T.Vector3(0,0,i===0?-1:1):flankNormal(i,x,up,t);
     const tufts=wool?sin(9*a+2*sin(17*v))*cos(37*v+sin(5*a))+.42*sin(13*a+23*v):0;
     const loft=wool?(.019+.008*tufts)*smoothstep(r,.082,.19):0;
     g.vertex([x*r+n.x*loft,fy+t*(by-fy)+n.y*loft,fz+t*(bz-fz)+n.z*loft],
       n.toArray(),coat,base,u,v,.964+.036*up+.034*tufts);
     g.bind(smoothstep(v,.53,.803)+smoothstep(v,.81,1));
   });
+  // Sample the actual rib cage near the limb seam. Only the top of
+  // each leg needs these normals, computed once when building the mesh.
+  return (p:Point,n:Point,weight:number)=>{
+    let best=.095**2;
+    let closest=0,side=0,height=0;
+    for(let i=1;i<rows;i++){
+      const [by,bz,fy,fz,r]=rings[i];
+      if(r<.03||by<=fy)continue;
+      const up=T.MathUtils.clamp(2*(p[1]-fy)/(by-fy)-1,-1,1);
+      const x=Math.sign(p[0])*Math.sqrt(1-up*up),t=.5+.5*up;
+      const dist=(p[0]-x*r)**2+(p[1]-fy-t*(by-fy))**2+(p[2]-fz-t*(bz-fz))**2;
+      if(dist>=best)continue;
+      best=dist;
+      closest=i;side=x;height=up;
+    }
+    if(closest){
+      const flank=flankNormal(closest,side,height,.5+.5*height).toArray();
+      const w=weight*(1-smoothstep(best,.0003,.095**2));
+      for(let k=0;k<3;k++)n[k]+=w*(flank[k]-n[k]);
+    }
+  };
 }
 
 function quadruped(g:AnimalForm,kind:Species,condition:number){
@@ -416,7 +444,7 @@ function quadruped(g:AnimalForm,kind:Species,condition:number){
   const skin=goat?base:sheep?0xe4bc8b:deer?0xbe7341:base;
   const width=(tabby?.151:tiger?.195:rabbit?.139:long?.118:fox?.134:.146)*(1+.088*condition);
   const depth=tiger?.158:cat?.117:long?.183:rabbit?.146:.175;
-  trunk(g,kind,condition);
+  const blendFlank=trunk(g,kind,condition);
   const first=g.count;
   skull(g,kind,width,depth,condition);
   if(goat){
@@ -493,12 +521,21 @@ function quadruped(g:AnimalForm,kind:Species,condition:number){
       const [y,axis,width,bone]=sectionAt(sections,v,true);
       const root=smoothstep(y,top-.195,top+.039);
       const foot=long?0:1-smoothstep(y,.049,.101);
-      const breadth=r*width*(1+condition*.143*smoothstep(y,.098,top));
+      // Carry the haunch down the rear thigh and flare the wrist
+      // before the toes. Leave the pad and planted sole unchanged.
+      const thigh=smoothstep(y,knee-.087,knee+.065)*(1-smoothstep(y,top-.082,top+.013));
+      const wrist=Math.exp(-(((y-heel)/.053)**2));
+      const muscle=long?1:1+(fore?.075:.232)*thigh+(fore?.128:.17)*wrist;
+      const breadth=r*width*muscle*(1+condition*.143*smoothstep(y,.098,top));
       const length=breadth*T.MathUtils.lerp(1+(fore?.23:.47)*root,rabbit?1.95:1.28,foot);
-      return {y,axis,bone,root,foot,breadth,length};
+      // Ease into each hinge so the tangent is continuous where
+      // the active pair of joint matrices changes.
+      const start=Math.floor(bone),weight=bone-start;
+      const eased=start+smoothstep(weight,0,1);
+      return {y,axis,bone:eased,root,foot,breadth,length};
     };
     // Share the section and its derivatives around the entire ring.
-    const rows=(sections.length-1)*(far?1:2);
+    const rows=(sections.length-1)*(far?1:3);
     const rings=Array.from({length:rows+1},(_,i)=>{
       const t=i/rows;
       return {section:profile(t),a:profile(Math.max(0,t-.002)),b:profile(Math.min(1,t+.002))};
@@ -512,7 +549,9 @@ function quadruped(g:AnimalForm,kind:Species,condition:number){
       // Match the outer shoulder normal to the flank as the two meet.
       const n:Point=[dx,T.MathUtils.lerp(slope,.32,root),dz*(1-.48*root)];
       const shade=fox?1-.78*(1-smoothstep(y,.143,.31)):1-.105*toe;
-      g.vertex([x+dx*breadth,y,axis+dz*length*(1-.068*toe)],n,face,skin,u,1-v,shade);
+      const p:Point=[x+dx*breadth,y,axis+dz*length*(1-.068*toe)];
+      if(root>0&&!far)blendFlank(p,n,root);
+      g.vertex(p,n,face,skin,u,1-v,shade);
       g.bind(5+4*i+bone,root);
     });
     if(long){
