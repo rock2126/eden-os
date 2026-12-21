@@ -1,0 +1,88 @@
+.task-menu {position: relative}
+.task-trigger {
+  position: relative;
+  align-content: center;
+  gap: 1px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+.task-trigger svg {color: #9ef3e6}
+.task-trigger:hover,
+.task-trigger[aria-expanded=true] {
+  background: #11455a;
+  border-color: #98f1e6;
+}
+.task-badge {
+  display: grid;
+  place-items: center;
+  height: 18px;
+  min-width: 18px;
+  padding-inline: 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  background: #fc77ac;
+  color: #210d20;
+}
+.task-badge.bounty {background: #ffcc62;color: #261609}
+.task-trigger .task-badge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  box-shadow: 0 0 0 2px #0c293b;
+}
+.task-panel {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 0;
+  width: min(224px, 100vw - var(--edge-x) - 54px - max(12px, env(safe-area-inset-left)));
+  max-height: calc(100dvh - var(--edge-y) - 54px - max(14px, env(safe-area-inset-bottom)));
+  padding: 7px;
+  border-radius: 19px;
+  border: 1px solid #b3e5ff45;
+  background: linear-gradient(155deg, #11384ef7, #071b2bf7 75%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 36px #02152552, inset 0 1px #ffffff0a;
+}
+.task-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 4px 4px;
+  padding: 0 0 6px 8px;
+  border-bottom: 1px solid #aedbf225;
+}
+.task-panel h2 {font-size: 15px;letter-spacing: .04em}
+.task-panel header button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #b2dbff10;
+  color: #c3dce8;
+}
+.task-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 11px;
+  padding: 0 10px 0 12px;
+  color: #e1effa;
+  font-size: 13px;
+  font-weight: 580;
+  background: transparent;
+}
+.task-link span:first-of-type {margin-right: auto}
+.task-link svg:last-child {color: #90aebe}
+.task-link[aria-current] {color: #9cfae6;background: #36dac822}
+.task-panel button:hover:not(:disabled) {color: white;background: #b4edf722;transform: none}
+@media (prefers-reduced-motion: no-preference) {
+  .task-panel {animation: task-open .14s ease-out;transform-origin: top right}
+  @keyframes task-open {from {opacity: 0;transform: translateX(4px) scale(.97)}}
+}

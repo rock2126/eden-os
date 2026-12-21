@@ -1,8 +1,17 @@
-.settings-trigger, .world-settings {
+.world-tools {
   --edge-x: max(14px, env(safe-area-inset-right));
   --edge-y: max(14px, env(safe-area-inset-top));
   position: fixed;
   inset: var(--edge-y) var(--edge-x) auto auto;
+  z-index: 42;
+  display: grid;
+  gap: 10px;
+}
+.world-settings {
+  position: fixed;
+  inset: var(--edge-y) var(--edge-x) auto auto;
+}
+.settings-trigger, .task-trigger, .world-settings {
   color: #f4fbff;
   border: 1px solid #cafffa59;
   background: linear-gradient(145deg, #13364bec, #061c2ded);
@@ -10,8 +19,7 @@
   -webkit-backdrop-filter: blur(18px);
   box-shadow: 0 5px 22px #05243847, inset 0 1px #ffffff12;
 }
-.settings-trigger {
-  z-index: 26;
+.settings-trigger, .task-trigger {
   display: grid;
   place-items: center;
   width: 44px;
@@ -175,7 +183,7 @@
   color: #b5cedf;
 }
 .settings-progress {font-size: 12px;color: var(--accent);justify-content: center}
-.settings-trigger:focus-visible, .settings-panel button:focus-visible {
+.world-tools button:focus-visible {
   outline: 2px solid #90f3e3;
   outline-offset: 1px;
 }

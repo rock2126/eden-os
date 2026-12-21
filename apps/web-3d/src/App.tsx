@@ -3,6 +3,7 @@ import { useCallback,useEffect, useRef, useState } from "react";
 import type { WorldSnapshot } from "@eden/shared";
 import { apiRequest, speakCyberVoice, useEdenStore, scenicKeys, type CameraPresetId } from "./store";
 import { AnimeCanvas } from "./scene/anime/AnimeCanvas";
+import { TaskMenu } from "./components/TaskMenu";
 import { WorldSettings } from "./components/WorldSettings";
 import { BottomDock } from "./components/BottomDock";
 import { LeftDrawer } from "./components/LeftDrawer";
@@ -235,7 +236,12 @@ export function App() {
       <GameLauncherOverlay sceneReady={sceneReady} />
       {isPlaying&&!snapshot&&<div className="world-retry" role="status">城市预览 · 正在重连居民服务</div>}
 
-      {isPlaying && !cleanView && !isObserverFps && <WorldSettings />}
+      {isPlaying && !cleanView && !isObserverFps && (
+        <div className="world-tools">
+          <WorldSettings />
+          {snapshot && <TaskMenu />}
+        </div>
+      )}
       {isPlaying&&!cleanView&&!isObserverFps&&<CoastMap/>}
       {isPlaying && !isObserverFps && <LeftDrawer />}
       {isPlaying && !isObserverFps && <AgentInspector />}

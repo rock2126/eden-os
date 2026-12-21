@@ -364,10 +364,21 @@ select:focus {
   display: flex;
   align-items: center;
   max-width: calc(100vw - 24px);
+  gap: 3px;
 }
 
-.dock-track {
-  gap: 3px;
+.dock-portrait-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+}
+.dock-portrait-strip::before {
+  content: "";
+  width: 1px;
+  height: 28px;
+  background: #ffffff1a;
+  margin: 0 3px;
 }
 
 .dock-item {
@@ -455,7 +466,7 @@ select:focus {
 .drawer-panel-right {
   position: fixed;
   right: max(14px, env(safe-area-inset-right));
-  top: calc(max(12px, env(safe-area-inset-top)) + 60px);
+  top: calc(max(14px, env(safe-area-inset-top)) + 110px);
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + 70px);
   width: min(384px, calc(100vw - 28px));
   z-index: 20;
@@ -711,7 +722,7 @@ select:focus {
 
 @media (max-width: 1080px) {
   .dock-portrait-strip {
-    display: none !important;
+    display: none;
   }
   .dock-citizens-compact {
     display: flex !important;
@@ -733,17 +744,9 @@ select:focus {
 
   .dock-shell {
     bottom: max(8px, env(safe-area-inset-bottom));
-    left: max(8px, env(safe-area-inset-left));
-    right: max(8px, env(safe-area-inset-right));
-    transform: none;
-    max-width: none;
     border-radius: 16px;
     padding: 4px 6px;
-  }
-
-  .dock-track {
     gap: 2px;
-    padding-right: 28px;
   }
 
   .dock-item {
