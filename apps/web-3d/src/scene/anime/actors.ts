@@ -24,7 +24,7 @@ const bodyVertex=/* glsl */`
   #include <skinning_pars_vertex>
   attribute float garment;
   varying float zone;
-  uniform mat4 uBind;
+  uniform mat4 uBind,neckFrame;
   uniform vec2 form;
   uniform vec3 uForm;
   uniform vec4 uLag;
@@ -53,6 +53,13 @@ const bodyVertex=/* glsl */`
     #include <skinning_vertex>
     n=normalize(mat3(modelMatrix)*objectNormal);
     point=(modelMatrix*vec4(transformed,1.)).xyz;
+    // Tuck exposed vertices of the imported body inside the animated neck.
+    if(garment<.5&&abs(rest.x)<.11){
+      vec3 local=(neckFrame*vec4(point,1.)).xyz;
+      float tuck=smoothstep(-.083,-.047,local.y)*(1.-smoothstep(.064,.11,abs(rest.x)));
+      vec2 inset=(local.xz-vec2(0.,.012))*vec2(.48,.56)*tuck;
+      point-=transpose(mat3(neckFrame))*vec3(inset.x,0.,inset.y);
+    }
     gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
   }
 `;
@@ -95,7 +102,7 @@ const common=/* glsl */`
     vec3 tone=skin*mix(vec3(.887,.812,.805),vec3(1.,.979,.945),smoothstep(-.734,.438,sun));
     // Soft occlusion directly below the jaw follows the head on turns.
     float jaw=smoothstep(-.081,-.006,p.y)*smoothstep(-.049,.042,p.z);
-    return tone*mix(vec3(1.),vec3(.986,.919,.915),shade)*mix(vec3(1.),vec3(.84,.776,.794),jaw);
+    return tone*mix(vec3(1.),vec3(.986,.919,.915),shade)*mix(vec3(1.),vec3(.921,.855,.864),jaw);
   }
   vec3 swatch(sampler2D sheet,float i,vec2 coords){
     vec2 pos=vec2(mod(i,3.),2.-floor(i/3.));
@@ -397,7 +404,7 @@ const headFragment=/* glsl */`
       c=mix(c,tex,face);
       float blush=exp(-233.*((abs(x)-.125)*(abs(x)-.125)+(eye-.077)*(eye-.077)));
       c+=vec3(.084,-.055,-.037)*effort.x*blush;
-      gl_FragColor=lightInk(c,.462+.231*face);
+      gl_FragColor=lightInk(c,.614+.129*face);
       return;
     }else if(part>=3.&&part<6.){
       vec3 sampleHair=swatch(locks,hairSample,vec2(st.x,1.-st.y));
@@ -411,7 +418,7 @@ const headFragment=/* glsl */`
       gl_FragColor=vec4(distanceTint(localLight(c,point),length(cameraPosition-point)),1.);
       return;
     }
-    gl_FragColor=lightInk(c,.137);
+    gl_FragColor=lightInk(c,part<3.?.614:.137);
   }
 `;
 const rgb=(hex:number|string)=>{

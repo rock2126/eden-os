@@ -139,6 +139,14 @@ const fragment=/* glsl */`
         vec3 grass=terrainTile(highlands,7.,point.xz*.492);
         paving=mix(paving,grass, .594*(1.-smoothstep(5.,18.,d)));
       }
+      // Keep broad painted colour masses legible through the fine grain.
+      if(k<1.5){
+        float wash=.5+.25*sin(dot(point.xz,vec2(.81,.49)))+.25*sin(dot(point.xz,vec2(-.31,.77)));
+        vec3 paper=k<.5?vec3(.54,.722,.374):vec3(1.,.859,.709);
+        paving=mix(paving,paper,.137+.123*wash);
+      }else if(k==3.){
+        paving=mix(paving,vec3(.794,.545,.375),.274);
+      }
       c*=mix(paving,vec3(dot(paving,vec3(.29,.545,.165))),.108);
     }else if(k<13.){
       vec3 wall=tile(fronts,k-9.,vec2(4.,1.),st).rgb;
@@ -164,8 +172,11 @@ const fragment=/* glsl */`
       coverage=foliage(tree.a,.403);
       if((k<17.5&&x>palmEdge)||(k==18.&&x<palmEdge)||
          (k==19.&&x>pineEdge)||(k==20.&&x<pineEdge))coverage=0.;
-      shade=.936+.118*st.y;
-      c*=tree.rgb;
+      // Cool the sheltered lower leaves and keep sunlit tips warm.
+      float crown=smoothstep(.26,.91,st.y+.16*tree.g);
+      shade=.853+.191*crown;
+      vec3 leaf=mix(tree.rgb,vec3(.347,.58,.421),.115*smoothstep(.01,.18,tree.g-tree.r));
+      c*=leaf*mix(vec3(.877,.958,1.105),vec3(1.029,1.,.954),crown);
     }else if(k<25.){
       vec4 ship=tile(boats,k-21.,vec2(2.),st);
       if(k<23.&&ship.a<.44)discard;

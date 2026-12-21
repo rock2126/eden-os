@@ -32,6 +32,47 @@ describe("wildlife in the panorama",()=>{
       }
     }
   });
+  it("wraps each mammal skull in one coat and blends both ends of the neck",()=>{
+    for(const kind of Object.keys(coats)){
+      if(markings(kind).bird)continue;
+      for(const far of [false,true]){
+        const geo=animalMesh(kind,far);
+        const {position,paint,joint,normal}=geo.attributes;
+        const skull=[],neck=[];
+        for(let i=0;i<position.count;i++){
+          const bone=joint.getX(i);
+          if(bone>0&&bone<2)neck.push(bone);
+          if(paint.getW(i)===120+coats[kind])skull.push(i);
+        }
+        // A triangle must never span different legs or jump a joint.
+        let span=0;
+        const indices=geo.index.array;
+        for(let i=0;i<indices.length;i+=3){
+          const a=joint.getX(indices[i]),b=joint.getX(indices[i+1]),c=joint.getX(indices[i+2]);
+          span=Math.max(span,Math.max(a,b,c)-Math.min(a,b,c));
+        }
+        expect(span,kind).toBeLessThanOrEqual(1);
+        expect(neck.some(j=>j<1),kind).toBe(true);
+        expect(neck.some(j=>j>1),kind).toBe(true);
+        const rows=new Map();
+        for(const i of skull){
+          const y=position.getY(i);
+          if(!rows.has(y))rows.set(y,[]);
+          rows.get(y).push(i);
+        }
+        expect(rows.size,kind).toBeGreaterThan(8);
+        for(const row of rows.values()){
+          const a=row[0],b=row.at(-1);
+          for(const attr of [position,normal]){
+            const first=new Vector3().fromBufferAttribute(attr,a);
+            const last=new Vector3().fromBufferAttribute(attr,b);
+            expect(first.distanceTo(last),kind).toBeLessThan(.00001);
+          }
+        }
+        geo.dispose();
+      }
+    }
+  });
   it("keeps each moving map target on the same path and the exact rendered slope",()=>{
     const out=new Vector3(),down=new Vector3(0,-1,0);
     for(const {den,cycle,sample} of wildlife){

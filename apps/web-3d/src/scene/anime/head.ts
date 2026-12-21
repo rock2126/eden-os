@@ -13,7 +13,7 @@ const round:Ring[]=[
   [.196,.054,.077,-.029],[.21,.02,.044,.006],[.212,0,.025,.025],
 ];
 const square:Ring[]=[
-  [-.015,.025,.101,.067],[-.004,.057,.119,.024],[.013,.079,.126,-.021],
+  [-.014,.008,.098,.081],[-.003,.047,.116,.029],[.015,.072,.125,-.016],
   [.033,.086,.129,-.044],[.058,.091,.131,-.056],[.088,.094,.129,-.065],
   [.122,.095,.125,-.07],[.155,.092,.116,-.065],[.187,.08,.095,-.052],
   [.205,.05,.071,-.03],[.211,.023,.043,.004],[.214,0,.023,.023],
@@ -109,9 +109,9 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
   // jaw. The bottom of the tube stays inside the shirt as the head turns.
   strip(g,far?10:28,far?3:10,(s,t)=>{
     const a=s*TAU;
-    const r=lerp(.047,male&&!young?.065:.055,smoothstep(t,0,.424));
+    const r=lerp(male&&!young?.049:.043,.056,1-smoothstep(t,0,.48))+.006*smoothstep(t,.65,1);
     const y=-.079+.124*t;
-    g.vertex([sin(a)*r,y,.009+cos(a)*.046],[sin(a),.026,cos(a)],7,tint,s,t);
+    g.vertex([sin(a)*r,y,.008+.006*t+cos(a)*(.042+.004*t)],[sin(a),.026,cos(a)],7,tint,s,t);
   });
   if(!far)for(const sign of [-1,1]){
     // One sculpted ear on each side, with a raised rim and recessed bowl.
