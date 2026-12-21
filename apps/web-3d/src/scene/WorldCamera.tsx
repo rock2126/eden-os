@@ -36,6 +36,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
   const west=useEdenStore(s=>s.westCamera);
   const riding=useEdenStore(s=>s.canalCamera);
   const tennisCamera=useEdenStore(s=>s.tennisCamera);
+  const beach=useEdenStore(s=>s.beachCamera);
   const lens=useRef(resetLens());
   const cityView=cameraMode==="tour"&&scenicView==="city"&&directed;
   const birdView=scenicView==="gulls";
@@ -292,7 +293,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
         journey.key=cameraFlyNonce;
         journey.hand=journey.prepared=false;
         controls.tracking=false;
-        lens.current={...resetLens(),selected:tennisCamera,west,riding};
+        lens.current={...resetLens(),selected:tennisCamera,west,riding,beach};
       }
       if(journey.hand){
         // Follow translation only. User-controlled azimuth, tilt, distance

@@ -1,22 +1,34 @@
 import {CoastMap} from "./components/CoastMap";
-import { useCallback,useEffect, useRef, useState } from "react";
+import {lazy,Suspense,useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import type { WorldSnapshot } from "@eden/shared";
 import { apiRequest, speakCyberVoice, useEdenStore, scenicKeys, type CameraPresetId } from "./store";
 import { AnimeCanvas } from "./scene/anime/AnimeCanvas";
 import { TaskMenu } from "./components/TaskMenu";
 import { WorldSettings } from "./components/WorldSettings";
 import { BottomDock } from "./components/BottomDock";
-import { LeftDrawer } from "./components/LeftDrawer";
-import { AgentInspector } from "./components/AgentInspector";
-import { FamilyTreeModal } from "./components/FamilyTreeModal";
-import { SociologyDashboardModal } from "./components/SociologyDashboardModal";
-import { CityHallModal } from "./components/CityHallModal";
-import { LifeWorkshopModal } from "./components/LifeWorkshopModal";
-import { HumanAvatarModal } from "./components/HumanAvatarModal";
 import { FirstPersonHUD } from "./components/FirstPersonHUD";
 import { CommandPalette } from "./components/CommandPalette";
 import { ToastStack } from "./components/ToastStack";
 import { GameLauncherOverlay } from "./components/GameLauncherOverlay";
+
+const LeftDrawer=lazy(()=>import("./components/LeftDrawer").then(m=>({default:m.LeftDrawer})));
+const AgentInspector=lazy(()=>import("./components/AgentInspector").then(m=>({default:m.AgentInspector})));
+const FamilyTreeModal=lazy(()=>import("./components/FamilyTreeModal").then(m=>({default:m.FamilyTreeModal})));
+const SociologyDashboardModal=lazy(()=>import("./components/SociologyDashboardModal").then(m=>({default:m.SociologyDashboardModal})));
+const CityHallModal=lazy(()=>import("./components/CityHallModal").then(m=>({default:m.CityHallModal})));
+const LifeWorkshopModal=lazy(()=>import("./components/LifeWorkshopModal").then(m=>({default:m.LifeWorkshopModal})));
+const HumanAvatarModal=lazy(()=>import("./components/HumanAvatarModal").then(m=>({default:m.HumanAvatarModal})));
+
+// Exclude inactive panels from initial paint, but keep a panel mounted
+// after its first visit so closing it cannot discard a draft or filter.
+function Deferred({open,children}:{open:boolean;children:ReactNode}){
+  const [visited,remember]=useState(open);
+  useEffect(()=>{if(open)remember(true)},[open]);
+  if(!open&&!visited)return null;
+  return <Suspense fallback={open?<div role="status" className="world-retry">正在打开…</div>:null}>
+    {children}
+  </Suspense>;
+}
 
 const PRESET_SHORTCUTS: Record<string, CameraPresetId> = {
   Digit1: "overview",
@@ -38,6 +50,8 @@ export function App() {
   const wsConnected = useEdenStore((s) => s.wsConnected);
   const setSnapshot = useEdenStore((s) => s.setSnapshot);
   const setWsConnected = useEdenStore((s) => s.setWsConnected);
+  const drawerOpen=useEdenStore(s=>s.leftDrawerOpen);
+  const inspecting=useEdenStore(s=>!!s.selectedAgentId);
   const activeModal = useEdenStore((s) => s.activeModal);
   const setActiveModal = useEdenStore((s) => s.setActiveModal);
   const simSpeed = useEdenStore((s) => s.simSpeed);
@@ -243,8 +257,8 @@ export function App() {
         </div>
       )}
       {isPlaying&&!cleanView&&!isObserverFps&&<CoastMap/>}
-      {isPlaying && !isObserverFps && <LeftDrawer />}
-      {isPlaying && !isObserverFps && <AgentInspector />}
+      {isPlaying && !isObserverFps && <Deferred open={drawerOpen}><LeftDrawer /></Deferred>}
+      {isPlaying && !isObserverFps && <Deferred open={inspecting}><AgentInspector /></Deferred>}
       {isPlaying && snapshot && !isObserverFps && <BottomDock />}
 
       {isPlaying && <FirstPersonHUD />}
@@ -252,11 +266,21 @@ export function App() {
 
       {isPlaying && (
         <>
-          <FamilyTreeModal open={activeModal === "family"} onClose={() => setActiveModal(null)} />
-          <SociologyDashboardModal open={activeModal === "sociology"} onClose={() => setActiveModal(null)} />
-          <CityHallModal open={activeModal === "city_hall"} onClose={() => setActiveModal(null)} />
-          <LifeWorkshopModal key={activeModal==="careers"?"career":"workshop"} open={activeModal === "workshop" || activeModal==="careers"} onClose={() => setActiveModal(null)} />
-          <HumanAvatarModal open={activeModal === "avatar"} onClose={() => setActiveModal(null)} />
+          <Deferred open={activeModal==="family"}>
+            <FamilyTreeModal open={activeModal === "family"} onClose={() => setActiveModal(null)} />
+          </Deferred>
+          <Deferred open={activeModal==="sociology"}>
+            <SociologyDashboardModal open={activeModal === "sociology"} onClose={() => setActiveModal(null)} />
+          </Deferred>
+          <Deferred open={activeModal==="city_hall"}>
+            <CityHallModal open={activeModal === "city_hall"} onClose={() => setActiveModal(null)} />
+          </Deferred>
+          <Deferred open={activeModal==="workshop"||activeModal==="careers"}>
+            <LifeWorkshopModal key={activeModal==="careers"?"career":"workshop"} open={activeModal === "workshop" || activeModal==="careers"} onClose={() => setActiveModal(null)} />
+          </Deferred>
+          <Deferred open={activeModal==="avatar"}>
+            <HumanAvatarModal open={activeModal === "avatar"} onClose={() => setActiveModal(null)} />
+          </Deferred>
         </>
       )}
 

@@ -1,3 +1,4 @@
+import type {Visitor} from "./scene/coastMotion";
 import {animalPlaces} from "./scene/anime/wildPlaces";
 import type {WestShot,RidingShot} from "./scene/bayCamera";
 import type {TennisCamera} from "./scene/tennis/broadcast";
@@ -96,6 +97,7 @@ interface EdenUIStore {
   setWestCamera:(shot:WestShot)=>void;
   setCanalCamera:(shot:RidingShot)=>void;
   tennisCamera:TennisCamera;
+  beachCamera?:Visitor;
   setTennisCamera:(camera:TennisCamera)=>void;
   cameraPreset: CameraPresetId;
   cameraFlyTarget: CameraFlyTarget | null;
@@ -317,7 +319,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   } : state),
   setCameraMode: (cameraMode) => set({ cameraMode, routeView:false, portraitView:false, pointerLocked: false }),
   takeTour: (scenicView)=>set(s=>({
-    directed:false,tennisCamera:"director",cameraFlyNonce:s.cameraFlyNonce+1,
+    directed:false,tennisCamera:"director",beachCamera:undefined,cameraFlyNonce:s.cameraFlyNonce+1,
     routeView:false,scenicView,cameraMode:"tour",portraitView:false,pointerLocked:false,leftDrawerOpen:false,
     selectedAgentId:null,cameraFlyTarget:null,commandPaletteOpen:false,activeModal:null,
   })),

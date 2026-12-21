@@ -69,8 +69,9 @@ const fragment=/* glsl */`
   ${tones}
   ${lamplight}
   uniform sampler2D groundMap,fronts,shops,trees,boats,tide;
-  uniform sampler2D botany,rooms,mobility,marine,costume,wildlife,districts,companions,highlands,woodland;
+  uniform sampler2D botany,rooms,mobility,marine,costume,wildlife,districts,highlands,woodland;
   uniform float immersed;
+  uniform float time;
   varying vec4 vPaint;
   varying float leafVisibility;
   varying vec3 point;
@@ -95,6 +96,14 @@ const fragment=/* glsl */`
       if(k<.5&&point.y<1.485&&point.z>36.){
         float coast=smoothstep(.026,1.456,point.y+.21*paving.g);
         paving=mix(tile(groundMap,1.,vec2(3.),st).rgb,paving,coast);
+      }
+      if(k==1.&&d<42.){
+        vec3 grain=tile(groundMap,1.,vec2(3.),st*3.718).rgb;
+        paving=mix(paving,grain,.593*(1.-smoothstep(3.,19.,d)));
+        float tideLine=point.y+.413+.049*sin(1.27*time+.145*point.x);
+        float damp=1.-smoothstep(-.121,.144,tideLine);
+        paving*=mix(vec3(1.),vec3(.787,.771,.763),damp);
+        paving+=vec3(.083,.116,.165)*damp;
       }
       if(k<.5&&d<18.){
         vec3 grass=tile(highlands,7.,vec2(3.),point.xz*.492).rgb;
@@ -168,8 +177,6 @@ const fragment=/* glsl */`
       lamp=(smoothstep(.085,.26,facade.b-facade.r)*.72+smoothstep(.12,.43,facade.r-facade.b)*.53)
         *smoothstep(.184,.561,warm);
       c*=facade;
-    }else if(k>=74.&&k<=82.){
-      c*=tile(companions,k-74.,vec2(3.),st).rgb;
     }else if(k>=89.&&k<=91.){
       vec3 turf=tile(highlands,k-83.,vec2(3.),st).rgb;
       if(k==90.&&d<36.){

@@ -1,3 +1,4 @@
+import {guestFocus} from "./shoreStroll";
 import {awayFromCourt,followNeighbour,focusNeighbour,practiceClock,clearRoom} from "./tennis/lifeCamera";
 import {animalCamera,animalPoint,clearHabitat,grounds} from "./anime/nature";
 import {isAnimal} from "./anime/wildPlaces";
@@ -175,6 +176,12 @@ export function clearView(id:ScenicView,eye:Vector3,aim:Vector3){
 }
 
 export function trackSubject(id:ScenicView,time:number,weather:MacroWeather,night:boolean,out:Vector3,lens:Lens){
+  if(id==="shore"){
+    const guest=lens.beach&&livePedestrians.get("visitor/"+lens.beach);
+    if(guest)return guestFocus(guest,out);
+    const a=livePedestrians.get("visitor/maris"),b=livePedestrians.get("visitor/dune");
+    if(a&&b)return out.set((a.x+b.x)*.5,(a.y+b.y)*.5+.928,(a.z+b.z)*.5);
+  }
   if(id==="tennis"&&awayFromCourt()){focusNeighbour(out,lens);return out}
   if(id==="tennis"&&(lens.selected==="mei"||lens.selected==="shawn")){
     const player=practicePosition(lens.selected==="mei"?0:1,practiceTime(practiceClock(time)));

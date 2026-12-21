@@ -7,10 +7,19 @@ export const umbrellas=[-24,-17,-10,-3,15,22,29].map((x,i)=>{
   const z=39.35+.58*Math.sin(i*3.7);
   return {x,z,y:beachHeight(x,z),color:["#984330","#235266","#bc8242","#b8493b","#317061","#b98950","#2e4e67"][i]};
 });
-export const beachFurniture=umbrellas.flatMap(({x,z,y})=>[
+// Two upright seats, with a clear walking lane on their seaward side.
+// The mesh, reservation, collision and foot placement use this same plan.
+export const sandSeats=([["lagoon",0,-1],["coral",5,1]] as const).map(([name,index,side])=>{
+  const {x,y,z}=umbrellas[index];
+  return {name,x:x+.923*side,y:y+.418,z:z+.607,side,index};
+});
+export const beachFurniture=umbrellas.flatMap(({x,z,y},index)=>[
   [x,z,.125,.125,2.51,y],
   [x,z+1.077,.475,.482,.479,y],
-  ...[-1,1].map(s=>[x+s*.923,z+.608,.795,2.062,.43,y])
+  ...[-1,1].map(side=>{
+    const seat=sandSeats.find(a=>a.index===index&&a.side===side);
+    return seat?[seat.x,seat.z,.781,.672,1.042,y]:[x+side*.923,z+.608,.795,2.062,.43,y];
+  })
 ]);
 
 const extent={x:-62,z:33,width:130,depth:26,nx:320,nz:100};

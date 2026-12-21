@@ -1,3 +1,5 @@
+import type {Visitor} from "./coastMotion";
+import {guestFocus} from "./shoreStroll";
 import {awayFromCourt,followNeighbour,practiceClock,clearRoom} from "./tennis/lifeCamera";
 import {animalCamera,clearHabitat} from "./anime/nature";
 import {isAnimal} from "./anime/wildPlaces";
@@ -18,7 +20,7 @@ const {lerp,smoothstep,clamp}=THREE.MathUtils;
 const {sin,cos}=Math;
 
 export interface Lens extends TennisLens {
-  west?:WestShot;riding?:RidingShot;
+  west?:WestShot;riding?:RidingShot;beach?:Visitor;
   animalBearing?:number;animalTick?:number;
   arc:number;tilt:number;zoom:number;whale?:number;forward?:number;
 }
@@ -101,10 +103,24 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
     const a=livePedestrians.get("visitor/maris"),b=livePedestrians.get("visitor/dune");
     const x=a&&b ? (a.x+b.x)/2:-11.2+5.321*sin(t*.129);
     const z=a&&b ? (a.z+b.z)/2:46.62;
-    const pan=.754*cos(t*.173);
-    const r=portrait?4.77:3.979;
-    aim.set(x,.782,z);
-    position.set(x+r*sin(pan),1.021+.116*sin(t*.493),z+r*cos(pan));
+    const guest=lens.beach?livePedestrians.get("visitor/"+lens.beach):undefined;
+    if(guest){
+      guestFocus(guest,aim);
+      const near=guest.sitting??0;
+      const r=(portrait?3.568:2.984)-.747*near;
+      const facing=guest.partnerId?1.167*smoothstep(Math.abs(cos(guest.yaw)),.428,.984):0;
+      const arc=lerp(lerp(.641*sin(t*.18),1.089,Math.min(1,facing)),.39,near);
+      position.set(aim.x+r*sin(arc),aim.y+.231,aim.z+r*cos(arc));
+    }else if(a&&b){
+      const chat=a.partnerId?smoothstep(Math.abs(cos(a.yaw)),.352,.972):0;
+      const pan=lerp(.754+.187*cos(t*.173),1.314,chat);
+      const r=portrait?4.85:3.63;
+      aim.set(x,(a.y+b.y)*.5+.928,z);
+      position.set(x+r*sin(pan),aim.y+.279+.086*sin(t*.493),z+r*cos(pan));
+    }else{
+      aim.set(x,1.36,z);
+      position.set(x+6.564,3.11,z+8.639);
+    }
   }
   position.sub(aim).applyAxisAngle(up,lens.arc).multiplyScalar(lens.zoom);
   position.y+=lens.tilt*position.length();

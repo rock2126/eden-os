@@ -5,6 +5,15 @@ import {useAtmosphere} from "../Atmosphere";
 import {atlasNames,palette,type Palette} from "./pigment";
 
 const paths=atlasNames.map(name=>"/anime/"+name+".webp");
+// All the sheets live on this origin. Let the browser share the same
+// decoded image with the CSS avatar (a CORS-mode image is a separate
+// cache entry). Keep this loader private to the local atlas URLs.
+class IllustrationLoader extends TextureLoader {
+  constructor(){
+    super();
+    delete (this as {crossOrigin?:string}).crossOrigin;
+  }
+}
 const Context=createContext<Palette|null>(null);
 export function useArt(){
   const art=useContext(Context);
@@ -15,7 +24,7 @@ export function useArt(){
 // TextureLoader caches the same group of atlases across family and world
 // cameras. Separate uniforms keep the family studio in daylight at night.
 export function Illustration({children,studio=false}:{children:ReactNode;studio?:boolean}){
-  const maps=useLoader(TextureLoader,paths);
+  const maps=useLoader(IllustrationLoader,paths);
   const art=useMemo(()=>palette(maps),[maps]);
   const light=useAtmosphere();
   useEffect(()=>()=>art.dispose(),[art]);

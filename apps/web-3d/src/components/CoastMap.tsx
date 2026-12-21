@@ -1,3 +1,4 @@
+import {visitorNames} from "../scene/shoreStroll";
 import {bayLife} from "../scene/tennis/westLife";
 import {animalPlaces,isAnimal} from "../scene/anime/wildPlaces";
 import {useEffect,useRef,useState,useSyncExternalStore,type PointerEvent} from "react";
@@ -86,6 +87,7 @@ export function CoastMap(){
   const current=useEdenStore(s=>s.cameraMode==="tour"?s.scenicView:null);
   const focus=useEdenStore(s=>s.takeTour);
   const player=useEdenStore(s=>s.tennisCamera);
+  const beach=useEdenStore(s=>s.beachCamera);
   const directed=useEdenStore(s=>s.directed);
   const toggleDirector=useEdenStore(s=>s.toggleDirector);
   const [open,setOpen]=useState(()=>window.innerWidth>=1240&&window.innerHeight>=660);
@@ -176,7 +178,7 @@ export function CoastMap(){
   }
   if(!enabled)return null;
   const name=peek??current;
-  const playerName=!peek&&current==="tennis"?(player==="mei"?"Mei":player==="shawn"?"Shawn":""):"";
+  const playerName=!peek&&current==="shore"&&beach?visitorNames[beach]:!peek&&current==="tennis"?(player==="mei"?"Mei":player==="shawn"?"Shawn":""):"";
   return <>
     {!current&&sights.map(spot=><WorldPin key={spot.id} spot={spot}/>)}
     {hint&&!current&&<div role="status" className="panorama-hint">

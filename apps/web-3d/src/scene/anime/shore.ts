@@ -1,6 +1,6 @@
 import {sill} from "./wildPlaces";
 import {grounds,forestClearing,meadows} from "./nature";
-import {umbrellas} from "../coastLayout";
+import {furniture} from "./strand";
 import {randomStream} from "../geometry";
 import {beachHeight,westDeckHeight,pierHeight,northHeight,eastHeight,islandHeight,ISLANDS,smooth} from "../terrain";
 import {cream,rail,tree,roofTop,shop,street} from "./architecture";
@@ -20,25 +20,7 @@ export function coast(g:Forms,p:Forms,shade:Forms){
     g.post(x,sill.top,sill.z+.077,.105,.203,0xc26747,.14,9);
     tree(p,side<0?S.Hydrangea:S.Greens,x,sill.top+.167,sill.z+.077,.519);
   }
-  for(const {x,y,z,color} of umbrellas){
-    const tint=Number.parseInt(color.slice(1),16);
-    const point=(k:number,r:number,h:number):Point=>[x+r*sin(k*PI/6),y+h,z+r*cos(k*PI/6)];
-    g.post(x,y,z,.047,2.469,cream);
-    for(let j=0;j<12;j++){
-      const tone=j%2?0xfffbde:tint;
-      g.quad(point(j,1.497,1.941),point(j+1,1.497,1.941),point(j+1,.06,2.456),point(j,.06,2.456),S.Paint,tone);
-      g.quad(point(j,1.497,1.814),point(j+1,1.497,1.814),point(j+1,1.497,1.943),point(j,1.497,1.943),S.Paint,tone);
-    }
-    shade.blob(x-.36,y+.032,z,3.83,3.05,.432);
-    for(const side of [-1,1]){
-      const a=x+.923*side;
-      g.block(a,y+.144,z+.608,.804,.12,2.078,0xfff3df);
-      g.block(a,y+.263,z+.812,.767,.118,1.59,tint);
-      g.quad([a-.387,y+.375,z+.291],[a+.387,y+.375,z+.291],
-        [a+.387,y+.812,z-.361],[a-.387,y+.812,z-.361],S.Paint,tint);
-      for(const b of [-1,1])g.block(a,y-.03,z+.812+b*.63,.676,.206,.139,cream);
-    }
-  }
+  furniture(g,shade);
   for(let j=0;j<34;j++){
     const z=63+j*2.941,b=z+2.941;
     const w=z<63?2.21:2.8;
