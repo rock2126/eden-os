@@ -1,3 +1,4 @@
+import {footTraffic} from "./anime/wildPlaces";
 import {parcel} from "./parcels";
 import type { AgentProfile,BuiltStructureRecord,FarmPlotRecord } from "@eden/shared";
 import { LIVE_VEHICLES, furnitureColliders,STATIC_COLLIDERS,type AabbCollider } from "./worldPhysics";
@@ -495,6 +496,25 @@ export function takeStep(body:WalkerPose,path:FootPoint[],pace:number,dt:number,
       desired=Math.min(desired,Math.sqrt(6.1*Math.max(0,ahead-Math.sqrt(gap*gap-sign*sign))));
       if(desired<.04)body.wait="queue";
     }
+  }
+  // Pets have no social or queue identity. Predict their crossing a
+  // little ahead of the planted foot, without blocking a human crosswalk.
+  if(!crossing&&!body.wait)for(const pet of footTraffic){
+    const dx=pet.x-body.x,dz=pet.z-body.z;
+    if(dx*dx+dz*dz>3.41||Math.abs(pet.y-body.y)>.52)continue;
+    const ahead=tx*dx+tz*dz;
+    if(ahead<0||ahead>nearest||ahead>d+.32)continue;
+    const t=clamp(ahead/Math.max(.38,desired),0,.457);
+    const side=tz*dx-tx*dz+Math.sin(pet.yaw-heading)*pet.speed*t;
+    if(Math.abs(side)>.59)continue;
+    const shift=(side<0?1:-1)*(.665-Math.abs(side));
+    const point={x:body.x+tx*.426+tz*shift,z:body.z+tz*.426-tx*shift};
+    if(layout.walkable(body,point)&&layout.walkable(point,goal))avoid=shift;
+    else if(ahead<1.12){
+      desired=Math.min(desired,Math.max(0,ahead-.473)*1.68);
+      if(desired<.04)body.wait="queue";
+    }
+    nearest=ahead;
   }
   body.yieldTime=body.wait==="queue"?body.yieldTime+dt:0;
   // A passing step may need to be much shorter than a metre beside

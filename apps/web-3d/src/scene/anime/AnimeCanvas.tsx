@@ -1,3 +1,4 @@
+import {Wildlife} from "./Wildlife";
 import {RouteGuide} from "../RouteGuide";
 import {NeighborhoodCourt} from "../tennis/NeighborhoodCourt";
 import {WindFarm} from "./WindFarm";
@@ -115,6 +116,7 @@ function World({onReady,cleanView}:Props){
         onSelect={id=>{const st=useEdenStore.getState();if(st.gamePhase==="playing")st.selectAgent(id,true)}}/>)}
     </Screens>
     <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
+    <Wildlife/>
     <RouteGuide clean={cleanView}/><FirstPersonController/>
     <FirstFrame onReady={onReady}/>
   </>;

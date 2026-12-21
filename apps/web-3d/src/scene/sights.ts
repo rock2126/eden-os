@@ -1,3 +1,5 @@
+import {animalCamera,animalPoint,clearHabitat,grounds} from "./anime/nature";
+import {isAnimal} from "./anime/wildPlaces";
 import {currentLine} from "./metroCamera";
 import {MathUtils,Vector3,type Camera} from "three";
 import type {MacroWeather} from "@eden/shared";
@@ -22,6 +24,7 @@ const {sin,cos}=Math;
 // World-space subjects drive both the illustrated chart and the viewport.
 // In particular, a train marker must never point to its departure station.
 export function sightAt(id:ScenicView,time:number,weather:MacroWeather,night:boolean,out:Vector3){
+  if(isAnimal(id))return animalPoint(id,time,weather==="typhoon",out);
   switch(id){
     case "tennis":return out.set(court.x,court.y+1.14,court.z);
     case "metro":{
@@ -65,6 +68,7 @@ export function sightAt(id:ScenicView,time:number,weather:MacroWeather,night:boo
 // attraction's deck as the pointer enters its footprint. Otherwise a
 // short map drag after riding the train can crop the entire rooftop.
 export function chartElevation(x:number,z:number){
+  if(z<-143&&x> -319)return grounds.north(x,z)+1.11;
   const atWheel=Math.hypot(x-wheel.x,z-wheel.z);
   const atRoof=Math.hypot(x-terrace.x,z-terrace.z-terrace.tableZ);
   if(atWheel<34)return MathUtils.lerp(wheel.y,2.13,smoothstep(atWheel,5,34));
@@ -78,6 +82,7 @@ export function chartElevation(x:number,z:number){
 export function liveFrame(id:ScenicView,t:number,weather:MacroWeather,night:boolean,aspect:number,eye:Vector3,aim:Vector3,lens:Lens){
   const portrait=aspect<.86;
   const scale=clamp(.88/aspect,1,1.63);
+  if(isAnimal(id))return animalCamera(id,t,weather==="typhoon",aspect,eye,aim,lens);
   sightAt(id,t,weather,night,aim);
   switch(id){
     case "metro":{
@@ -142,6 +147,7 @@ export function liveFrame(id:ScenicView,t:number,weather:MacroWeather,night:bool
 // The station and the court are flanked by tall buildings. Keep an
 // orbit inside the rail easement, and lift above the fence for wide shots.
 export function clearView(id:ScenicView,eye:Vector3,aim:Vector3){
+  if(isAnimal(id))return clearHabitat(id,eye);
   const r=eye.distanceTo(aim);
   if(id==="metro"){
     eye.z=clamp(eye.z,metroZ-6.37,metroZ+6.37);
@@ -195,8 +201,9 @@ export class Arrival {
 // Leader lines keep close neighbours individually reachable. Their dots
 // stay on the physical coordinates even when labels need to be spread.
 export const callouts:Record<ScenicView,readonly [number,number]>={
-  tennis:[13,23],metro:[31,31],west:[9,59],canal:[24,54],city:[61,23],quay:[46,39],
-  fishing:[54,61],gulls:[38,60],shore:[80,42],reef:[73,65],whales:[39,84],deep:[63,86],
+  tennis:[12,19],metro:[28,30],west:[9,59],canal:[23,51],city:[62,30],quay:[41,43],
+  fishing:[52,63],gulls:[34,66],shore:[78,50],reef:[76,70],whales:[41,85],deep:[61,85],
+  cats:[58,47],dogs:[90,64],tiger:[50,10],fox:[31,10],pasture:[71,10],birds:[86,29],
 };
 export interface Sight {
   id:ScenicView;

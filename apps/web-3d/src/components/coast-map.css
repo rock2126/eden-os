@@ -9,7 +9,7 @@
   border-radius:18px;
 }
 .coast-chart {
-  width:clamp(196px,15.3vw,254px);
+  width:clamp(222px,16.8vw,268px);
   overflow:hidden;
   user-select:none;
   -webkit-user-select:none;
@@ -76,6 +76,9 @@
   background-size:300% 400%;
   pointer-events:none;
 }
+.chart-place button .wild-icon::after {
+  inset:0;background-image:url(/anime/nature-walks.webp);background-size:300% 200%;
+}
 .chart-place button:where(:hover,:focus-visible,[aria-pressed=true]) {
   border-color:#fff3bc;
   box-shadow:0 0 0 3px #f8b229,0 2px 7px #03213cc7;
@@ -95,7 +98,7 @@
 }
 .chart-needle svg{width:13px;height:13px}
 .chart-wide {width:min(43vw,486px,70vh);bottom:calc(98px + env(safe-area-inset-bottom))}
-.chart-wide .chart-place button {width:clamp(32px,3.05vw,43px)}
+.chart-wide .chart-place button {width:clamp(30px,2.9vw,40px)}
 .chart-wide .chart-place button span {display:block}
 .chart-wide .chart-tools,.chart-wide header {height:39px;gap:6px}
 .chart-wide .chart-tools button,.chart-wide header button {width:32px;height:32px}
@@ -146,7 +149,7 @@
   .coast-chart,.chart-reopen {bottom:calc(96px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left))}
 }
 @media(max-width:820px){
-  .coast-chart {width:211px}
+  .coast-chart {width:226px}
   .chart-wide {width:min(92vw,63vh,404px)}
   .chart-place button {width:23px}
   .chart-tools,.coast-chart header {height:34px}

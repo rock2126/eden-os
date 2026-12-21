@@ -1,6 +1,7 @@
+import {animalPlaces,isAnimal} from "../scene/anime/wildPlaces";
 import {useEffect,useRef,useState,useSyncExternalStore,type PointerEvent} from "react";
 import {
-  Anchor,AudioLines,Bird,Building2,ChevronDown,Clapperboard,Compass,Crosshair,FerrisWheel,
+  Cat,Dog,Leaf,MountainSnow,PawPrint,Anchor,AudioLines,Bird,Building2,ChevronDown,Clapperboard,Compass,Crosshair,FerrisWheel,
   Fish,Hand,Map as MapIcon,Maximize2,Minimize2,Minus,Navigation2,Plus,Sailboat,Ship,
   TrainFront,Umbrella,Volleyball,Waves,WavesLadder,
 } from "lucide-react";
@@ -13,10 +14,15 @@ import {courtSoundOn,listenToCourt,silenceCourt,subscribeAudio} from "../scene/t
 import "./coast-map.css";
 
 const icons={tennis:Volleyball,metro:TrainFront,west:FerrisWheel,canal:Sailboat,city:Building2,
-  whales:Waves,deep:WavesLadder,reef:Fish,gulls:Bird,fishing:Ship,quay:Anchor,shore:Umbrella};
+  whales:Waves,deep:WavesLadder,reef:Fish,gulls:Bird,fishing:Ship,quay:Anchor,shore:Umbrella,
+  cats:Cat,dogs:Dog,tiger:PawPrint,fox:MountainSnow,pasture:Leaf,birds:Bird};
 const moveTo=(x:number,z:number)=>window.dispatchEvent(new CustomEvent("eden:travel",{detail:{x,z}}));
 const adjust=(detail:string)=>window.dispatchEvent(new CustomEvent("eden:adjust",{detail}));
-const picture=(i:number)=>({backgroundPosition:(i%3*50)+"% "+(Math.floor(i/3)*100/3)+"%"});
+const picture=(id:ScenicView,index:number)=>{
+  const animal=isAnimal(id);
+  const i=animal?Object.keys(animalPlaces).indexOf(id):index;
+  return {backgroundPosition:(i%3*50)+"% "+(Math.floor(i/3)*100/(animal?1:3))+"%"};
+};
 
 function WorldPin({spot}:{spot:Sight}){
   const Icon=icons[spot.id];
@@ -168,7 +174,7 @@ export function CoastMap(){
               onMouseEnter={()=>setPeek(id)} onMouseLeave={()=>setPeek(null)}
               onFocus={()=>setPeek(id)} onBlur={()=>setPeek(null)}
               onClick={e=>{e.currentTarget.blur();setPeek(null);focus(id);if(narrow)expand(false)}}>
-              <i style={picture(i)}/><span>{title}</span>
+              <i className={isAnimal(id)?"wild-icon":undefined} style={picture(id,i)}/><span>{title}</span>
             </button>
           </div>;
         })}

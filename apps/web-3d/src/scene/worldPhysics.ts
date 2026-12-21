@@ -1,3 +1,4 @@
+import {sill} from "./anime/wildPlaces";
 import {parcel} from "./parcels";
 import {tables} from "./station";
 import {bayHeight,westNear} from "./westBay";
@@ -163,6 +164,7 @@ export const hotelTable={x:2.318,z:.777,radius:.245,height:.543};
  */
 export const roomFurniture=[
   ...beachFurniture,
+  [sill.x,sill.z,sill.width,sill.depth,sill.top],
   // Inset the thin lip of the worktop so a person can stand against it.
   ...tables.map(p=>[p.x,p.z-(p.venue==="cafe"?.489:.59),.915,p.venue==="cafe"?.25:.452,.97]),
   [-56.7,37.107,1.895,2.116,2],

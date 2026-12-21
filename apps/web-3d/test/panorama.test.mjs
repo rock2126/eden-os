@@ -123,8 +123,8 @@ describe("direct panorama input",()=>{
 
 describe("the twelve chart and in-world subjects",()=>{
   it("round trips chart coordinates from the west coast to the whales",()=>{
-    expect(scenicKeys).toHaveLength(12);
-    expect(new Set(Object.values(SCENIC_VIEWS)).size).toBe(12);
+    expect(scenicKeys).toHaveLength(18);
+    expect(new Set(Object.values(SCENIC_VIEWS)).size).toBe(18);
     expect(Object.keys(callouts).sort()).toEqual([...scenicKeys].sort());
     for(let x=-543;x<375;x+=23)for(let z=-325;z<434;z+=17){
       const [a,b]=inWorld(...onChart(x,z));

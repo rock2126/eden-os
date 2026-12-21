@@ -1,3 +1,5 @@
+import {animalCamera,clearHabitat} from "./anime/nature";
+import {isAnimal} from "./anime/wildPlaces";
 import {gullCamera,constrainGull} from "./gullCamera";
 import {cityCamera,constrainCity} from "./terraceRoute";
 import {westCamera,canalCamera,constrainBay,type WestShot,type RidingShot} from "./bayCamera";
@@ -16,13 +18,16 @@ const {sin,cos}=Math;
 
 export interface Lens extends TennisLens {
   west?:WestShot;riding?:RidingShot;
+  animalBearing?:number;animalTick?:number;
   arc:number;tilt:number;zoom:number;whale?:number;forward?:number;
 }
 export const resetLens=():Lens=>({arc:0,tilt:0,zoom:1});
 
 export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:boolean,
   position:THREE.Vector3,aim:THREE.Vector3,lens:Lens,aspect=1.6,night=false){
-  if(id==="tennis"){
+  if(isAnimal(id)){
+    animalCamera(id,t,weather==="typhoon",aspect,position,aim,lens,true);
+  }else if(id==="tennis"){
     courtCamera(t,portrait,aspect,position,aim,lens);
   }else if(id==="gulls"){
     gullCamera(t,weather,night,portrait,aspect,position,aim,lens);
@@ -102,7 +107,8 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
   position.sub(aim).applyAxisAngle(up,lens.arc).multiplyScalar(lens.zoom);
   position.y+=lens.tilt*position.length();
   position.add(aim);
-  if(id==="tennis")position.y=Math.max(1.018,position.y);
+  if(isAnimal(id))clearHabitat(id,position);
+  else if(id==="tennis")position.y=Math.max(1.018,position.y);
   else if(id==="west"||id==="canal")constrainBay(position,aim,lens,id==="west");
   else if(id==="gulls")constrainGull(position);
   else if(id==="city")constrainCity(position,lens);

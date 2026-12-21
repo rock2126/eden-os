@@ -146,7 +146,7 @@ export class Panorama {
     this.acquire();
     if(!Number.isFinite(factor)||factor<=0||!Number.isFinite(nx+ny))return;
     if(this.tracking){
-      this.distance=clamp(this.distance*factor,.78,360);
+      this.distance=clamp(this.distance*factor,.472,360);
       this.limit();
       return;
     }
@@ -228,11 +228,15 @@ export class Panorama {
     const plane=this.radius*Math.cos(this.pitch);
     const v=this.camera.position.set(this.target.x+Math.sin(this.azimuth)*plane,
       this.target.y+this.radius*Math.sin(this.pitch),this.target.z+Math.cos(this.azimuth)*plane);
-    if(!this.water){
-      if(!this.tracking)outsideWall(v,this.target);
+    // Live subjects have their own clearance (fence, reef, train or
+    // rendered hill). A second analytical height correction would change
+    // the orbit radius on every pointer move and can put the camera inside
+    // the wrong terrain cell near a mountain ridge.
+    if(!this.water&&!this.tracking){
+      outsideWall(v,this.target);
       const minimum=Math.max(.29,this.ground(v.x,v.z)+.42);
       v.y=Math.max(minimum,v.y);
-    }else v.y=clamp(v.y,-20,-.91);
+    }else if(this.water)v.y=clamp(v.y,-20,-.91);
     this.camera.lookAt(this.target);
     return true;
   }

@@ -1,6 +1,8 @@
+import {sill} from "./wildPlaces";
+import {grounds,forestClearing,meadows} from "./nature";
 import {umbrellas} from "../coastLayout";
 import {randomStream} from "../geometry";
-import {beachHeight,westDeckHeight,pierHeight,northHeight,eastHeight,islandHeight,ISLANDS} from "../terrain";
+import {beachHeight,westDeckHeight,pierHeight,northHeight,eastHeight,islandHeight,ISLANDS,smooth} from "../terrain";
 import {cream,rail,tree,roofTop,shop,street} from "./architecture";
 import {Forms,Swatch as S,TAU,type Point} from "./forms";
 
@@ -10,7 +12,14 @@ const orange=0xfc674d;
 
 export function coast(g:Forms,p:Forms,shade:Forms){
   const rand=randomStream(992);
-  g.terrain(-62,33,68,58,82,28,beachHeight,()=>[S.Sand,0xfff1de],5.7);
+  grounds.beach=g.terrain(-62,33,68,58,82,28,beachHeight,()=>[S.Sand,0xfff1de],5.7);
+  g.block(sill.x,sill.top-.093,sill.z,sill.width,.093,sill.depth,0xfbcd9d,S.Deck,1.5);
+  for(const side of [-1,1]){
+    const x=sill.x+side*.82;
+    g.tube([x,.355,16.587],[x,sill.top-.098,16.79],.024,rail,.024,6);
+    g.post(x,sill.top,sill.z+.077,.105,.203,0xc26747,.14,9);
+    tree(p,side<0?S.Hydrangea:S.Greens,x,sill.top+.167,sill.z+.077,.519);
+  }
   for(const {x,y,z,color} of umbrellas){
     const tint=Number.parseInt(color.slice(1),16);
     const point=(k:number,r:number,h:number):Point=>[x+r*sin(k*PI/6),y+h,z+r*cos(k*PI/6)];
@@ -112,17 +121,47 @@ export const windFarm=[48,62,90,118,172,210].map(x=>{
 });
 export function uplands(g:Forms,p:Forms){
   const rand=randomStream(1594);
-  g.terrain(-269,-418,362,-48,98,79,northHeight,(x,y,z)=>y>57?[S.Stone,0xd1e7ff]:
-    [S.Grass,y<18?0x8ac5bd:0x72a8c2],18.7);
-  g.terrain(49,-48,380,95,73,36,eastHeight,(x,y)=>[S.Grass,0xf8f5ce],9);
+  // Match the walkable north (-360..360) and east (48..380) extents.
+  // Only the outer, inaccessible apron slopes down below the waterline.
+  const northernGround=g.terrain(-420,-474,420,-48,140,96,(x,z)=>{
+    const land=(1-smooth(360,420,Math.abs(x)))*(1-smooth(340,474,-z));
+    return (northHeight(x,z)+2)*land-2;
+  },(x,y,z)=>y>57?[S.Granite,0xd1e7ff]:forestClearing(x,z,5.71)?
+    [S.Meadow,0xffffe9]:[S.Grass,y<18?0xabdbbe:0x8dbeb2],10.28);
+  const easternGround=g.terrain(48,-48,420,95,93,36,(x,z)=>
+    (eastHeight(x,z)+2)*(1-smooth(380,420,x))-2,()=>[S.Grass,0xf8f5ce],9);
+  grounds.north=northernGround;
+  grounds.east=easternGround;
   for(let j=0;j<960;j++){
     const x=rand()*438-229,z=-128-rand()*186;
-    const y=northHeight(x,z);
-    if(Math.abs(x)>8&&y>.04)tree(p,S.Pine,x,y-1.91,z,7+rand()*15.63,0x9dcdd8);
+    const y=northernGround(x,z);
+    if(Math.abs(x)<=8||y<=.04)continue;
+    const height=7+rand()*15.63;
+    // A billboard can turn its full width across the road or the dome.
+    const radius=.274*height;
+    if(!forestClearing(x,z,radius)&&Math.abs(x)>5.25+radius&&Math.hypot(x+28,z+172)>8+radius)
+      tree(p,S.Pine,x,y-.12,z,height,0x9dcdd8);
   }
   for(let j=0;j<161;j++){
     const x=60+rand()*252,z=rand()*115-35;
-    if(Math.abs(z-12)>7.21)tree(p,j%9?S.Shade:S.Cherry,x,eastHeight(x,z)-.25,z,3.9+rand()*5.86);
+    if(Math.abs(z-12)>7.21&&Math.hypot(x-82,z-32)>15.46)tree(p,j%9?S.Shade:S.Cherry,x,easternGround(x,z)-.25,z,3.9+rand()*5.86);
+  }
+  for(const [cx,cz] of [...meadows,[82,32]]){
+    const ground=cz>0?easternGround:northernGround;
+    for(let i=0;i<152;i++){
+      const a=TAU*rand(),r=8.74+rand()*11.59;
+      const x=cx+r*cos(a),z=cz+r*sin(a);
+      const trunk=i%7===0;
+      const height=trunk?4.667+rand()*5.41:.533+rand()*1.286;
+      const picture=trunk?(i%3?S.Shade:S.Pine):[S.Boulder,S.Log,S.Berry,S.Fronds,S.Panicle,S.Lupine][i%6];
+      tree(p,picture,x,ground(x,z)-height*(trunk?.062:.091),z,height);
+    }
+    for(let i=0;i<315;i++){
+      const x=cx+rand()*21.24-10.62,z=cz+rand()*18.424-9.212;
+      const height=.054+Math.pow(rand(),3)*.371;
+      const herb=[S.Alpine,S.Daisy,S.Alpine,S.Poppy,S.Lupine,S.Panicle,S.Fronds,S.Alpine][i%8];
+      tree(p,herb,x,ground(x,z)-height*.086,z,height);
+    }
   }
   street(g,0,.2,-190,285,10.5,false);
   street(g,190,.2,12,280,9.6);

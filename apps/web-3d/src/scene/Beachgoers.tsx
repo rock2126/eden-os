@@ -18,7 +18,7 @@ const tau=Math.PI*2;
 export function shoreTrail(visitor:Visitor){
   const friends=visitor==="maris"||visitor==="dune";
   const lane=friends?(visitor==="maris"?-.557:.557):0;
-  const [west,east,depth,radius]=friends?[-18.4,-1.8,45.41,1.712]:
+  const [west,east,depth,radius]=friends?[-18.4,-1.8,45.558,1.712]:
     visitor==="coral"?[13.48,26.24,45.58,2.132]:[-32.2,-24.5,45.19,1.99];
   const span=east-west;
   const lap=2*span+tau*radius;

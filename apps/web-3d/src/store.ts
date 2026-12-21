@@ -1,3 +1,4 @@
+import {animalPlaces} from "./scene/anime/wildPlaces";
 import type {WestShot,RidingShot} from "./scene/bayCamera";
 import type {TennisCamera} from "./scene/tennis/broadcast";
 import type { EnterableInteriorSpec } from "./scene/worldPhysics";
@@ -9,7 +10,7 @@ export type DayNightMode = "auto" | "day" | "sunset" | "night";
 export type CameraMode = "orbit" | "first_person" | "follow" | "tour";
 export const SCENIC_VIEWS={
   tennis:"西湾网球",metro:"西湾列车",west:"西湾长堤",canal:"运河游船",city:"云顶露台",
-  whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",gulls:"海鸥逐浪",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步"
+  whales:"远海观鲸",deep:"与鲸同游",reef:"珊瑚鱼群",gulls:"海鸥逐浪",fishing:"随船出海",quay:"码头装卸",shore:"沿海散步",...animalPlaces
 } as const;
 export type ScenicView=keyof typeof SCENIC_VIEWS;
 export const scenicKeys=Object.keys(SCENIC_VIEWS) as ScenicView[];
