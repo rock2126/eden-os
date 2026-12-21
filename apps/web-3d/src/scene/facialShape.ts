@@ -182,10 +182,14 @@ export const expressionVertex=/* glsl */`
       // commissures stay coupled to the cheeks as the teeth separate.
       float depth=.116-.021*purse;
       float hinge=jaw*(1.-0.527*corner);
-      float topLift=.008+.011*(1.-purse)+.028*max(0.,smile)+.116*grin;
+      float topLift=.008+.011*(1.-purse)+.021*max(0.,smile)+.077*grin;
       float cupid=.008*exp(-217.*ax*ax)-.006*exp(-179.*pow(abs(ax-.133),2.));
-      float spread=.095*smile-.085*purse-.009*uSpeech+.036*grin;
-      float pull=smile*(.124*corner+.091*cheek)+grin*(.043*corner+.027*cheek);
+      float spread=.076*smile-.085*purse-.009*uSpeech+.028*grin;
+      float pull=smile*(.122*corner+.095*cheek)+grin*(.056*corner+.029*cheek);
+      // Round the upper lip during a smile. Its centre rises a little
+      // while the lower lip wraps back against the jaw near the corners.
+      float bow=grin*lips*exp(-84.*ax*ax);
+      pull+=bow*mix(.032,.012,lower);
       float sideLift=.012*corner*uFeeling.w*sign(q.x);
       transformed.y+=uEyes.w*(pull+sideLift-depth*hinge*uSpeech+
         lips*(closeIn+(cupid+topLift*(1.-lower))*uSpeech));

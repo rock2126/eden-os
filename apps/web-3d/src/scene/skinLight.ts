@@ -37,7 +37,7 @@ export const anatomy=/* glsl */`
   uniform vec3 uElbow,uWrist,uKnee,uThroat;
   float wetFilm=0.,bead=0.;
   vec3 irisScatter=vec3(.0);
-  float eyeCover=1.,tearLine=0.,skinRelief=0.;
+  float eyeCover=1.,eyeFlash=0.,tearLine=0.,skinRelief=0.;
   vec3 surfaceGradient(vec3 pos,vec3 n,float height,float limit){
     vec3 du=dFdx(pos),dv=dFdy(pos);
     vec3 across=cross(dv,n),along=cross(n,du);
@@ -248,8 +248,9 @@ export const occlusion=/* glsl */`
     float lower=1.-smoothstep(.026,.076+.47*broadening,bounceLight);
     float catchlight=.18+.82*dim;
     reflectedLight.indirectSpecular+=vec3(.73,.812,.969)*catchlight*
-      (.91*glint+(1.-smoothstep(.034,.135+broadening,dome))*.38);
+      (.73*glint+(1.-smoothstep(.034,.135+broadening,dome))*.38);
     reflectedLight.indirectSpecular+=vec3(.394,.319,.291)*lower*dim;
+    reflectedLight.indirectSpecular+=vec3(.629,.707,.799)*eyeFlash*(.476+.524*dim);
     reflectedLight.indirectDiffuse+=irisScatter*(.46+.54*dim);
     reflectedLight.indirectSpecular+=mix(vec3(.011,.015,.023),vec3(.059,.086,.135),sky)*
       horizon*bounce*dim;

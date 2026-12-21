@@ -17,7 +17,7 @@ function crowns(){
       const y0=[0,.009,.003,.011][i];
       const bottom=positions.length/3;
       for(const [j,[y,r,illumination]] of [
-        [.002,.59,.52],[0,.8,.89],[.007,.977,1],[.031,1,.92],[.072,.982,.484],[.128,.78,.13],
+        [.002,.59,.52],[0,.8,.89],[.007,.977,1],[.031,1,.92],[.072,.982,.79],[.128,.78,.28],
       ].entries()){
         for(let k=0;k<steps;k++){
           const angle=Math.PI*2*k/steps;
@@ -26,7 +26,7 @@ function crowns(){
           const z=.036*(r*b-1)-.844*x*x;
           const bevel=.004*a*a+(i===2?.018*a*a:0);
           positions.push(sign*x,direction*(y+y0+bevel+.003*sign*a)+(upper?-.002:-.029),z-(upper?0:.032));
-          const tint=illumination*(.865-.121*i)*(.43+.57*Math.max(0,b))*(upper?1:.49);
+          const tint=illumination*(.913-.092*i)*(.72+.28*Math.max(0,b))*(upper?1:.49);
           colors.push(tint,tint*.917,tint*.804);
           jaw.push(upper?0:1);
           const m=bottom+j*steps+k,n=bottom+j*steps+(k+1)%steps;
@@ -63,7 +63,7 @@ function crowns(){
 const arch=crowns();
 export function attachTeeth(body:THREE.SkinnedMesh,head:THREE.Bone,
   speech={value:0},articulation=new THREE.Vector2()){
-  const enamel=new THREE.MeshStandardMaterial({color:"#b8a9a0",vertexColors:true,roughness:.639});
+  const enamel=new THREE.MeshStandardMaterial({color:"#e4ded4",vertexColors:true,roughness:.639});
   enamel.onBeforeCompile=shader=>{
     shader.uniforms.uSpeech=speech;
     shader.uniforms.uArticulation={value:articulation};
@@ -86,8 +86,19 @@ export function attachTeeth(body:THREE.SkinnedMesh,head:THREE.Bone,
       float upper=1.-step(.5,vCrown.z);
       float root=smoothstep(.004,.079,vCrown.y+.031*cheekShade);
       float exposure=mix(.512,1.,smoothstep(.014,.681,uSpeech));
-      float shade=exposure*(1.-.44*cheekShade)*(1.-.48*upper*root);
+      float shade=exposure*(1.-.47*cheekShade)*(1.-.34*upper*root);
       diffuseColor.rgb*=shade*(1.-.32*uArticulation.x)*vec3(1.,.986,.971);
+    `).replace("#include <lights_fragment_end>",`
+      #include <lights_fragment_end>
+      // Deep under both lips most rays miss the direct lights. Soft light
+      // entering through the opening scatters through the enamel and dentin.
+      float day=.58;
+      #if NUM_DIR_LIGHTS > 0
+        day=mix(.26,1.,smoothstep(.36,2.14,directionalLights[0].color.r));
+      #endif
+      float archLight=mix(.186,.382,upper)*(1.-.23*cheekShade);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*day*archLight;
+      reflectedLight.directSpecular*=.36*shade;
     `);
   };
   const {frame,landmarks}=faceOf(body.geometry);

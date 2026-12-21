@@ -80,7 +80,15 @@ export const cornea=/* glsl */`
   // The lower rim remains readable when the upper lid shades the pupil.
   float rimLight=(1.-smoothstep(.077,.098,r))*smoothstep(pupil-.003,pupil+.014,r);
   float caustic=exp(-pow(abs(r-.062)*49.,2.))*smoothstep(-.013,.062,-iris.y);
-  irisScatter=eyeCover*(rimLight*(.37+.925*caustic)*pigment+.042*diffuseColor.rgb);
+  irisScatter=eyeCover*(rimLight*(.184+.395*caustic)*pigment+.042*diffuseColor.rgb);
+  // The cornea is smaller than the polygonal globe. Intersect a lens
+  // half-vector in local eye space to preserve a soft catchlight below
+  // a visor, including when gaze and camera move in opposite directions.
+  vec2 spark=.163*normalize(viewer+normalize(vec3(-.412,.115,1.))).xy;
+  float beam=length((local-spark)*vec2(.83,1.));
+  float falloff=1.-smoothstep(.0046,.0115+aa,beam);
+  eyeFlash=falloff*smoothstep(.0,.014,min(up,down))*(1.-corner)
+    *(.009/(.009+aa))*(1.-smoothstep(.52,.89,closing));
   // A moist lower edge catches a thin band of skylight. Fade towards
   // both corners, at a blink, and once the line becomes sub-pixel.
   float gap=abs(down-.008);
