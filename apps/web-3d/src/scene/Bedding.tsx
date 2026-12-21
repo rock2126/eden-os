@@ -60,7 +60,7 @@ function sharedQuilt(edge:string){
   const g=new THREE.PlaneGeometry(1,1,78,69);
   const pos=g.attributes.position,colors=new THREE.BufferAttribute(new Float32Array(pos.count*3),3);
   const main=new THREE.Color("#d8c9b1"),binding=new THREE.Color(edge);
-  const peaks=[pos.clone(),pos.clone(),pos.clone()];
+  const peaks=[pos.clone(),pos.clone(),pos.clone(),pos.clone()];
   for(let i=0;i<pos.count;i++){
     const u=pos.getX(i)*2,v=.5-pos.getY(i);
     const x=u*1.29,z=v*1.662-.346+.017*Math.sin(x*12+2);
@@ -78,6 +78,8 @@ function sharedQuilt(edge:string){
     peaks[0].setXYZ(i,0,(rise+drape)*(1-f),-.007*(1-f));
     peaks[1].setXYZ(i,0,(rise+drape)*f,.016*f);
     peaks[2].setXYZ(i,0,(1-smoothstep(r,.034,.385))*.108,0);
+    const together=(1-smoothstep(r,.357,.734))*(depth+.063)+drape;
+    peaks[3].setXYZ(i,0,together-rise-drape-peaks[2].getY(i),.262*(1-smoothstep(v,0,.62)));
     pos.setXYZ(i,x,y,z);
     const c=(v>.693&&v<.904||hem>.51?binding:main).clone();
     const line=.049*Math.sin((x+z)*59)*Math.sin((x-z)*59);
@@ -112,14 +114,16 @@ export function DoubleBedding({room,edge}:{room:string;edge:string}){
   useFrame(({clock})=>{
     const influence=sheet.current?.morphTargetInfluences;
     if(!influence)return;
-    let left=0,right=0;
+    let left=0,right=0,embrace=0;
     for(const p of livePedestrians.values()){
       if(p.seatId===stop+"-1")left=p.lying??0;
       if(p.seatId===stop+"1")right=p.lying??0;
+      if(p.seatId?.startsWith(stop))embrace=Math.max(embrace,Math.abs(p.embrace??0));
     }
     influence[0]=smoothstep(left,.41,.978)*(1+.014*Math.sin(1.57*clock.elapsedTime));
     influence[1]=smoothstep(right,.41,.978)*(1+.016*Math.sin(1.39*clock.elapsedTime+.534));
     influence[2]=Math.min(left,right);
+    influence[3]=embrace;
   });
   return <mesh ref={sheet} args={[geometry]} castShadow receiveShadow
     position={[0,hotelBed.height,hotelBed.z-.051]}>

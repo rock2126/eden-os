@@ -48,6 +48,7 @@ export interface ArmPose {
   meal:number;
   sip:number;
   sleep:number;
+  embrace:number;
   crate:number;
   haul:number;
   helm:number;
@@ -56,6 +57,7 @@ export interface ArmPose {
 
 export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:THREE.SkinnedMesh){
   const arm=bones[side+"Arm"],elbow=bones[side+"ForeArm"],hand=bones[side+"Hand"];
+  const clavicle=bones[side+"Shoulder"];
   const upper=elbow.position.clone().normalize(),fore=hand.position.clone().normalize();
   const lengthA=elbow.position.length(),lengthB=hand.position.length();
   const finger=(name:string,joint:number)=>bones[side+"Hand"+name+joint];
@@ -131,6 +133,12 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     pointArm(a,lift+.26*gesture-.22*loaded,out+clearance*Math.max(0,.258-out+.009*loose*Math.sin(t*1.51+s))+.14*loaded+.21*gesture);
     pointArm(b,lower+.94*gesture-.035*loaded,.024+movement*clamp(frame[Channel.ForeOut],-.25,.16)*.51-.34*gesture+.057*clearance);
     pointArm(pointer,lower-.12+.84*gesture-.13*loaded,-.064-.27*gesture-.1*run);
+    // Slide the shoulder girdle with a free arm. Resolve the elbow in
+    // this rotated frame so prop targets and wrist orientation stay put.
+    const swing=movement*(1-sit)*(1-drive)*(1-read)*(1-crate)*(1-haul)*(1-helm);
+    const relax=loose*(1-meal)*(1-computer);
+    clavicle.rotation.set(0,-s*(.237*lift*swing+.037*relax),
+      s*(.043*swing*Math.sin(lift*3.)+relax*(-.054+.023*Math.sin(t*1.59+s))));
     bodyPoint(arm,shoulder);
     const y=hip.position.y;
     const u=proportion;
@@ -155,6 +163,14 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         lerp(angle,.393+.231*accent,liftHand),1);
     }
     reach(sleep,s*.21*u,y-.023*u,.074*u,-.14,-1,.04);
+    if(pose.embrace){
+      const dir=Math.sign(pose.embrace),outer=s!==dir;
+      // Stagger the two upper arms over the quilt. Fold the lower
+      // forearms towards the pillow rather than through the mattress.
+      const lift=dir>0?.425:.203;
+      reach(Math.abs(pose.embrace),dir*(outer?.412:.126)/hip.parent!.scale.x,
+        y+(outer?lift:.493)*u,outer?(dir>0?.235:.184):-.091,dir*s,outer?-.32:.91,outer?-.49:.2,outer?2.13:0);
+    }
     const field=pose.equipment;
     const camera=field?.kind==="camera";
     const monitor=!camera&&field&&s>0?field.lift:0;
@@ -225,7 +241,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
 
     upperQ.setFromUnitVectors(upper,a);
     foreQ.setFromUnitVectors(fore,b);
-    chestInverse.copy(chest).invert();
+    chestInverse.copy(chest).multiply(clavicle.quaternion).invert();
     arm.quaternion.copy(chestInverse).multiply(upperQ);
     elbow.quaternion.copy(upperQ).invert().multiply(foreQ);
     // Align the hand using both the finger direction and the knuckle axis.

@@ -1,5 +1,6 @@
+import {matchFrame,matchPlayer,matchBall} from "./match";
 import {CatmullRomCurve3,MathUtils,Vector3} from "three";
-import {ballRadius,court,contacts,playerFrame,pointAt,rallyDuration,type Player} from "./rally";
+import {ballRadius,court,contacts,playerFrame,rallyDuration,type Player} from "./rally";
 
 const {clamp,lerp,smoothstep,euclideanModulo}=MathUtils;
 const {PI,sin,cos,atan2}=Math;
@@ -52,11 +53,15 @@ function traverse(t:number,total:number){
   return {u:dist/(total-ramp),rate:Math.min(ramp,age,total-age)/(ramp*(total-ramp))};
 }
 
+export function continuousPlay(time:number){
+  const match=matchFrame(time);
+  return {inBreak:false,rest:0,stroke:match.stroke,match};
+}
 export function practiceTime(time:number){
   const t=euclideanModulo(time,sessionLength);
   const rest=t-pauseAt;
-  if(rest<0||rest>=interval)return {inBreak:false,rest:0,stroke:rest<0?t:t-interval};
-  return {inBreak:true,rest,stroke:rest<interval*.5?rest:rest-interval};
+  if(rest<0||rest>=interval)return continuousPlay(time-interval*(Math.floor(time/sessionLength)+(rest<0?0:1)));
+  return {inBreak:true,match:undefined,rest,stroke:rest<interval*.5?rest:rest-interval};
 }
 export type Session=ReturnType<typeof practiceTime>;
 
@@ -71,8 +76,9 @@ export function returnSmile(id:Player,rest:number){
 export function practicePosition(id:Player,clock:Session){
   const {rest:t,stroke}=clock;
   const base=id?PI:0;
-  const p=playerFrame(id,stroke);
-  if(!clock.inBreak)return {p,x:p.x,z:p.z,yaw:base,sit:0,speed:0,blend:0,attention:0,voice:0};
+  const placed=clock.match?matchPlayer(id,clock.match):undefined;
+  const p=placed?.p??playerFrame(id,stroke);
+  if(!clock.inBreak)return {p,x:placed?.x??p.x,z:placed?.z??p.z,yaw:base,sit:0,speed:0,blend:0,attention:0,voice:0};
   const back=t>interval*.5;
   const {curve,length}=trails[id][back?1:0];
   const toBench=id?12.86:9.049;
@@ -137,7 +143,7 @@ export function nextBall(out:Vector3,t:number,mei:Position){
 
 const basket=v(court.basketX,.965,court.basketZ);
 export function drillBall(out:Vector3,t:Session){
-  if(!t.inBreak)return pointAt(out,t.stroke);
+  if(t.match)return matchBall(out,t.match)??out.set(0,-1,0);
   const duration=basketTime,dt=Math.min(t.rest,duration);
   out.lerpVectors(contacts[0].impact,basket,dt/duration);
   out.y+=.5*gravity*dt*(duration-dt);

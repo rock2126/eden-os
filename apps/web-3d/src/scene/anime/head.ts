@@ -7,14 +7,14 @@ const {cos,sin,PI}=Math;
 const {lerp,smoothstep}=T.MathUtils;
 type Ring=[number,number,number,number]; // height, half width, front, back
 const round:Ring[]=[
-  [-.014,.009,.096,.08],[-.004,.041,.112,.023],[.016,.063,.122,-.019],
-  [.037,.077,.126,-.046],[.059,.088,.126,-.061],[.09,.091,.126,-.071],
+  [-.014,.012,.103,.076],[-.004,.038,.114,.019],[.016,.057,.115,-.019],
+  [.037,.071,.118,-.046],[.059,.082,.119,-.061],[.09,.087,.121,-.071],
   [.118,.093,.122,-.076],[.147,.093,.112,-.069],[.175,.079,.1,-.054],
   [.196,.054,.077,-.029],[.21,.02,.044,.006],[.212,0,.025,.025],
 ];
 const square:Ring[]=[
-  [-.014,.008,.098,.081],[-.003,.047,.116,.029],[.015,.072,.125,-.016],
-  [.033,.086,.129,-.044],[.058,.091,.131,-.056],[.088,.094,.129,-.065],
+  [-.014,.018,.104,.074],[-.003,.045,.12,.026],[.015,.067,.119,-.016],
+  [.033,.079,.122,-.044],[.058,.085,.123,-.056],[.088,.09,.125,-.065],
   [.122,.095,.125,-.07],[.155,.092,.116,-.065],[.187,.08,.095,-.052],
   [.205,.05,.071,-.03],[.211,.023,.043,.004],[.214,0,.023,.023],
 ];
@@ -77,7 +77,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
   const bald=face===21;
   const silver=light.has(face)&&![3,11,29,34].includes(face);
   const back=silver?(face===13||face===16||face===20||face===23?0x877e84:0xd1c5ca):hair===5?0xffda98:hair===4?0x6a372b:0x241e28;
-  const n=far?6:32;
+  const n=far?6:42;
   // A square jaw or a broader forehead can extend past a generic
   // spherical haircut. Intersect the actual cranial rings at this height.
   const section=(y:number)=>{
@@ -86,7 +86,7 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
     const a=chin[row],b=chin[row+1];
     return smoothRing(chin,row+T.MathUtils.clamp((y-a[0])/(b[0]-a[0]),0,1));
   };
-  const rings=far?[chin[0],chin[2],chin[5],chin[7],chin[9],chin[11]]:Array.from({length:34},(_,i)=>smoothRing(chin,i/3));
+  const rings=far?[chin[0],chin[2],chin[5],chin[7],chin[9],chin[11]]:Array.from({length:45},(_,i)=>smoothRing(chin,i/4));
   // Keep the boundary duplicated. No triangle spans a material seam,
   // so interpolation cannot turn the back of a bald head into another face.
   for(const front of [true,false])strip(g,front?n:far?4:20,rings.length-1,(s,t)=>{
@@ -94,11 +94,12 @@ export function sculpt(face:number,hat:Headwear,far=false,jaw=face&4?7:1,princip
     const a=(front?s-.5:s+.5)*PI,c=cos(a);
     const x=sin(a)*r;
     const bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
-    const bridge=.0067*bell(x/.012,(y-.077)/.036);
-    const nose=.0117*bell(x/.014,(y-.055)/.011);
+    const bridge=(young?.005:male?.0094:.0076)*bell(x/.012,(y-.077)/.036);
+    const nose=(young?.0098:male?.0152:.0133)*bell(x/.014,(y-.055)/.011);
     const socket=-.0029*bell((Math.abs(x)-.0395)/.02,(y-.09)/.016);
     const cheeks=.0047*bell((Math.abs(x)-.051)/.021,(y-.057)/.02);
-    const mouth=.0021*bell(x/.028,(y-.025)/.007);
+    const mouth=.0032*bell(x/.024,(y-.028)/.004)+.0027*bell(x/.021,(y-.021)/.005)
+      -.002*bell(x/.021,(y-.012)/.005);
     const z=(b+f)*.5+(f-b)*.5*c+(bridge+nose+cheeks+socket+mouth)*Math.max(0,c);
     const [u,v]=front?portraitUV(face,x,y,principal):[0,0];
     const nx=sin(a)+Math.sign(x)*nose*29;

@@ -128,6 +128,8 @@ function arm(bones:Bones,side:number){
   const contact=xyz();
   return function reach(grip:Vector3,shaft:Vector3,normal:Vector3,chest:Quaternion,
     hold:number,free:Vector3,angle:number,swivel:number,cupWeight=0,carry=0,tilt=0){
+    // The tennis IK chain starts in chest space, independent of gait sway.
+    bones[name+"Shoulder"].quaternion.identity();
     const base=origin(upper);
     const point=free.clone().lerp(grip,hold);
     const lift=smoothstep(point.y-base.y,-.145,.184);

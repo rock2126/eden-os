@@ -1,3 +1,4 @@
+import {matchFrame} from "../src/scene/tennis/match";
 import {readFileSync} from "node:fs";
 import {beforeAll,describe,expect,it} from "vitest";
 import {Object3D,Quaternion,MeshStandardMaterial,PerspectiveCamera,Vector3 as V} from "three";
@@ -180,13 +181,17 @@ describe("West Bay tennis",()=>{
     const all=[];
     soundsBetween(-.001,sessionLength-.001,c=>all.push(c));
     const strikes=all.filter(c=>c.kind==="racket");
-    expect(strikes.length).toBe(contacts.length*3+1);
-    expect(all.filter(c=>c.kind==="ground")).toHaveLength(strikes.length+1);
-    for(let j=0;j<contacts.length;j++)
-      expect(strikes[j].time).toBeCloseTo(contacts[j].time,7);
-    const atLoop=[];
-    soundsBetween(sessionLength-.019,sessionLength+.019,c=>atLoop.push(c.kind));
-    expect(atLoop).toEqual(["racket"]);
+    const expected=[pauseAt,pauseAt+interval];
+    for(let a=matchFrame(0).a;a.start<sessionLength-interval;a=matchFrame(a.end).next)
+      for(const hit of a.hits)expected.push(hit.at+(hit.at>=pauseAt?interval:0));
+    expect(strikes.map(c=>c.time).sort((a,b)=>a-b)).toEqual(expected.sort((a,b)=>a-b));
+    expect(all.filter(c=>c.kind==="ground")).toHaveLength(strikes.length);
+    expect(new Set(all.map(c=>c.kind))).toEqual(new Set(["racket","swing","ground","step","sole","highEffort","lowEffort"]));
+    const streamed=[];
+    for(let i=0;i<sessionLength+.1;i+=.05)soundsBetween(i-.05,i,c=>{
+      if(c.kind==="racket"&&c.time<sessionLength)streamed.push(c.time);
+    });
+    expect(streamed).toEqual(expected);
     for(const name of new Set(all.map(c=>c.kind))){
       const pcm=waveform(name);
       expect(pcm.every(Number.isFinite)).toBe(true);

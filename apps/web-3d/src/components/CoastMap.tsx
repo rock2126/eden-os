@@ -1,3 +1,4 @@
+import {scoreLines} from "../scene/tennis/Scoreboard";
 import {visitorNames} from "../scene/shoreStroll";
 import {bayLife} from "../scene/tennis/westLife";
 import {animalPlaces,isAnimal} from "../scene/anime/wildPlaces";
@@ -40,24 +41,28 @@ function MovingStatus({view}:{view:ScenicView}){
   const [message,setMessage]=useState("");
   useEffect(()=>{
     function update(){
-      setMessage(view==="metro"?currentLine.status+" · "+currentLine.stop:
+      setMessage(view==="tennis"?scoreLines()[0]:view==="metro"?currentLine.status+" · "+currentLine.stop:
         view==="fishing"?fishingTrip.ops.phase:"");
     }
     update();
-    if(view!=="metro"&&view!=="fishing")return;
+    if(view!=="tennis"&&view!=="metro"&&view!=="fishing")return;
     const timer=window.setInterval(update,360);
     return ()=>window.clearInterval(timer);
   },[view]);
   return message?<small>{message}</small>:null;
 }
 
+function friendsStatus(){
+  if(!bayLife.playing)return bayLife.players.map(p=>p.message);
+  return scoreLines().slice(1);
+}
 function ClubFriends(){
   const who=useEdenStore(s=>s.tennisCamera);
   const follow=useEdenStore(s=>s.setTennisCamera);
-  const [state,refresh]=useState(()=>bayLife.players.map(p=>p.message));
+  const [state,refresh]=useState(friendsStatus);
   useEffect(()=>{
     const tick=window.setInterval(()=>refresh(before=>{
-      const next=bayLife.players.map(p=>p.message);
+      const next=friendsStatus();
       return next.some((v,i)=>before[i]!==v)?next:before;
     }),351);
     return ()=>clearInterval(tick);
@@ -69,7 +74,7 @@ function ClubFriends(){
         aria-pressed={active} title={p.name+" · "+state[i]+"　"+p.reason}
         onClick={()=>follow(active?"director":key)}>
         <i style={{backgroundPositionX:i?"100%":"0%"}}/>
-        <span>{p.name}<small>{state[i]}</small></span>
+        <span>{bayLife.playing?<b className="live-score">{state[i]}</b>:<>{p.name}<small>{state[i]}</small></>}</span>
       </button>;
     })}
   </div>;

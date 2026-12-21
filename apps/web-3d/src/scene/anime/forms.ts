@@ -16,7 +16,7 @@ export const enum Swatch {
   GardenFlat,Hotel,Azure,Workshop,Inn,Lilac,Loft,Resort,
   Ginger,Silver,Calico,Shiba,Golden,Collie,Rabbit,Pigeon,Sparrow,
   Tiger,Fox,Wool,Deer,Raven,Bluebird,Granite,Meadow,Fern,
-  Fronds,Alpine,Panicle,Daisy,Lupine,Poppy,Boulder,Log,Berry,
+  Fronds,Alpine,Panicle,Daisy,Lupine,Poppy,Boulder,Log,Berry,Goat,
 }
 const {cos,sin,PI}=Math;
 export const TAU=PI*2;

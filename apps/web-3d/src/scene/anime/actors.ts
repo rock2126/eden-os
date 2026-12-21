@@ -113,7 +113,7 @@ const common=/* glsl */`
   vec4 lightInk(vec3 color,float softness){
     vec3 norm=normalize(n);
     float lum=dot(norm,normalize(sunward+vec3(0.,.18,.42)));
-    float lit=.703+.119*smoothstep(-.81,-.152,lum)+.14*smoothstep(-.176,.119,lum)+.069*max(0.,lum);
+    float lit=.668+.129*smoothstep(-.72,-.14,lum)+.182*smoothstep(-.099,.046,lum)+.059*max(0.,lum);
     float rim=abs(dot(norm,normalize(cameraPosition-point)));
     vec3 rgb=mix(color*lit+vec3(.019,.023,.049)*max(0.,1.-lit),color,softness);
     rgb=mix(vec3(.115,.073,.153),rgb,.819+.181*smoothstep(.019,.196,rim));
@@ -291,7 +291,12 @@ const bodyFragment=/* glsl */`
       float value=dot(threadColor,vec3(.265,.634,.101));
       float grain=value-(lower?.244:textile==8.?.74:.57);
       float nearCloth=1.-smoothstep(2.4,8.,length(cameraPosition-point));
-      color*=.91+.121*variation+clamp(grain,-.32,.32)*nearCloth*.56;
+      color*=.933+.094*variation+clamp(grain,-.32,.32)*nearCloth*.39;
+      // Creases gather below the sleeve and from the outside of the knee.
+      float h=rest.y/form.x;
+      float foldAxis=lower?h-.291+.062*abs(rest.x):h-.788-.411*abs(rest.x);
+      float crease=(1.-smoothstep(.002,.018,abs(foldAxis)))*smoothstep(.08,.173,abs(rest.x));
+      color*=1.-.139*crease*nearCloth;
       if(lower){
         float fold=rest.y-form.y+.44*abs(rest.x)+.082*rest.z;
         float tension=1.-smoothstep(.015,.145,abs(fold));
@@ -430,18 +435,21 @@ const headFragment=/* glsl */`
       // This keeps the side of a cheek continuous with the temple.
       float features=max(nearEye,1.-smoothstep(.027,.083,abs(mouth)));
       float tint=smoothstep(.24,.69,dot(tex,vec3(.299,.587,.114)))*(1.-features);
-      c=mix(c,mix(tex,c,.286*tint),face);
+      c=mix(c,mix(tex,c,.37*tint),face);
+      // Keep the shadow under the nose local, even under backlighting.
+      float noseShadow=length(vec2(rest.x/.012,(rest.y-.046)/.004));
+      c*=mix(vec3(1.),vec3(.883,.739,.714),face*(1.-smoothstep(.34,1.22,noseShadow)));
       float jaw=smoothstep(-.012,.049,rest.y);
       c*=mix(vec3(.957,.88,.879),vec3(1.),jaw);
       float brow=smoothstep(.101,.141,rest.y);
       c*=mix(vec3(1.),vec3(.941,.877,.867),brow);
       float blush=exp(-233.*((abs(x)-.125)*(abs(x)-.125)+(eye-.077)*(eye-.077)));
       c+=vec3(.052,-.031,-.028)*(.51+effort.x)*blush;
-      gl_FragColor=lightInk(c,.614+.129*face);
+      gl_FragColor=lightInk(c,.454+.181*face);
       return;
     }else if(part>=3.&&part<6.){
       vec3 sampleHair=swatch(locks,hairSample,vec2(st.x,1.-st.y));
-      c=mix(mix(c,sampleHair,.683),hair,hairSample>6.5?.034:.134);
+      c=mix(mix(c,sampleHair,.534),hair,hairSample>6.5?.034:.134);
       float sheen=exp(-pow(abs(rest.y-.155)*49.,2.))*smoothstep(-.17,.72,normalize(n).z);
       c+=vec3(.052,.043,.039)*sheen;
       c*=.892+.116*smoothstep(.014,.143,rest.y);

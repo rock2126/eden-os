@@ -119,13 +119,21 @@ export function Pillows({room,floors=1}:{room?:string;floors?:number}){
       const {id,at}=pillows[i];
       if(local.distanceToSquared(at)>16*16||!room&&Math.abs(local.y-at.y)>2.68)continue;
       let weight=0;
+      let embrace=0;
       for(const p of livePedestrians.values()){
         if(p.lying&&(room?p.seatId===id:p.apartment===id)){
           weight=smoothstep(p.lying,.84,.986);
+          embrace=p.embrace??0;
           break;
         }
       }
       const slot=count++;
+      if(room){
+        rows[i].elements[12]=at.x+.156*embrace;
+        rows[i].elements[0]=1-.16*Math.abs(embrace);
+        batch.setMatrixAt(slot,rows[i]);
+        swapped=true;
+      }
       if(indices[slot]!==i){
         batch.setMatrixAt(slot,rows[i]);
         indices[slot]=i;

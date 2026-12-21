@@ -91,9 +91,9 @@ export function buildAnimalPose(kind:Species,seed:number){
     hinge(pose[0],undefined,0,y,0,pitch,.031*sin(phase*TAU)*gait,.033*cos(phase*TAU)*gait);
     pose[0].elements[13]+=bob-bend;
     const neck=forage*(m.long?1.786:1.358)+.058*gait*wave-.419*attention+.19*rest;
-    hinge(pose[1],pose[0],0,y,.295,neck,.162*sin(time*1.29)*forage);
+    hinge(pose[1],pose[0],0,y,m.tiger?.425:.295,neck,.162*sin(time*1.29)*forage);
     const look=.131*sin(time*.672)+.056*sin(time*2.78)+.356*attention;
-    hinge(pose[2],pose[1],0,height,z,-neck*.358+.092*cos(time*1.28)+.131*forage,
+    hinge(pose[2],pose[1],0,height,z,-neck*.358+(m.tiger?.19:0)+.092*cos(time*1.28)+.131*forage,
       look,gait*.033*sin(phase*TAU)+attention*.219);
     for(const sign of [-1,1]){
       const twitch=Math.max(0,sin(4.22*time+sign))**7;
@@ -104,7 +104,7 @@ export function buildAnimalPose(kind:Species,seed:number){
     for(let i=0;i<4;i++){
       const {a,b,c,d,start,knee,heel,end,reach}=legs[i];
       const front=i<2,sign=i%2===0?-1:1;
-      const cycle=(phase+(m.rabbit?(front?.29:0)+i%2*.041:((i%2===0?0:.5)+(front?0:.526))))%1;
+      const cycle=(phase+(m.rabbit?(front?.29:0)+i%2*.041:((i%2===0?0:.5)+(front?0:m.tiger?.724:.526))))%1;
       const stance=m.rabbit?.44:.609;
       const swing=Math.max(0,(cycle-stance)/(1-stance));
       const rise=sin(swing*PI)**2;
@@ -114,6 +114,10 @@ export function buildAnimalPose(kind:Species,seed:number){
       const floor=slope(s,ground,stepX,stepZ+.028);
       end.set(stepX,d.y+floor+gait*rise*(m.long?.096:.127)+s.leap+spring*.76,stepZ);
       start.copy(a).applyMatrix4(pose[0]);
+      if(m.tiger&&front){
+        start.z+=.24*dz;
+        start.y+=.026*gait*Math.cos(cycle*TAU);
+      }
       const span=direction.subVectors(end,start).length();
       direction.normalize();
       pole.set(.142*sign,0,front?-1:1);
@@ -150,7 +154,7 @@ export function buildAnimalPose(kind:Species,seed:number){
       const u=i/5;
       const wag=sin(time*(m.dog?7.94:2.535)-u*2.45);
       const upright=kind==="shiba"?1.174+u*2.92:m.tabby?1.14-.75*u*u:
-        m.fox?-.556+.597*u:m.tiger?-1.17+1.43*u:m.rabbit?.793:m.long?-.927:.363-.478*u;
+        m.fox?-.556+.597*u:m.tiger?-1.17+1.43*u:m.rabbit?.793:m.goat?.82+.29*u:m.long?-.927:.363-.478*u;
       const arch=lerp(upright,-.33,rest)+.11*wag;
       const arc=lerp(turn,wag*(m.dog?.676:.47)+rest*1.62,.427);
       turn=arc;

@@ -1,8 +1,9 @@
-import {Vector3} from "three";
+import {matchFrame} from "./match";
+import {MathUtils,Vector3} from "three";
 import {contacts,court,rallyDuration,toCity} from "./rally";
 import {sessionLength,interval,pauseAt,practicePosition,practiceTime,feedBounce,basketTime,nextBall} from "./session";
 
-export type Sound="racket"|"ground"|"sole"|"step"|"swing";
+export type Sound="racket"|"ground"|"sole"|"step"|"swing"|"highEffort"|"lowEffort";
 type Cue={time:number;kind:Sound;position:Vector3;level:number;rate:number};
 export const sampleRate=44100;
 
@@ -38,6 +39,24 @@ export function waveform(kind:Sound){
       case "step":
         x=.33*tap(91,49)+(.863*low+.217*air)*exp(-t*32);
         break;
+      case "highEffort":
+      case "lowEffort":{
+        // Voiced exhalation. A falling pitch excites the open vowel's
+        // formants, with a short breath at onset and a noisy release.
+        const high=kind==="highEffort";
+        const f=(high?223:127)*(1+.29*exp(-(((t-.073)*18)**2))-.86*t);
+        phase+=2*PI*f/sampleRate;
+        const open=sin(PI*Math.min(1,t/.285));
+        const env=Math.min(1,t*29)*open**.75;
+        for(let k=1;k<=20;k++){
+          const hz=k*f;
+          const peak=(center:number,width:number)=>exp(-(((hz-center)/width)**2));
+          x+=sin(k*phase)*(.53/k+.36*peak((high?810:669)*(.74+.26*open),135)+
+            .18*peak(high?1360:1080,160)+.07*peak(2740,225));
+        }
+        x=env*(x+.095*air)+low*.52*exp(-t*16);
+        break;
+      }
       case "swing":
         x=1.09*low*exp(-(((t-.091)*26)**2));
     }
@@ -53,16 +72,8 @@ export function waveform(kind:Sound){
 function timeline(){
   const list:Cue[]=[];
   const cue=(time:number,kind:Sound,at:Vector3,level:number,rate:number)=>
-    list.push({time:(time+sessionLength)%sessionLength,kind,position:toCity(at.clone()),level,rate});
-  for(let round=0;round<3;round++)for(const s of contacts){
-    const t=s.time+round*rallyDuration+(round===2?interval:0);
-    const pitch=(s.player?.942:1.043)+.041*Math.sin(s.i*15.15);
-    cue(t,"racket",s.impact,.721,pitch);
-    cue(t-.114,"swing",s.impact,.199,pitch);
-    cue(t+s.inAir,"ground",s.bounce,.429,pitch*.974);
-    cue(t-.194,s.i%3===0?"sole":"step",s.position,.163,pitch);
-    cue(t+.329,"step",s.position,.136,1.21-pitch*.15);
-  }
+    list.push({time:MathUtils.clamp(time,0,sessionLength),kind,position:toCity(at.clone()),level,rate});
+  cue(pauseAt+interval,"racket",contacts[0].impact,.46,1.03);
   cue(pauseAt,"racket",contacts[0].impact,.483,1.165);
   cue(pauseAt+basketTime,"ground",new Vector3(court.basketX,.965,court.basketZ),.246,1.296);
   const feed=nextBall(new Vector3(),feedBounce,practicePosition(0,practiceTime(pauseAt+feedBounce)));
@@ -83,6 +94,29 @@ function timeline(){
 let cues:Cue[]|undefined;
 export function soundsBetween(previous:number,now:number,play:(event:Cue)=>void){
   cues??=timeline();
+  // Work in play time, then restore the bench interval for each cue.
+  const span=3*rallyDuration;
+  let from=Math.max(0,previous-.36);
+  const lap=Math.floor(from/sessionLength);
+  from-=lap*interval+MathUtils.clamp(from-lap*sessionLength-pauseAt,0,interval);
+  for(let a=matchFrame(from).a;a.start<=now+.2;a=matchFrame(a.end).next!){
+    const offset=Math.floor(a.start/span)*interval+(a.start%span>=pauseAt?interval:0);
+    if(a.start+offset>now+.2)break;
+    for(const h of a.hits){
+      const {stroke:s,power}=h;
+      const pitch=(s.player?.94:1.04)+.048*Math.sin(h.at*12);
+      const cue=(dt:number,kind:Sound,at:Vector3,level:number,rate:number)=>{
+        const time=h.at+offset+dt;
+        if(time>previous&&time<=now)play({time,kind,position:toCity(at.clone()),level,rate});
+      };
+      cue(-.174,"sole",s.position,.15,pitch);
+      cue(-.114,"swing",h.impact,power?.36:.17,pitch);
+      if(power&&(h===a.hits[0]||Math.sin(h.at*4)>.12))cue(-.068,s.player?"lowEffort":"highEffort",s.position,.295,pitch);
+      cue(0,"racket",h.impact,power?.94:.63,pitch*(power?1.13:1));
+      cue(h.duration,"ground",h.bounce,.43,pitch*.97);
+      cue(.32,"step",s.position,.14,pitch);
+    }
+  }
   for(let lap=Math.floor(previous/sessionLength);lap<=Math.floor(now/sessionLength);lap++){
     const base=lap*sessionLength;
     for(const cue of cues){

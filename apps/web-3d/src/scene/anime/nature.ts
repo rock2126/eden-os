@@ -35,7 +35,7 @@ export const dens:Den[]=[
   {kind:"deer",site:"mountain",x:185,z:-189,scale:.834,rx:1.522,rz:1.609,pace:.856,linger:4.23,offset:5.9},
   {kind:"sheep",site:"mountain",x:89.637,z:-188.725,scale:.969,rx:2.484,rz:1.073,pace:.643,linger:5.192,offset:.53,watch:"pasture"},
   {kind:"sheep",site:"mountain",x:86.19,z:-191.19,scale:.881,rx:1.915,rz:.867,pace:.534,linger:5.946,offset:9.07},
-  {kind:"sheep",site:"mountain",x:93.853,z:-187.423,scale:.927,rx:1.391,rz:1.061,pace:.619,linger:7.412,offset:2.8},
+  {kind:"goat",site:"mountain",x:93.853,z:-187.423,scale:.927,rx:1.391,rz:1.061,pace:.619,linger:7.412,offset:2.8},
   {kind:"sheep",site:"mountain",x:87.234,z:-185.732,scale:.732,rx:1.673,rz:.952,pace:.564,linger:3.745,offset:8.144},
   {kind:"rabbit",site:"mountain",x:88.43,z:-193.431,scale:.298,rx:1.34,rz:.718,pace:.847,linger:3.36,offset:4},
   {kind:"bluebird",site:"meadow",x:82,z:32,scale:.402,rx:10.46,rz:5.316,pace:5.281,linger:4.441,offset:2.41,rise:14,watch:"birds"},

@@ -1,3 +1,4 @@
+import {embraceShift} from "./sharedRest";
 import {inDetailView} from "./detailCone";
 import {physicalLoad,inRain} from "./skinResponse";
 import {memo,Suspense,useEffect,useMemo,useRef,type MutableRefObject} from "react";
@@ -95,11 +96,11 @@ function Character({appearance,person,visitor,west,seatmate,uniform,citizen,task
       const h=rig.hips.position.y*appearance.height;
       const angle=reclining*Math.PI/2;
       posture.current.rotation.x=-angle;
-      posture.current.position.set(0,
-        THREE.MathUtils.lerp(h,(body?.seatHeight??.5)+.142,reclining)-Math.cos(angle)*h,Math.sin(angle)*h-(body?.seatId?.startsWith("hotel/")?.065:0)*reclining);
+      posture.current.position.set(embraceShift*(body?.embrace??0),
+        THREE.MathUtils.lerp(h,(body?.seatHeight??.5)+.142+.035*Math.abs(body?.embrace??0),reclining)-Math.cos(angle)*h,Math.sin(angle)*h-(body?.seatId?.startsWith("hotel/")?.065:0)*reclining);
     }
     if(reclining>.84&&posture.current?.parent&&d2<1640){
-      rig.pillow(posture.current.parent.matrixWorld,body?.seatHeight??.5,!!body?.seatId?.startsWith("hotel/"),reclining);
+      rig.pillow(posture.current.parent.matrixWorld,body?.seatHeight??.5,!!body?.seatId?.startsWith("hotel/"),reclining,body?.embrace);
     }
     if(d2<500||selected){
       const view=rig.vision.update();

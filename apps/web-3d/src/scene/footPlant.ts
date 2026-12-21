@@ -17,6 +17,7 @@ export interface Movement {
   footwell?:{height:number;ankleZ:number};
   steering?:number;
   lying?:number;
+  embrace?:number;
   speaking?:number;
   nod?:number;
   lean?:number;

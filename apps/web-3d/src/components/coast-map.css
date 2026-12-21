@@ -192,3 +192,4 @@
 .chart-wide .bay-friends i {width:35px;height:35px}
 .chart-wide .bay-friends small {font-size:11px}
 @media(max-height:670px){.bay-friends small {display:none}}
+.bay-friends .live-score {font:650 11px/1.55 system-ui;font-variant-numeric:tabular-nums;color:#e3ffac;white-space:normal}

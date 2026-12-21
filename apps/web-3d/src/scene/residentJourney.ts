@@ -1,3 +1,4 @@
+import {sharedRest} from "./sharedRest";
 import {deckPoint,fishingTrip,sailingTimes} from "./seamanship";
 import * as THREE from "three";
 import {
@@ -623,6 +624,9 @@ export class ResidentJourney {
     }else b.groundAt=undefined;
     b.indoors=!!(b.apartment||b.inHall||b.liftFloor!=null);
     if(this.phase!=="outside")b.effort=0;
+    const visit=this.target.visit;
+    const companion=visit?.companionId?livePedestrians.get(visit.companionId):undefined;
+    b.embrace=sharedRest(b,companion,visit?.booking?.side??0,dt);
     this.interact(dt,layout);
   }
 }

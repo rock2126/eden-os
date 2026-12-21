@@ -46,7 +46,7 @@ export function pillowContact(mesh:SkinnedMesh,scalp:BufferGeometry){
   }
   // The actor's parent frame is the mattress frame. The lower spine is
   // the hinge, leaving both the pelvis and the covered legs stationary.
-  return (bed:Matrix4,height:number,hotel:boolean,amount:number)=>{
+  return (bed:Matrix4,height:number,hotel:boolean,amount:number,embrace=0)=>{
     if(amount<=.84)return;
     if(!samples.length)prepare();
     const depth=pillowCenter(hotel),load=smoothstep(amount,.84,.986);
@@ -57,6 +57,7 @@ export function pillowContact(mesh:SkinnedMesh,scalp:BufferGeometry){
       let gap=Infinity,lever=0;
       for(const sample of samples){
         p.copy(sample).applyMatrix4(head.matrixWorld).applyMatrix4(base);
+        p.x=(p.x-embrace*.156)/(1-.16*Math.abs(embrace));
         if(p.y-height>.217+gap)continue;
         if(p.y>height+.3||p.z>-.36||abs(p.x)>.23||abs(p.z+depth)>.258)continue;
         const h=p.y-height-pillowHeight(p.x,p.z+depth,1,load);

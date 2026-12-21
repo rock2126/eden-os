@@ -1,5 +1,5 @@
 import {MathUtils,Vector3} from "three";
-import {playerFrame,rallyDuration,toCity} from "./rally";
+import {rallyDuration,toCity} from "./rally";
 import {practicePosition,practiceTime,interval,type Session} from "./session";
 
 export const shots={director:"自动",pair:"全场",mei:"Mei",shawn:"Shawn"};
@@ -87,15 +87,15 @@ export function courtCamera(t:number,portrait:boolean,aspect:number,
     const end=reverse?-1:1;
     const offset=portrait?.127:1.23;
     const k=end*offset*sin(t*.138);
-    const player=playerFrame(reverse?1:0,frame.stroke);
+    const player=practicePosition(reverse?1:0,frame);
     // A narrow viewport needs to travel with the near baseline. At
     // full width the fixed rail still has room for both doubles lanes.
     toCity(position.set((portrait?.946:.29)*player.x+k,portrait?4.126:3.763,-18.058*end));
     toCity(target.set((portrait?.565:.21)*player.x,(portrait?1.131:.669),-9.19*end));
   }else{
     const id=shot==="shawn"?1:0;
-    const p=playerFrame(id,frame.stroke);
-    const d=p.direction;
+    const p=practicePosition(id,frame);
+    const d=p.p.direction;
     const opening=cycle>22.347||cycle<2.93;
     let a=(id?.486:-.476)+.396*sin(t*.314);
     let close=smoothstep(sin(t*.455),.18,.954);

@@ -50,7 +50,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
   let phase=(seed%997)/997,gaze=0,velocity=0,lastYaw=NaN,turnSpeed=0;
   const pose:ArmPose={
     t:0,walk:0,run:0,read:0,talk:0,address:0,wave:0,tend:0,craft:0,carry:0,
-    sit:0,drive:0,steering:0,lab:false,computer:0,meal:0,sip:0,sleep:0,crate:0,haul:0,helm:0,signal:0
+    sit:0,drive:0,steering:0,lab:false,computer:0,meal:0,sip:0,sleep:0,embrace:0,crate:0,haul:0,helm:0,signal:0
   };
   function gait(time:number,dt:number,speed:number,activity:Activity,selected:boolean,
                 partnerAngle?:number,root?:Movement){
@@ -59,6 +59,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const sit=pose.sit=clamp(root?.sitting??0,0,1);
     const drive=pose.drive=clamp(root?.driving??0,0,1);
     const sleep=pose.sleep=clamp(root?.lying??0,0,1);
+    const embrace=pose.embrace=(root?.embrace??0)*sleep;
     const steering=pose.steering=root?.steering??0;
     const smooth=1-Math.exp(-dt*8);
     const yaw=root?.yaw??0;
@@ -112,14 +113,16 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
       sleep*.0064*Math.sin(t*(1.106+ease*.34));
     const walkPower=walk*(1-.57*turning);
     const pelvisYaw=sample[C.PelvisYaw]*walkPower*(1+.51*coastSway);
-    const pelvisRoll=sample[C.PelvisRoll]*walkPower*(.66+.68*coastSway);
-    const x=sample[C.Sway]*walkPower*(1+.59*coastSway)+.014*Math.sin(t*1.24)*idle*sway*free;
+    // A slow weight shift inclines the pelvis over the supporting foot.
+    const settle=activity==="idle"?idle*free*sway*Math.sin(.69*t+seed%7):0;
+    const pelvisRoll=.032*settle+sample[C.PelvisRoll]*walkPower*(.66+.68*coastSway);
+    const x=.026*settle+sample[C.Sway]*walkPower*(1+.59*coastSway)+.014*Math.sin(t*1.24)*idle*sway*free;
     const transition=Math.sin(sit*Math.PI);
     hips.position.set(x,restY,sample[C.Surge]*walkPower*.43+.028*transition);
     // Lead a step into a turn with the pelvis. Foot IK still uses the
     // planted sole and the spine counter-rotates to preserve the gaze.
     const pivotYaw=.044*turnSpeed*turning*free;
-    hips.rotation.set(-.078*sit,pelvisYaw+pivotYaw,pelvisRoll);
+    hips.rotation.set(-.078*sit,pelvisYaw+pivotYaw+.73*embrace,pelvisRoll);
     const distance=stride*scale.y/scale.z;
     const a=left.contact({frame:sample,phase,run,walk,distance,turn:turning,sit,drive,root});
     const b=right.contact({frame:other,phase:opposite,run,walk,distance,turn:turning,sit,drive,root});
@@ -143,11 +146,11 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const work=.086*read-.048*watching+typingLean*computer+bending*craft;
     const tired=activity==="rest"?.11:0;
     const bend=haul*(.21+.126*Math.cos(t*3.7))-.059*crate+.56*tend+.445*transition+.142*drive+.081*sit+work+tired;
-    const lean=(root?.lean??0)+(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188;
+    const lean=(root?.lean??0)+(.052+.15*run+sample[C.Lean])*walkPower+bend+breath+sleep*.188-.143*Math.abs(embrace);
     const chestYaw=sample[C.ChestYaw]*walkPower+.03*turnSpeed+
       watching*.079*Math.sin(.81*t)+(.019*sway*idle*free+.044*talk)*Math.sin(1.45*t)+.24*gaze-.042*steering+.12*haul*Math.sin(t*3.7);
-    const roll=sample[C.ChestRoll]*walkPower-.021*turnSpeed*walk;
-    const twist=chestYaw-pelvisYaw-pivotYaw;
+    const roll=-.026*settle+sample[C.ChestRoll]*walkPower-.021*turnSpeed*walk;
+    const twist=chestYaw-pelvisYaw-pivotYaw+.37*embrace;
     bones.Spine.rotation.set(lean*.52,twist*.52,(roll-pelvisRoll)*.75);
     bones.Spine1.rotation.set(lean*.32,twist*.23,(roll-pelvisRoll)*.2);
     bones.Spine2.rotation.set(lean*.16,twist*.25,(roll-pelvisRoll)*.05);
@@ -159,7 +162,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     }else pose.tablet=undefined;
     const turn=watching*.134*Math.sin(.81*t)+gaze-.78*chestYaw+sample[C.HeadYaw]*walkPower*.41+
       (pose.tablet?.turn??0)*read+(1-(kit?0:read)*.91)*sway*(.117*idle*free*Math.sin(.79*t)+.052*Math.sin(1.32*t)*(1-sleep))+
-      sleep*pillowSide*(.95+.05*Math.sin(.123*t));
+      sleep*pillowSide*(.95+.05*Math.sin(.123*t))*(1-Math.abs(embrace))+.26*embrace;
     const nod=root?.nod??0;
     const headPitch=.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
       (pose.tablet?.nod??.44)*read-.47*watching+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+

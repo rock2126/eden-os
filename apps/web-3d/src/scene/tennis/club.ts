@@ -1,7 +1,7 @@
 import {COMMUNITY_COURT as court,hasAutonomy,type AgentProfile} from "@eden/shared";
 import {distance,livePedestrians} from "../pedestrians";
-import {rallyDuration,type Player} from "./rally";
-import {practicePosition,practiceTime} from "./session";
+import {type Player} from "./rally";
+import {practicePosition,continuousPlay} from "./session";
 import type {ClubSession} from "./TennisClub";
 
 // Server bookings are mutual. An early arrival warms up on their own side,
@@ -38,7 +38,7 @@ export function advanceMatch(match:ClubSession,delta:number,storm:boolean){
   const step=Math.max(0,Math.min(.066,delta));
   if(!match.active)match.active=true;
   else match.time+=step;
-  const clock=practiceTime(match.time%rallyDuration);
+  const clock=continuousPlay(match.time);
   for(let i=0;i<2;i++){
     const b=poses[i]!;
     const actor=practicePosition(i as Player,clock);

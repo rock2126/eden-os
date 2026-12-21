@@ -1,3 +1,4 @@
+import {Scoreboard} from "./Scoreboard";
 import {BayNeighbours,OffCourt,watchPlayer} from "./BayNeighbours";
 import {playerLook} from "./intent";
 import {bayLife} from "./westLife";
@@ -15,9 +16,9 @@ import {useArt} from "../anime/Illustration";
 import {Clubhouse} from "./Clubhouse";
 import {Racket,TennisBall} from "./Equipment";
 import {createAthlete} from "./pose";
-import {court,ballRadius,rallyDuration,toCity,type Player} from "./rally";
+import {court,ballRadius,toCity,type Player} from "./rally";
 import {silenceCourt,soundFrame} from "./courtAudio";
-import {basketTime,drillBall,nextBall,practicePosition,practiceTime,release,returnSmile,tableBall} from "./session";
+import {basketTime,drillBall,nextBall,practicePosition,continuousPlay,practiceTime,release,returnSmile,tableBall} from "./session";
 import {contactMap} from "./surfaces";
 
 const {clamp,smoothstep}=THREE.MathUtils;
@@ -29,7 +30,7 @@ function worldPoint(p:THREE.Vector3,local:boolean){
   return toCity(p);
 }
 function playClock(t:number,club?:ClubSession){
-  if(club)return practiceTime(club.time%rallyDuration);
+  if(club)return continuousPlay(club.time);
   return bayLife.handoff??practiceTime(bayLife.ready?bayLife.time:t);
 }
 
@@ -136,7 +137,10 @@ export function Practice({club}:{club?:ClubSession}){
     last.current=bayLife.time;
     ball.current.visible=shade.current.visible=true;
     const p=drillBall(ball.current.position,session);
-    if(rest>basketTime){
+    if(session.match){
+      spare.current.visible=false;
+      ball.current.visible=shade.current.visible=p.y>=0;
+    }else if(rest>basketTime){
       nextBall(p,rest,practicePosition(0,session));
       spare.current.visible=false;
     }else{
@@ -173,8 +177,9 @@ export const TennisClub=memo(function TennisClub(){
   },-1.41);
   const active=!districtTour&&(near||touring);
   return <>
-    <group position={[court.x,court.y,court.z]} rotation={[0,PI/2,0]} name="西湾网球场">
+    <group position={[court.x,court.y,court.z]} rotation={[0,PI/2,0]} name="希望网球场">
       <Clubhouse distant={districtTour}/>
+      {!districtTour&&<Scoreboard/>}
       {active&&<Suspense fallback={null}><Practice/></Suspense>}
     </group>
     <BayNeighbours/>

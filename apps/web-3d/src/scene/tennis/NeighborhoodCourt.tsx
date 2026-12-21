@@ -1,3 +1,4 @@
+import {Scoreboard} from "./Scoreboard";
 import {Suspense,useMemo,useLayoutEffect,useRef} from "react";
 import {useFrame} from "@react-three/fiber";
 import {COMMUNITY_COURT as c} from "@eden/shared";
@@ -42,6 +43,7 @@ export function NeighborhoodCourt(){
     <StreetDetail x={c.x} z={c.z} range={172}>
       <group position={[c.x,c.y,c.z]} rotation-y={Math.PI*.5}>
         <Clubhouse/>
+        {match&&<Scoreboard club={match}/>}
         {match&&<Suspense fallback={null}><Practice key={key} club={match}/></Suspense>}
       </group>
     </StreetDetail>
