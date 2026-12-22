@@ -64,6 +64,19 @@ function changeover(frame:Session,portrait:boolean,aspect:number,
   }
 }
 
+// Keep the baseline and the ball's approach in view, with the two
+// receivers on opposite sides of the frame across a cut. Keep the
+// same shoulder when circling back to the bench.
+export function playerCamera(frame:Session,id:0|1,aspect:number,eye:Vector3,aim:Vector3){
+  const player=practicePosition(id,frame);
+  const {yaw,x,z,blend}=player;
+  const lead=lerp(.11,.86,smoothstep(aspect,.78,1.72))*(1-blend);
+  const arc=yaw+(id?1:-1)*lerp(1.041,.493,blend);
+  const r=lerp(MathUtils.clamp(2.546/aspect,3.62,5.09),3.26,blend);
+  toCity(aim.set(x+sin(yaw)*lead,lerp(.949,.749,blend),z+cos(yaw)*lead));
+  toCity(eye.set(x+sin(arc)*r,lerp(1.67,1.061,blend),z+cos(arc)*r));
+}
+
 export function courtCamera(t:number,portrait:boolean,aspect:number,
   position:Vector3,target:Vector3,lens:TennisLens){
   const frame=practiceTime(t);

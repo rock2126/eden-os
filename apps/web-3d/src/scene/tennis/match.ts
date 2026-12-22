@@ -1,5 +1,5 @@
 import {MathUtils,Vector3} from "three";
-import {after,ballRadius,contacts,court,playerFrame,rallyDuration,tennisBall,type Player,type Stroke} from "./rally";
+import {after,ballRadius,contacts,court,playerFrame,playerStride,rallyDuration,tennisBall,type Player,type Stroke} from "./rally";
 
 type Pair=[number,number];
 export type Score={games:Pair;points:Pair;server:Player;second:boolean;winner?:Player};
@@ -32,6 +32,23 @@ type Hit={at:number;stroke:Stroke;bounce:Vector3;duration:number;power:boolean;l
 type Attempt={before:Score;score:Score;start:number;end:number;hits:Hit[];result:string;finish:number};
 const span=3*rallyDuration;
 const attempts:Attempt[]=[];
+
+// Store each player's moves in real match time. A change in service
+// placement must move the footprint too, not just slide the root sideways.
+type Move={at:number;stroke:Stroke;ready:boolean};
+const moves:[Move[],Move[]]=[[],[]];
+function move(at:number,stroke:Stroke,ready=false,dx=0){
+  if(dx){
+    const position=stroke.position.clone(),impact=stroke.impact.clone();
+    position.x+=dx;impact.x+=dx;
+    stroke={...stroke,position,impact};
+  }
+  moves[stroke.player].push({at,stroke,ready});
+}
+// Keep the initial receiver on the registered start spot for both courts.
+const receiver=playerFrame(1,0);
+const waiting={...receiver.next,position:new Vector3(receiver.x,0,receiver.z)};
+export const waitingReceiver={...playerStride(waiting,waiting,0,2),phase:1.2};
 let score=opening(),seed=7813,length=0;
 function random(){
   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
@@ -40,6 +57,7 @@ function random(){
 // Keep a seekable event log in playing seconds. A bench break, camera
 // cut or frame drop cannot resample a result or count the point twice.
 function block(){
+  if(!length)move(0,waiting,true);
   const limit=length+(length===0||Math.abs(length/span-Math.round(length/span))<.00001?2:1)*rallyDuration;
   let at=length===0?0:length+2;
   while(at<limit-2.8){
@@ -47,7 +65,8 @@ function block(){
     const before=score;
     const sign=box(score),server=score.server;
     const serve=contacts[server?(sign<0?1:5):(sign>0?0:2)];
-    const wide=random()<.48,fault=random()<(score.second?.13:.24);
+    // The opening ball goes down the middle while the receiver is still at centre.
+    const wide=random()<.48&&at>0,fault=random()<(score.second?.13:.24);
     const bounce=new Vector3(sign*(wide?3.12:.32),ballRadius,serve.direction*(fault?7.23:5.86));
     const ace=!fault&&random()<(score.second?.044:.18);
     const hits:Hit[]=[];
@@ -76,10 +95,20 @@ function block(){
     const out=!serviceIn(score,bounce);
     const end=out?at+hits[0].duration:t+.21;
     if(end>limit-1.4)break;
+    for(const h of hits)move(h.at,h.stroke,false,h.impact.x-h.stroke.impact.x);
+    // Reach the missed ball late, without a ghost return or a frozen
+    // strike while the next point is being prepared.
+    const miss=after(last.stroke);
+    move(t,miss,true,miss.hand*miss.direction*.57);
     score=award(score,out?"fault":last.stroke.player);
     attempts.push({start:at,end,hits,before,score,finish:t,
       result:out?(before.second?"双误":"一发出界"):unreturned?"ACE · "+hits[0].label:"接球失误"});
     at=end+(score.winner!==undefined?5.5:before.games!==score.games?3.6:2.32);
+  }
+  // A changeover starts and ends with Mei feeding the basket.
+  if(Math.abs(limit/span-Math.round(limit/span))>.001){
+    move(limit,contacts[0]);
+    move(limit,waiting,true);
   }
   length=limit;
 }
@@ -107,40 +136,25 @@ export function matchFrame(time:number){
 }
 export type MatchFrame=ReturnType<typeof matchFrame>;
 
-// Move into position for the next serve without playing the intervening
-// strokes from the motion library. Pull the receiver away on a miss.
 export function matchPlayer(id:Player,f:MatchFrame){
-  const {t,a,next,stroke}=f;
-  const p=playerFrame(id,stroke);
-  const first=a.hits[0],second=a.hits[1];
-  // Keep plant() in the local coordinates of the sampled step. Translating
-  // the pelvis without translating the foot targets collapses both knees.
-  let x=p.x;
-  if(second&&id===second.stroke.player){
-    const offset=second.impact.x-second.stroke.impact.x;
-    const rise=MathUtils.smoothstep(t,first.at,second.at-.13);
-    const fall=MathUtils.smoothstep(t,second.at+.19,second.at+1.89);
-    x+=offset*rise*(1-fall);
+  const track=moves[id],t=f.t;
+  let lo=0,hi=track.length;
+  while(lo+1<hi){
+    const mid=(lo+hi)>>1;
+    if(track[mid].at<=t)lo=mid;else hi=mid;
   }
-  const missing=opponent(f.hit.stroke.player)===id;
-  if(missing)x+=.73*p.direction*MathUtils.smoothstep(t,a.finish-.4,a.finish);
-  if(t<a.finish)return {p,x,z:p.z};
-  const boundary=(Math.floor((a.start+.00001)/span)+(a.start%span<2*rallyDuration?2/3:1))*span;
-  if(t>=boundary-.000001&&next){
-    if(t-boundary<.68){const p=playerFrame(id,t-boundary);return {p,x:p.x,z:p.z}}
-    const q=playerFrame(id,next.hits[0].stroke.time+Math.max(-.86,t-next.start));
-    const start=playerFrame(id,.68);
-    const k=MathUtils.smoothstep(t,boundary+.68,next.start-.35);
-    return {p:q,x:MathUtils.lerp(start.x,q.x,k),z:MathUtils.lerp(start.z,q.z,k)};
+  const a=track[lo],b=track[lo+1];
+  const p=playerStride(a.stroke,b.stroke,t-a.at,b.at-t);
+  // Wind back only for a real contact. Even at the short opening
+  // return, let the incoming stroke reach its own ready key smoothly.
+  if(a.ready){
+    p.swing=b.stroke;
+    p.phase=b.ready?-1.2:-p.until;
+  }else if(b.ready){
+    p.swing=a.stroke;
+    p.phase=p.since;
   }
-  const until=Math.min(next?.start??Infinity,boundary);
-  const target=until===boundary?0:next!.hits[0].stroke.time;
-  const k=MathUtils.smoothstep(t,a.finish+.14,until-.28);
-  const q=playerFrame(id,target+Math.max(-.86,t-until));
-  const pose=k<.5?p:q;
-  x=MathUtils.lerp(x,q.x,k);
-  const z=MathUtils.lerp(p.z,q.z,k);
-  return {p:{...pose,phase:k<.5?Math.min(1,pose.phase+t-a.finish):pose.phase},x,z};
+  return {p,x:p.x,z:p.z};
 }
 
 export function matchBall(out:Vector3,f:MatchFrame){

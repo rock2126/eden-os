@@ -1,6 +1,6 @@
 import {forehand,backhand} from "./strokes";
 import {MathUtils,Vector3} from "three";
-import type {PlayerFrame} from "./rally";
+import {stridePath,type PlayerFrame} from "./rally";
 const {clamp,lerp,smoothstep}=MathUtils;
 const {cos,sin,PI}=Math;
 const power=(x:number,center:number,width:number)=>Math.exp(-(((x-center)/width)**2));
@@ -9,24 +9,15 @@ export interface Step {
   x:number;z:number;lift:number;yaw:number;pitch:number;
 }
 export function pathAt(p:PlayerFrame,u:number){
-  const {prior,next,direction}=p;
-  const weight=smoothstep(u,0,1),free=Math.sin(PI*weight);
-  const x=lerp(prior.position.x,next.position.x,weight)-
-    .51*free*free*clamp((prior.position.x+next.position.x)*.5,-1.72,1.72);
-  const z=lerp(prior.position.z,next.position.z,weight)+direction*free*.146;
-  return {x,z};
+  return stridePath(p.prior,p.next,smoothstep(u,0,1));
 }
 
 // A step changes ONE foot's position. Sample the court coordinate of
 // each support rather than sliding two ankle bones below a moving pelvis.
 export function plant(p:PlayerFrame,side:number):Step{
-  const {direction:d,since,until,prior,next}=p;
-  const travel=d*(next.position.x-prior.position.x);
-  const recovery=Math.abs(clamp((prior.position.x+next.position.x)*.5,-1.72,1.72));
-  const count=2*Math.max(2,Math.ceil((Math.abs(travel)+1.56*recovery+.57)/.731));
-  const step=(since+until-.393)/count;
-  const u=clamp((since-.17)/step,0,count);
-  const first=travel>0?1:-1;
+  const {direction:d,prior,next,steps:count}=p;
+  const u=p.travel*count;
+  const first=d*(next.position.x-prior.position.x)>0?1:-1;
   const start=side===first?0:1;
   const index=Math.min(count-2+start,Math.max(start,start+Math.floor((u-start)/2)*2));
   const f=clamp(u-index,0,1),weight=smoothstep(f,0,1);
@@ -37,7 +28,7 @@ export function plant(p:PlayerFrame,side:number):Step{
     const l=1-smoothstep(t,0,.451),r=smoothstep(t,.566,1);
     const lead=l*prior.hand+r*next.hand;
     const span=Math.abs(pathAt(p,t+.5/count).x-pathAt(p,t-.5/count).x);
-    const wide=clamp(.066+span*.528,.246-.087*sin(PI*t),.327);
+    const wide=clamp(.116+span*.51,.246-.051*sin(PI*t),.375);
     return {
       x:q.x+d*side*wide,
       z:q.z+d*(side*lead*.167+.023*side),

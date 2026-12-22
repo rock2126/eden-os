@@ -1,3 +1,4 @@
+import {playerCamera} from "./tennis/broadcast";
 import {guestFocus} from "./shoreStroll";
 import {awayFromCourt,followNeighbour,focusNeighbour,practiceClock,clearRoom} from "./tennis/lifeCamera";
 import {animalCamera,animalPoint,clearHabitat,grounds} from "./anime/nature";
@@ -104,12 +105,7 @@ export function liveFrame(id:ScenicView,t:number,weather:MacroWeather,night:bool
       if(awayFromCourt())return followNeighbour(eye,aim,lens,aspect);
       const s=practiceTime(practiceClock(t));
       if(lens.selected==="mei"||lens.selected==="shawn"){
-        const side=lens.selected==="mei"?0:1;
-        const player=practicePosition(side,s);
-        toCity(aim.set(player.x,1.084-.335*player.blend,player.z));
-        const theta=player.yaw+Math.PI*.5+(side?.493:-.493);
-        eye.set(aim.x+sin(theta)*3.26,aim.y+(side?.24:.091),aim.z+cos(theta)*3.26);
-        return;
+        return playerCamera(s,lens.selected==="mei"?0:1,aspect,eye,aim);
       }
       // Keep both baselines in frame, then walk in along the sideline on
       // the changeover as the players go to the bench.
@@ -139,10 +135,25 @@ export function liveFrame(id:ScenicView,t:number,weather:MacroWeather,night:bool
       return;
     case "fishing":{
       const {boat,ops}=fishingTrip;
-      const angle=boat.yaw+.921+.29*sin(t*.125);
-      const radius=(portrait?14.32:9.894)+1.33*ops.down;
-      aim.set(boat.x,boat.y+1.68,boat.z);
-      eye.set(aim.x+sin(angle)*radius,boat.y+4.83+ops.down*1.633,aim.z+cos(angle)*radius);
+      // Look across the working deck rather than through the wheelhouse.
+      // Follow the lines continuously as they spool out astern.
+      const {down:net,deploy}=ops;
+      const narrow=clamp((1.54-aspect)/1.06,0,1);
+      const angle=boat.yaw+1.709+.128*sin(t*.24)*(1-net*narrow)+(.39+.75*narrow)*net;
+      const radius=6.73+5.34*narrow+deploy*(.86+1.22*narrow)+3.48*net;
+      const lead=-.286-(.91+1.95*narrow)*deploy-(3.29-1.5*narrow)*net;
+      aim.set(boat.x+sin(boat.yaw)*lead,boat.y+1.59-1.94*net,boat.z+cos(boat.yaw)*lead);
+      eye.set(aim.x+sin(angle)*radius,boat.y+3.376+net*(2.27+5*narrow),aim.z+cos(angle)*radius);
+      // The outer freight yards start at Z=74. Rise over the working
+      // deck as the camera nears the stacks, preserving subject distance.
+      const overshoot=eye.z-75;
+      if(overshoot>0){
+        const safe=75+3*overshoot/(3+overshoot);
+        const scale=(safe-aim.z)/(eye.z-aim.z);
+        eye.x=MathUtils.lerp(aim.x,eye.x,scale);
+        eye.z=safe;
+        eye.y=aim.y+Math.sqrt((eye.y-aim.y)**2+radius**2*(1-scale**2));
+      }
       return;
     }
     case "canal":
@@ -196,21 +207,26 @@ export class Arrival {
   private height=0;
   private elapsed=0;
   private duration=0;
-  begin(eye:Vector3,aim:Vector3,destination:Vector3){
+  private acrossCourt=false;
+  begin(eye:Vector3,aim:Vector3,destination:Vector3,exchange=false){
     this.from.copy(eye);
     this.look.copy(aim);
     const distance=eye.distanceTo(destination);
-    this.height=clamp((distance-14)*.298,0,123);
+    this.acrossCourt=exchange&&distance>13&&distance<33;
+    this.height=this.acrossCourt?15.85:clamp((distance-14)*.298,0,123);
     this.elapsed=0;
-    this.duration=clamp(.428+distance*.0028,.437,1.282);
+    this.duration=this.acrossCourt?1.67:clamp(.428+distance*.0028,.437,1.282);
   }
   advance(dt:number,eye:Vector3,aim:Vector3,goal:Vector3,focus:Vector3){
     this.elapsed+=dt;
     if(this.elapsed>=this.duration)return false;
     const progress=smoothstep(this.elapsed,0,this.duration);
-    const height=4*progress*(1-progress)*this.height;
+    const arc=4*progress*(1-progress);
     eye.lerpVectors(this.from,goal,progress);
-    eye.y+=height;
+    eye.y+=arc*this.height;
+    // A low straight flight crosses empty service boxes. Open out to
+    // the sideline so the rally stays in frame during a change of player.
+    if(this.acrossCourt)eye.z+=arc*8.73;
     aim.lerpVectors(this.look,focus,progress);
     return true;
   }

@@ -12,7 +12,8 @@ import {coast} from "../src/scene/anime/shore";
 import {sandSeats} from "../src/scene/coastLayout";
 import {coastWardrobe} from "../src/scene/coastMotion";
 import {beachLife} from "../src/scene/shoreStroll";
-import {bottleWidth,nozzle} from "../src/scene/suncare";
+import {lowerLip,lipHeight,lipRadius,positionCup} from "../src/scene/drink";
+import {bookTray,bottleWidth,chair,chairPose,cupTray,nozzle} from "../src/scene/suncare";
 
 beforeAll(()=>{coast(new Forms(),new Forms(),new Forms())});
 
@@ -109,4 +110,120 @@ it.each(sandSeats)("checks wrist motion and dispenser contact through pickup, sq
   expect(curl,"finger flexion under pressure").toBeGreaterThan(.002);
   expect(turn,"wrist rotation per 60 Hz frame").toBeLessThan(Math.PI/20);
   expect(bend,"forearm to knuckles").toBeLessThan(75*Math.PI/180);
+});
+
+it.each(sandSeats)("keeps $name supported and returns each prop to its tray without a jump",async seat=>{
+  const rig=await guest(seat.name),life=beachLife(seat.name),b=life.current;
+  const base=new Group(),cup=new Group();
+  base.add(rig.root,cup);
+  const bone=name=>rig.body.skeleton.getBoneByName(name);
+  const arms=["Left","Right"].map(side=>({
+    elbow:bone(side+"ForeArm"),hand:bone(side+"Hand"),middle:bone(side+"HandMiddle1"),
+    previous:new Vector3(),lastWrist:new Quaternion()
+  }));
+  const p=new Vector3(),q=new Vector3(),w=new Vector3(),rotation=new Quaternion();
+  const rim=new Vector3(0,lipHeight,-lipRadius);
+  const dt=1/60;
+  const legs=[];
+  const {skinIndex}=rig.body.geometry.attributes;
+  for(let i=0;i<skinIndex.count;i++){
+    if(/(Leg|Foot)$/.test(rig.body.skeleton.bones[skinIndex.getX(i)].name))legs.push(i);
+  }
+  let maxTurn=0,maxSlide=0,maxBend=0,frames=0,handovers=0,drinking=0;
+  let closest=Infinity,heel=Infinity,stow=0,miss=0,bow=0,held=false;
+  for(let i=0;i<90*60;i++){
+    life.tick(dt);
+    if(b.sitting!==1){if(frames)break;continue}
+    rig.gait(b.clock,dt,0,b.activity,false,undefined,b);
+    base.position.set(0,.001-b.seatHeight,0);
+    base.updateMatrixWorld(true);
+    for(const {elbow,hand,middle,previous,lastWrist} of arms){
+      hand.getWorldQuaternion(rotation);
+      elbow.getWorldPosition(p);
+      if(frames){
+        maxTurn=Math.max(maxTurn,rotation.angleTo(lastWrist));
+        maxSlide=Math.max(maxSlide,p.distanceTo(previous));
+      }
+      previous.copy(p);lastWrist.copy(rotation);
+      hand.getWorldPosition(w);
+      maxBend=Math.max(maxBend,middle.getWorldPosition(q).sub(w).angleTo(w.sub(p)));
+    }
+    const {tray}=b;
+    if(tray){
+      const reader=seat.name==="lagoon";
+      const {tablet,sip}=rig.gait.pose;
+      if(!reader)positionCup(cup,rig.knuckle,sip);
+      if(held!==(tray.carry>0)){
+        const place=reader?bookTray:cupTray;
+        const actual=reader?tablet.center:cup.position;
+        stow=Math.max(stow,actual.distanceTo(p.set(place.x,place.y+b.seatHeight,place.z)));
+        handovers++;
+      }
+      held=tray.carry>0;
+      if(!reader&&sip===1){
+        drinking++;
+        miss=Math.max(miss,cup.localToWorld(p.copy(rim)).distanceTo(rig.head.localToWorld(lowerLip())));
+      }
+    }
+    if(b.lounge>0){
+      const {extension,lift}=chairPose(b.lounge);
+      if(extension>.008&&(b.lounge<1||heel===Infinity)){
+        for(const id of legs){
+          rig.body.getVertexPosition(id,p).applyMatrix4(rig.body.matrixWorld);
+          if(p.z<chair.front||p.z>chair.front+(chair.reach-chair.front)*extension)continue;
+          closest=Math.min(closest,p.y-lift);
+          if(extension===1&&b.lounge===1&&p.z>.6)heel=Math.min(heel,p.y-lift);
+        }
+      }
+      if(b.lounge===1){
+        bow=Math.max(bow,Math.abs(bone("LeftLeg").getWorldPosition(p).x-bone("LeftFoot").getWorldPosition(q).x));
+      }
+    }
+    frames++;
+  }
+  rig.dispose();
+  expect(frames).toBeGreaterThan(1100);
+  expect(handovers).toBe(2);
+  expect(stow).toBeLessThan(.004);
+  if(seat.name==="coral"){
+    expect(drinking).toBeGreaterThan(10);
+    expect(miss).toBeLessThan(.001);
+  }
+  expect(closest).toBeGreaterThan(-.006);
+  expect(heel).toBeLessThan(.01);
+  expect(bow).toBeLessThan(.034);
+  expect(maxSlide).toBeLessThan(.036);
+  expect(maxTurn).toBeLessThan(.30);
+  expect(maxBend).toBeLessThan(1.4);
+});
+
+it.each(sandSeats)("turns $name by stepping around a planted foot before sitting",async seat=>{
+  const life=beachLife(seat.name),b=life.current,rig=await guest(seat.name);
+  const parent=new Group().add(rig.root);
+  const feet=["LeftFoot","RightFoot"].map(name=>rig.body.skeleton.getBoneByName(name));
+  const prev=feet.map(()=>new Vector3()),pos=new Vector3();
+  let frames=0,slide=0;
+  const lift=[0,0];
+  for(let i=0;i<100*60;i++){
+    life.tick(1/60);
+    if(b.sitting)break;
+    if(b.chairTurn==null)continue;
+    parent.position.set(b.x,b.y,b.z);
+    parent.rotation.y=b.yaw;
+    rig.gait(b.clock,1/60,0,b.activity,false,undefined,b);
+    parent.updateMatrixWorld(true);
+    let planted=Infinity;
+    feet.forEach((foot,j)=>{
+      foot.getWorldPosition(pos);
+      lift[j]=Math.max(lift[j],pos.y-b.y);
+      planted=Math.min(planted,Math.hypot(prev[j].x-pos.x,prev[j].z-pos.z));
+      prev[j].copy(pos);
+    });
+    if(b.chairTurn>.1)slide=Math.max(slide,planted);
+    frames++;
+  }
+  rig.dispose();
+  expect(frames).toBeGreaterThan(90);
+  expect(Math.min(...lift)).toBeGreaterThan(.122);
+  expect(slide).toBeLessThan(.004);
 });

@@ -1,3 +1,4 @@
+import {matchBall,type MatchFrame} from "./match";
 import {Bone,Euler,MathUtils,Matrix4,Object3D,Quaternion,SkinnedMesh,Vector3} from "three";
 import {readSole,type Bones} from "../footPlant";
 import {softMinimum,type createGait} from "../residentMotion";
@@ -174,7 +175,7 @@ export function createAthlete(mesh:SkinnedMesh){
   const left=leg(mesh,bones,1),right=leg(mesh,bones,-1);
   const racketHand=arm(bones,-1),support=arm(bones,1);
   const eyes=xyz(),tip=xyz(),footL=left.target,footR=right.target;
-  function pose(p:PlayerFrame,racket:Object3D){
+  function pose(p:PlayerFrame,racket:Object3D,match?:MatchFrame){
     const t=p.phase;
     const body=strokeShape(p);
     const swing=swingAt(p,scale);
@@ -193,18 +194,37 @@ export function createAthlete(mesh:SkinnedMesh){
     const chest=rotation(lean+.38*load-.138*high,turn-(swing.back?.19:0)*high,-shift*.43);
     const unit=new Quaternion().slerp(inverse(hips.quaternion).multiply(chest),1/3);
     for(const b of [Spine,Spine1,Spine2])b.quaternion.copy(unit);
-    const focus=pointAt(eyes,p.swing.time+Math.min(t,-.054));
-    const track=pointAt(xyz(),p.swing.time+t-.043);
-    focus.lerp(track,smoothstep(t,.054,.319));
-    const distance=Math.max(.75,p.direction*(focus.z-p.z));
-    const dx=p.direction*(focus.x-p.x);
+    // Watch the actual serve and return, including a wide miss. Hold
+    // the contact through the first moments of the follow-through.
+    let tracking=1;
+    if(match){
+      if(!matchBall(eyes,match)){
+        tracking=0;
+        eyes.set(p.x,1.42,-p.z);
+      }else if(match.last){
+        tracking=1-smoothstep(match.t-match.a.end,-.178,.18);
+        if(match.next&&match.done)tracking+=smoothstep(match.t-match.next.start,-.66,-.345);
+      }
+      if(t>0&&t<.32)eyes.lerp(p.swing.impact,1-smoothstep(t,.043,.32));
+    }else{
+      pointAt(eyes,p.swing.time+Math.min(t,-.054));
+      eyes.lerp(pointAt(xyz(),p.swing.time+t-.043),smoothstep(t,.054,.319));
+    }
+    const distance=Math.max(.92,p.direction*(eyes.z-p.z));
+    eyes.x=lerp(p.x,eyes.x,tracking);
+    eyes.y=lerp(rest+.521,eyes.y,tracking);
+    eyes.z=p.z+p.direction*distance;
+    const dx=p.direction*(eyes.x-p.x);
     const yaw=clamp(Math.atan2(dx,distance),turn-1.19,turn+1.19);
-    const tilt=clamp(Math.atan2(rest+.521-focus.y,Math.hypot(distance,dx)),-.215,.482);
+    const tilt=clamp(Math.atan2(rest+.521-eyes.y,Math.hypot(distance,dx)),-.215,.482);
     const head=rotation(tilt,yaw,-.028*turn);
     Neck.quaternion.identity().slerp(inverse(chest).multiply(head),.42);
     Head.quaternion.copy(inverse(Neck.quaternion)).multiply(inverse(chest)).multiply(head);
 
     const {grip,axis,normal,back,blend}=swing;
+    // Let the ready racket follow the chest on a wide recovery step.
+    // Holding it fixed in world height hyperextends the supporting wrist.
+    grip.y+=(hips.position.y-desired)*blend;
     const held=racketHand(grip,axis,normal,chest,1,grip,swing.roll,swing.drive);
     racket.position.copy(held);
     racket.quaternion.copy(basis(axis,normal));
@@ -231,7 +251,7 @@ export function createAthlete(mesh:SkinnedMesh){
     const {p,x,z,yaw,sit,speed,attention,voice,blend}=actor;
     const t=clock.rest,id=p.id;
     if(blend<1){
-      pose(p,racket);
+      pose(p,racket,clock.match);
       if(!blend){
         // A hidden tab or an offscreen update can skip the entire
         // walk from the bench. Do not carry the seat into a lunge.

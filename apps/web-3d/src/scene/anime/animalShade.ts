@@ -42,6 +42,12 @@ export function animalShade(capacity:number){
       const cs=Math.cos(yaw),sn=Math.sin(yaw);
       stamp(x,z,.732*scale,(bird?1.07:1.766)*scale,.435*fade,cs,sn,ground,top);
       if(!near||height>.19*scale)return;
+      if(bird)for(const sign of [-1,1]){
+        pad.set(sign*.05,.006,.081).applyMatrix4(pose[sign<0?11:12]);
+        const px=x+(cs*pad.x+sn*pad.z)*scale,pz=z+(cs*pad.z-sn*pad.x)*scale;
+        const contact=1-MathUtils.smoothstep(height/scale+pad.y,.007,.09);
+        stamp(px,pz,.109*scale,.153*scale,.62*contact,cs,sn,ground,top);
+      }
       for(let i=0;i<paws.length;i++){
         const [side,,axis]=paws[i];
         pad.set(side,0,axis+.031).applyMatrix4(pose[8+i*4]);

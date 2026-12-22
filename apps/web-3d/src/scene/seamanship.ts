@@ -82,8 +82,18 @@ export function operations(t:number){
   const down=smoothstep(t,T.set,T.tow)*(1-smoothstep(t,T.haul,T.home));
   const haul=smoothstep(t,T.haul,T.haul+1)*(1-smoothstep(t,T.home-1,T.home));
   const rope=smoothstep(t,T.set,T.set+1)*(1-smoothstep(t,T.tow-1,T.tow))+haul;
+  const deploy=smoothstep(t,T.set,T.set+3)*(1-smoothstep(t,T.home-2,T.home));
   const gangway=1-smoothstep(t,T.leave-4,T.leave-1)+smoothstep(t,T.land,T.unload);
-  return {phase,down,haul,rope,gangway};
+  // Before departure, test the lines while the net remains stowed, then
+  // turn to signal the pier crew. Keep clear of the boarding gangway.
+  const testing=smoothstep(t,.23,.71)*(1-smoothstep(t,6.05,6.58));
+  const handling=Math.max(testing,rope);
+  const quay=smoothstep(t,7,9.43)*(1-smoothstep(t,14,16.43));
+  const receiving=smoothstep(t,111,115)*(1-smoothstep(t,127,131));
+  const bearing=Math.PI-.263+1.64*quay-1.71*receiving;
+  const signal=t>9.55&&t<13.14||t>64&&t<T.haul||t>=T.land&&t<122;
+  const watch:"haul"|"signal"|"idle"=handling>.032?"haul":signal?"signal":"idle";
+  return {phase,down,haul,rope,gangway,handling,bearing,watch,deploy};
 }
 
 const offset=new THREE.Vector3(),orientation=new THREE.Euler();
@@ -95,6 +105,7 @@ export function deckPoint(h:Hull,x:number,z:number,height=TRAWLER.deck){
 export class FishingTrip {
   readonly boat=hull(berth.x,berth.z);
   elapsed=0;
+  helm=0;
   ops=operations(0);
   guest?:string;
   weather:MacroWeather="clear";
@@ -117,10 +128,18 @@ export class FishingTrip {
     }
     this.ops=operations(this.elapsed);
     if(this.weatherHold)this.ops.phase="台风停航";
+    const yaw=this.boat.yaw;
     trawlerPosition(this.boat,this.elapsed,time,weather);
+    if(dt>0){
+      // Use the short turn across ±π. The helm returns to centre when
+      // running straight or moored, independently of the wave motion.
+      const change=this.boat.yaw-yaw;
+      const rate=Math.atan2(Math.sin(change),Math.cos(change))/dt;
+      this.helm=lerp(this.helm,-.68*Math.tanh(rate*1.84),1-Math.exp(-dt*4.8));
+    }
   }
   reset(){
-    this.elapsed=0;this.guest=undefined;
+    this.elapsed=0;this.helm=0;this.guest=undefined;
     this.update(0,0,"clear");
   }
   get landing(){return deckPoint(this.boat,-1.164,FISH_PIER.z-berth.z);}

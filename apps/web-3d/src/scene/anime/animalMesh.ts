@@ -29,7 +29,7 @@ const vertex=/* glsl */`
   attribute float joint,torsoWeight;
   attribute vec4 paint;
   varying vec3 rest;
-  varying float tail;
+  varying float tail,limb;
   uniform mat4 pose[28];
   uniform vec3 sunward;
   varying vec4 ink;
@@ -45,6 +45,7 @@ const vertex=/* glsl */`
     mat4 m=modelMatrix*local;
     rest=position;
     tail=joint>=21.&&joint<=26.?1.-uv.y:0.;
+    limb=joint>=5.&&joint<=20.?1.-torsoWeight:0.;
     pt=(m*vec4(position,1.)).xyz;
     n=normalize(mat3(m)*normal);
     ink=paint;
@@ -95,6 +96,32 @@ const fragment=/* glsl */`
     }
     vec4 profile=texture2D(profiles,clamp(vec2(uv.x,1.-uv.y),.003,.997));
     return mix(base,profile.rgb,.879*weight*smoothstep(.352,.96,profile.a));
+  }
+  // Follow the illustration's knee, hock and toe instead of continuing
+  // the belly UVs down the leg. Both sides share the unobscured limbs.
+  vec3 legCoat(float id,vec3 rest,float angle,vec3 base){
+    bool front=rest.z>0.,tiger=id==83.;
+    float h=rest.y;
+    float heel=smoothstep(.12,.37,h),toe=1.-smoothstep(.021,.093,h);
+    float x,w,v;
+    if(tiger){
+      x=front?.747:mix(.231,.314,heel);
+      x+=toe*(front?.022:.017);
+      w=front?.023+.033*heel:.022+.046*heel;
+      w+=toe*.012;
+      v=.476-.49*h;
+    }else{
+      x=front?.718:.389+.039*smoothstep(.242,.386,h);
+      x+=toe*(front?.017:.019);
+      w=front?.021+.012*heel:.011+.016*smoothstep(.24,.41,h);
+      w+=toe*.007;
+      v=.979-.464*h;
+    }
+    vec4 sampleCoat=texture2D(profiles,vec2(x+w*cos(6.2831853*angle),1.-v));
+    float painted=smoothstep(.27,.954,sampleCoat.a);
+    if(!tiger)base=mix(vec3(.264,.169,.142),base,smoothstep(.26,.39,h));
+    vec3 fur=mix(base,sampleCoat.rgb,painted);
+    return fur*mix(.71,1.,smoothstep(.003,.076,h));
   }
   // Register each tile at its eye line and nose. Compress the outer
   // cheek towards the temples; the nape keeps its own coat coordinates.
@@ -164,7 +191,7 @@ const fragment=/* glsl */`
     return body;
   }
   varying vec3 rest;
-  varying float tail;
+  varying float tail,limb;
   varying vec4 ink;
   varying vec2 st;
   varying vec3 n,pt;
@@ -247,9 +274,13 @@ const fragment=/* glsl */`
       }
       if(id==83.){
         float forward=2.*ink.r-1.;
-        fur=head?paintedFace(id,st,tigerFace(st,forward),forward):tigerBody(rest,tail);
+        fur=head?mix(tigerBody(rest,0.),paintedFace(id,st,tigerFace(st,forward),forward),
+          smoothstep(-.65,.02,forward)):tigerBody(rest,tail);
       }
-      if(!head&&(id==83.||id==84.))fur=flank(id,rest,tail,fur);
+      if(!head&&(id==83.||id==84.)){
+        fur=flank(id,rest,tail,fur);
+        if(limb>0.)fur=mix(fur,legCoat(id,rest,st.x,fur),limb);
+      }
       c*=fur;
     }
     vec3 normal=normalize(n);
@@ -345,7 +376,7 @@ export function legAnchor(kind:Species,id:number):Point{
 }
 export function tailJoints(kind:Species){
   const {chest,dog,tabby,fox,rabbit,sheep,deer,tiger}=markings(kind);
-  const length=rabbit?.096:kind==="goat"?.171:sheep||deer?.23:fox?.716:tiger?1.014:tabby?.73:.56;
+  const length=rabbit?.096:kind==="goat"?.171:sheep||deer?.23:fox?.847:tiger?1.014:tabby?.73:.56;
   const base=rabbit?-.253:tiger?-.549:-.422;
   return Array.from({length:7},(_,i):Point=>[0,chest+.052,base-length*i/6]);
 }
@@ -521,18 +552,18 @@ function quadruped(g:AnimalForm,kind:Species,condition:number){
       g.fur(u,v,z-.028,rabbit?.051:droop?.048:.069,rabbit?.215:droop?.144:.127,droop?.071:.049,skin,face,-sign*r,1);
       if(!far&&!droop)g.fur(u,v,z+.004,.032,rabbit?.158:.097,.023,pink,S.Paint,-sign*r,1);
     }else if(tiger){
-      g.fur(a,h+.127,z-.064,.054,.066,.036,0x482b21,S.Paint,0,1);
-      if(!far)g.fur(a,h+.135,z-.091,.029,.032,.016,cream,S.Paint,0,1);
-      g.fur(a,h+.127,z-.039,.039,.05,.026,0xe9bc93,S.Paint,0,1);
+      g.fur(a,h+.134,z-.064,.059,.066,.036,0x482b21,S.Paint,-sign*.326,1);
+      if(!far)g.fur(a,h+.139,z-.091,.029,.032,.016,cream,S.Paint,-sign*.326,1);
+      g.fur(a,h+.134,z-.046,.043,.047,.026,0xe9bc93,S.Paint,-sign*.326,1);
     }else{
       // Cupped pinna with a recessed inner fold and a rounded apex.
       g.surface(far?5:14,far?8:24,(u,v)=>{
         const a=TAU*u,x=sin(a),d=cos(a);
-        const r=Math.sqrt(1-v)*(.081-.039*v);
+        const r=Math.sqrt(1-v)*(.081-(fox?.021:.039)*v);
         const fold=smoothstep(d,.65,.92)*smoothstep(v,.09,.3)*(1-smoothstep(v,.77,.96));
         const outer=fox?0x663d39:kind==="silver"?0x948899:0xd57939;
         const color=new T.Color().setHex(outer,T.NoColorSpace).lerp(new T.Color().setHex(0xf4ac96,T.NoColorSpace),fold);
-        g.vertex([sign*(width*(.48+.31*v)+r*x),h+.061+(fox?.218:.162)*v,z-.025-.02*v+r*(d*.74-.38*fold)],
+        g.vertex([sign*(width*(.48+.31*v)+r*x),h+.061+(fox?.183:.162)*v,z-.025-.02*v+r*(d*.74-.38*fold)],
           [sign*x,.39,d],S.Paint,color.getHex(T.NoColorSpace),u,v);
       });
     }
@@ -542,12 +573,12 @@ function quadruped(g:AnimalForm,kind:Species,condition:number){
   for(let i=0;i<4;i++){
     const [x,top,d]=legAnchor(kind,i);
     const fore=i<2;
-    const r=long?.058:rabbit&&!fore?.104:tiger?.104:dog?.086:.072;
+    const r=long?.058:rabbit&&!fore?.104:tiger?.104:dog?.086:fox?.065:.072;
     const knee=top*.581,heel=top*.28;
     const k=d+(fore?-.042:.097),l=d+(fore?.004:-.063);
     // Height, forward axis, relative width and joint offset. The sole
     // belongs to the foot bone so that it stays level throughout stance.
-    const pad=rabbit?.061:tiger?.074:dog?.067:.055;
+    const pad=rabbit?.061:tiger?.074:dog?.067:fox?.047:.055;
     const stride=rabbit?.052:.031;
     const sections:Section[]=[
       [top+.106,d,0,0],[top+.063,d,.72,0],[top,d,1,0],
@@ -592,7 +623,7 @@ function quadruped(g:AnimalForm,kind:Species,condition:number){
       const slope=(dx*dx*(b.breadth-a.breadth)+dz*(b.axis-a.axis+dz*(b.length-a.length)))/Math.max(.00001,a.y-b.y);
       // Match the outer shoulder normal to the flank as the two meet.
       const n:Point=[dx,T.MathUtils.lerp(slope,.32,root),dz*(1-.48*root)];
-      const shade=fox?1-.78*(1-smoothstep(y,.143,.31)):1-.105*toe;
+      const shade=1-(fox?.27:tiger?.21:.105)*toe;
       const p:Point=[x+dx*breadth,y,axis+dz*length*(1-.068*toe)];
       if(root>0&&!far)blendFlank(p,n,root);
       g.vertex(p,n,face,skin,u,1-v,shade);
@@ -607,13 +638,49 @@ function quadruped(g:AnimalForm,kind:Species,condition:number){
   const rings=far?6:36;
   g.surface(rings,far?6:12,(u,v)=>{
     const t=v*6;
-    const thickness=tiger?.053-.022*v:rabbit?.074:long?.063-.036*v:fox||dog?.059+.032*sin(v*PI)-.021*v:.037-.017*v;
+    const thickness=tiger?.053-.022*v:rabbit?.074:long?.063-.036*v:fox?.055+.073*sin(v*PI)-.016*v:dog?.059+.032*sin(v*PI)-.021*v:.037-.017*v;
     const radius=thickness*Math.sqrt(1-smoothstep(v,.78,1));
     const a=u*TAU;
     const q:Point=[sin(a)*radius,chain[0][1]+cos(a)*radius,T.MathUtils.lerp(chain[0][2],chain[6][2],v)];
     g.vertex(q,[sin(a),cos(a),-.09-.87*smoothstep(v,.81,1)],coat,base,u,1-v);
     g.bind(21+T.MathUtils.clamp(t-.5,0,5));
   });
+}
+
+// A shared spanwise skin crosses both wing hinges. Each feather follows
+// the skeleton along its full vane, even when the wrist is flexed.
+function wing(g:AnimalForm,kind:Species,side:number){
+  const bone=side<0?5:8;
+  const coat=coats[kind];
+  const primary=kind==="bluebird"?0x214d82:kind==="raven"?0x23223a:kind==="pigeon"?0x53516e:0x704435;
+  function vertex(t:number,u:number,loft:number,shade:number,feather=false){
+    const x=.058+.614*t;
+    const sweep=.097-.031*t-.187*t*t;
+    const chord=(.269+.044*sin(PI*t))*(1-.87*smoothstep(t,.66,1.035));
+    const y=.267+.032*sin(u*PI)-.04*u-.039*t*t+loft;
+    const z=sweep-chord*u;
+    g.vertex([side*x,y,z],[side*(.12*t-.02),1,.11-.36*cos(PI*u)],
+      feather?S.Paint:coat,feather?primary:base,t*.973,.088+.823*u,shade);
+    g.bind(bone+smoothstep(x,.16,.296)+smoothstep(x,.369,.527));
+  }
+  g.surface(g.far?3:9,g.far?9:31,(t,u)=>{
+    vertex(t,u*(g.far?1:.852),0,1-.217*u);
+  });
+  if(!g.far){
+    for(let i=0;i<13;i++){
+      const t=(i+.5)/13;
+      const start=t*.843;
+      const end=t+.047*sin(t*PI);
+      const length=1.018+.133*smoothstep(t,.471,.72)-.119*smoothstep(t,.87,1);
+      g.surface(8,6,(u,v)=>{
+        const across=2*u-1;
+        const width=.059*Math.sqrt(1-smoothstep(v,.71,1));
+        const span=T.MathUtils.lerp(start,end,v)+across*width;
+        vertex(span,.607+v*(length-.607),.003+.005*(1-across*across),
+          .74+.304*(1-across*across)+.072*v,true);
+      });
+    }
+  }
 }
 
 function bird(g:AnimalForm,kind:Species){
@@ -623,7 +690,7 @@ function bird(g:AnimalForm,kind:Species){
   const feet=pigeon?0xcd7065:0x554338;
   g.torso([[-.303,.226,.004,.008],[-.204,.231,.074,.074],[-.044,.233,.125,.112],
     [.097,.241,.117,.129],[.166,.247,.061,.077],[.192,.263,.002,.006]],coat,base);
-  g.fur(0,.208,.069,.112,.102,.12,belly);
+  g.fur(0,.207,.071,.118,.113,.119,belly,S.Paint,0,1);
   g.bind(0);
   // A swept throat widens into the breast and turns with the skull.
   const profile:Section[]=[
@@ -639,41 +706,25 @@ function bird(g:AnimalForm,kind:Species){
   g.stroke([0,.331,.225],[0,.312,raven?.41:.328],.043,beak,.002);
   if(!g.far){
     g.stroke([0,.314,.219],[0,.309,raven?.404:.321],.03,black,.001);
-    if(!raven&&!pigeon)for(const side of [-1,1])g.fur(.089*side,.337,.158,.014,.027,.046,cream);
+    if(!raven&&!pigeon)for(const side of [-1,1])g.fur(.089*side,.346,.17,.014,.018,.028,blue?0x6394b4:cream);
   }
   g.bind(2);
   for(let side of [-1,1]){
-    g.fur(.091*side,.351,.176,.015,.017,.018,black,S.Paint,0,1);
-    if(!g.far)g.fur(.104*side,.357,.181,.004,.004,.004,white,S.Paint,0,-1);
+    g.fur(.091*side,.351,.176,.016,.019,.019,black,S.Paint,0,1);
+    if(!g.far)g.fur(.105*side,.358,.181,.005,.005,.005,white,S.Paint,0,-1);
     g.bind(27);
     const sideId=side>0?1:0;
-    // Coverts, secondary feathers and primaries follow three hinges.
-    for(let j=0;j<3;j++){
-      const x=[.076,.228,.448][j],end=[.228,.448,.678][j];
-      const tip=(t:number)=>Math.pow(Math.max(0,t-.329),2)*.411;
-      const layer=(a:number,u:number):Point=>[side*a,.263+.018*sin(u*PI)-.054*a*a,.123-.204*a-tip(a)-(.29-.16*a)*u];
-      g.surface(g.far?2:5,g.far?3:6,(u,v)=>{
-        const a=T.MathUtils.lerp(x,end,u);
-        g.vertex(layer(a,v),[side*a*.09,1,.063],coat,base,u*.586,v*.516);
-      });
-      const feathers=g.far?3:7;
-      for(let i=0;i<feathers;i++){
-        const a=T.MathUtils.lerp(x,end,(i+.5)/feathers);
-        const p=layer(a,.783);
-        const q=layer(a,1);
-        q[0]+=side*(.026+.089*a);
-        q[2]-=.043+.052*sin(a*4.11);
-        g.stroke(p,q,(end-x)*.72/feathers,raven?0x23223a:blue?0x174b87:pigeon?0x53516e:0x704435,.003);
-      }
-      g.bind(5+sideId*3+j);
-    }
+    wing(g,kind,side);
     g.stroke([side*.042,.194,.006],[side*.05,.017,.051],.01,feet,.006);
     for(const vx of [-1,0,1])g.stroke([side*.05,.016,.051],[side*.05+vx*.032,.006,.108],.007,feet,.002);
     g.bind(11+sideId);
   }
-  for(let i=-2;i<=2;i++){
-    const z=-.428-(2-Math.abs(i))*.019;
-    g.stroke([i*.019,.237,-.167],[i*.037,.267,z],.037,base,.016,coat);
+  for(let i=-3;i<=3;i++){
+    g.surface(g.far?3:8,g.far?2:5,(u,v)=>{
+      const w=(2*u-1)*.036*Math.sqrt(1-smoothstep(v,.851,1));
+      g.vertex([w+i*(.01+.022*v),.237+.029*v-.003*Math.abs(i)-w*w*4,
+        -.167-(.329-.014*Math.abs(i))*v],[w*8,1,.097],coat,base,.5+.071*i+.081*u,.35+.65*v,.873+.11*v);
+    });
   }
   g.bind(21);
 }

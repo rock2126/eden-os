@@ -89,6 +89,24 @@ function route(den:Den,seed:number){
   const s:AnimalFrame={kind,x,y:0,z,yaw:0,scale,time:0,phase:0,speed:0,forage:0,rest:0,attention:0,
     fly:0,flutter:0,roll:0,leap:0};
   const bed=cat?()=>s.y:floor;
+  // The two sides of a closed trail meet at the same tangent. Clamping
+  // the tangent samples here used to spin all four feet when a lap ended.
+  function tangent(u:number){
+    path.getPointAt(cat?Math.max(0,u-.013):mod(u-.013,1),a);
+    path.getPointAt(cat?Math.min(1,u+.013):mod(u+.013,1),b);
+    return atan2(b.x-a.x,b.z-a.z);
+  }
+  if(m.tiger||m.fox){
+    // Register a planted paw at its mid-stance point on the real curve.
+    // Even as the body brakes to a stop, that point remains stationary.
+    s.pawArc=(frame,distance,out)=>{
+      const u=mod((frame.pathPosition??0)+distance*scale/length,1);
+      path.getPointAt(u,out);
+      const dx=out.x-frame.x,dz=out.z-frame.z,cs=cos(frame.yaw),sn=sin(frame.yaw);
+      out.set((dx*cs-dz*sn)/scale,0,(dx*sn+dz*cs)/scale);
+      return tangent(u)-frame.yaw;
+    };
+  }
   function sample(t:number,storm=false){
     const q=t+offset;
     const age=mod(q,cycle);
@@ -99,13 +117,11 @@ function route(den:Den,seed:number){
       leg-.5*(travel-moving)*(travel-moving)/ramp:moving-.5*ramp;
     const u=clamp(dist/leg,0,1);
     path.getPointAt(u,p);
-    path.getPointAt(clamp(u-.013,0,1),a);
-    path.getPointAt(clamp(u+.013,0,1),b);
     const rest=age-travel-(cat?1.015:0);
     const stop=smoothstep(rest,0,.686)*(1-smoothstep(rest,linger-.633,linger));
     const count=Math.floor(q/cycle);
     const sniff=m.long||m.rabbit||m.bird||((seed+count)%3===1);
-    s.time=t;s.x=p.x;s.z=p.z;s.y=floor(p.x,p.z);s.yaw=atan2(b.x-a.x,b.z-a.z);
+    s.time=t;s.x=p.x;s.z=p.z;s.y=floor(p.x,p.z);s.yaw=tangent(u);s.pathPosition=u;
     const ax=p.x-a.x,az=p.z-a.z,bx=b.x-p.x,bz=b.z-p.z;
     const product=Math.hypot(ax,az)*Math.hypot(bx,bz)*Math.hypot(ax+bx,az+bz);
     s.curvature=product>1e-8?clamp(2*scale*(az*bx-ax*bz)/product,-.84,.84):0;
@@ -126,13 +142,18 @@ function route(den:Den,seed:number){
       s.forage=0;s.rest=.653*stop;s.attention=.741*stop;
     }
     if(m.bird){
-      const flight=airborne?1:smoothstep(age,0,.576)*(1-smoothstep(age,travel-.633,travel));
+      const flight=airborne?1:smoothstep(age,0,.398)*(1-smoothstep(age,travel-.364,travel));
       s.fly=flight;
-      s.flutter=flight*(1-.854*smoothstep(sin(t*1.73+seed),.314,.853));
+      const cruise=airborne?1:smoothstep(Math.min(age,travel-age),.42,1.22);
+      s.flutter=flight*(1-.81*cruise*smoothstep(sin(t*1.73+seed),.314,.853));
       s.phase=mod(t*(kind==="raven"?3.29:kind==="pigeon"?5.183:7.164),1);
       const lift=airborne?(.65+.32*sin(t*.523+seed)):(storm?.415:1)*sin(PI*u);
       const start=den.altitude??s.y;
       s.y=start+(den.rise??1)*lift;
+      // Climb with the path, pitch forward into the glide and finally
+      // flare just before touchdown, exposing the toes for landing.
+      s.flightPitch=airborne?-.128*cos(t*.523+seed):
+        -.411*cos(PI*u)-.637*smoothstep(u,.892,.989);
       s.roll=flight*(.243*cos(TAU*u+.581*seed)+.143*sin(.66*t));
     }
     return s;

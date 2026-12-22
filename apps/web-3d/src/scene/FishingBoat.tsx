@@ -1,11 +1,12 @@
 import {beforeCut} from "./ShotPreparation";
 import {Surface} from "./Surface";
-import {memo,useEffect,useMemo,useRef} from "react";
+import {memo,useEffect,useMemo,useRef,type RefObject} from "react";
 import {useFrame} from "@react-three/fiber";
 import * as THREE from "three";
 import {FISH_PIER as pier,TRAWLER,wardrobe,type ResidentModel} from "@eden/shared";
 import {useEdenStore} from "../store";
-import {MeshBuilder,type XYZ} from "./geometry";
+import {MeshBuilder,TAU,type XYZ} from "./geometry";
+import {trawlerWheel as wheel} from "./steering";
 import {useAtmosphere} from "./Atmosphere";
 import {fishingTrip as boat,applyHull,sailingTimes} from "./seamanship";
 import {Resident} from "./Resident";
@@ -18,12 +19,17 @@ const {smoothstep,lerp}=THREE.MathUtils;
 const cream="#e2e0cb",wood="#ad7444",blue="#327880",navy="#182b3c",rope="#dfc090",
       rust="#933823",red="#cd3b19",steel="#a2a9a5",rubber="#191e20",orange="#ff8c2d";
 const top=TRAWLER.deck;
+const pilotZ=.91;
+const spindle:XYZ=[0,top+wheel.height,pilotZ+wheel.depth];
+const drum:XYZ=[0,1.395,-3.144];
+const deckhand:XYZ=[-.37,top,-1.877];
 const full:XYZ=[1,1,0];
 const hull:[number,number][]=[[-4,.964],[-3.8,1.109],[-2.5,1.2],[-1,1.25],[.48,1.28],
   [1.88,1.225],[2.51,1.082],[3.51,.612],[4.18,.044]];
 
 function trawler(){
   const hulls=new MeshBuilder(),rig=new MeshBuilder(),glass=new MeshBuilder(),lamps=new MeshBuilder();
+  const winch=new MeshBuilder(),helm=new MeshBuilder();
   hulls.hull(hull,-.819,-.066,[.53,.82,-.29],[.881,.934,-.09],rust)
     .hull(hull,-.066,.109,[.881,.934,-.09],[.915,.963,-.071],rubber)
     .hull(hull,.109,.644,[.915,.963,-.071],[.98,.991,-.021],blue)
@@ -48,13 +54,19 @@ function trawler(){
     // A-frame, pulley lines and net drum.
     rig.beam([s*.975,top,-2.315],[s*.773,3.59,-3.689],.079,blue);
     rig.beam([s*.934,top,-3.728],[s*.773,3.59,-3.689],.063,steel);
-    rig.beam([s*.951,1.033,-3.144],[s*.951,1.417,-3.144],.065,blue,true);
-    rig.beam([s*.829,1.395,-3.144],[s*.87,1.395,-3.144],.315,blue);
+    rig.box([s*.844,top+.037,drum[2]],[.29,.074,.579],navy);
+    for(const dz of [-.198,.198])rig.beam([s*.844,top,drum[2]+dz],[s*.844,drum[1],drum[2]],.061,blue,true);
+    rig.beam([s*.805,drum[1],drum[2]],[s*.922,drum[1],drum[2]],.107,steel);
+    winch.beam([s*.776,0,0],[s*.809,0,0],.315,blue);
+    for(let i=0;i<6;i++){
+      const a=TAU*i/6;
+      winch.beam([s*.809,.074*Math.cos(a),.074*Math.sin(a)],[s*.809,.29*Math.cos(a),.29*Math.sin(a)],.015,steel);
+    }
     rig.beam([s*.763,3.44,-3.68],[s*.813,3.44,-3.68],.112,navy);
     rig.beam([s*.688,1.598,-3.22],[s*.79,3.503,-3.692],.019,rope);
     rig.beam([s*.819,3.671,-3.69],[s*.612,3.045,1.546],.012,steel);
     // The wheelhouse is open at the stern. The skipper stands behind real glass.
-    for(const z of [.317,1.264,2.334])rig.beam([s*.815,top,z],[s*.815,2.937,z],.042,cream,true);
+    for(const z of [.317,1.706,2.334])rig.beam([s*.815,top,z],[s*.815,2.937,z],.042,cream,true);
     hulls.box([s*.822,1.239,1.323],[.075,.881,2.013],cream);
     rig.box([s*.831,1.284,1.316],[.036,.122,2.02],blue);
     glass.box([s*.815,2.243,1.326],[.021,1.109,1.996],"#48797a");
@@ -71,6 +83,17 @@ function trawler(){
   hulls.cushion([0,2.929,1.296],[1.928,.172,2.549],.052,cream,undefined,2);
   hulls.box([0,1.229,1.83],[1.59,.887,.548],navy);
   rig.box([0,1.772,1.722],[1.498,.124,.467],blue,[-.271,0,0]);
+  // The skipper and the visible rim share the same deck-space pivot.
+  const axle:XYZ=[0,spindle[1]-.342*Math.sin(wheel.tilt),spindle[2]+.342*Math.cos(wheel.tilt)];
+  rig.beam(spindle,axle,.049,steel);
+  rig.box([0,1.945,axle[2]],[.227,.389,.148],navy,[wheel.tilt,0,0]);
+  const rim=(i:number):XYZ=>[wheel.radius*Math.cos(TAU*i/40),wheel.radius*Math.sin(TAU*i/40),0];
+  for(let i=0;i<40;i++){
+    helm.beam(rim(i),rim(i+1),wheel.tube,i===10?orange:rubber);
+    if(i%8===0)helm.beam([0,0,0],rim(i),.013,steel);
+  }
+  helm.beam([0,0,-.031],[0,0,.034],.053,steel);
+  helm.beam([0,0,-.036],[0,0,-.031],.041,blue);
   for(const x of [-.508,-.291,.3,.59])lamps.box([x,1.855,1.716],[.177,.03,.132],"#5da8a4",[-.286,0,0]);
   rig.beam([0,3,1.313],[0,5.381,1.313],.044,cream);
   rig.beam([-.869,4.151,1.313],[.869,4.151,1.313],.032,cream);
@@ -79,28 +102,97 @@ function trawler(){
   lamps.ellipsoid([0,5.361,1.313],[.06,.115,.06],"#ffe7af");
   rig.beam([-.849,3.605,-3.693],[.849,3.605,-3.693],.062,blue);
   lamps.box([0,3.491,-3.696],[.628,.063,.095],"#fff2cd");
-  for(let i=-11;i<=11;i++)rig.beam([(i-.5)*.067,1.395,-3.144],[(i+.5)*.067,1.395,-3.144],i%3?.246:.249,i%3?rope:wood);
+  for(let i=-11;i<=11;i++)winch.beam([(i-.5)*.067,0,0],[(i+.5)*.067,0,0],i%3?.246:.249,i%3?rope:wood);
+  winch.beam([-.804,0,0],[.804,0,0],.19,navy);
   for(let i=0;i<7;i++)rig.box([0,top+.012,-2.713+i*.425],[2.23,.018,.017],"#6d4a35");
   rig.box([0,.851,3.225],[.627,.123,.791],cream);
   rig.box([0,.921,3.225],[.556,.043,.713],navy);
-  return {hulls:hulls.build(),rig:rig.build(),glass:glass.build(),lamps:lamps.build()};
+  return {hulls:hulls.build(),rig:rig.build(),glass:glass.build(),lamps:lamps.build(),
+    helm:helm.build(),winch:winch.build()};
 }
 
 function Sailor({helm=false}:{helm?:boolean}){
   const look=useMemo(()=>wardrobe(helm?2461:8274,(helm?"harbor":"maker") as ResidentModel,blue,cream),[helm]);
   const gait=useMemo(()=>({current:makePose({x:0,z:0},0)}),[]);
   const speed=useRef(0);
+  const root=useRef<THREE.Group>(null);
   useFrame(({clock})=>{
     const b=gait.current,t=clock.elapsedTime;
     b.clock=t;
     b.indoors=helm;
-    b.activity=helm?"helm":boat.ops.rope>.079?"haul":boat.ops.down>.55?"signal":"idle";
-    b.looking=helm?.317*Math.sin(t*.78):.239*Math.sin(t*1.22);
+    if(helm){
+      b.activity="helm";
+      b.looking=.234*Math.sin(t*.78)-.43*boat.helm;
+      b.steering=boat.helm;
+    }else{
+      b.activity=boat.weatherHold?"idle":boat.ops.watch;
+      b.yaw=boat.ops.bearing;
+      if(root.current)root.current.rotation.y=b.yaw;
+      b.looking=.231*Math.sin(t*1.22);
+    }
     b.mood=73;
   },-1);
-  return <group position={helm?[0,top,.996]:[-.485,top,-1.947]} rotation-y={helm?0:Math.PI+.178}>
-    <Resident appearance={look} speed={speed} walker={gait} activity="idle" uniform={helm?"pilot":"deck"}/>
-  </group>;
+  return <>
+    <group ref={root} position={helm?[0,top,pilotZ]:deckhand}>
+      <Resident appearance={look} speed={speed} walker={gait} activity="idle" uniform={helm?"pilot":"quay"}/>
+    </group>
+    {!helm&&<ControlLines sailor={root}/>}
+  </>;
+}
+
+// Two running lines lead from the top blocks to the net drum. During a
+// pull, the bight passes through the curled fingers of the live mesh.
+function ControlLines({sailor}:{sailor:RefObject<THREE.Group>}){
+  const cables=useRef<THREE.InstancedMesh>(null);
+  const fit=useMemo(()=>{
+    const unit=new THREE.Vector3(0,1,0),length=new THREE.Vector3(),point=new THREE.Vector3();
+    const thumb=new THREE.Vector3(),rope=new THREE.Object3D();
+    const local=new THREE.Matrix4();
+    const strands=["Left","Right"].map((side,i)=>{
+      const x=deckhand[0]+(i?1:-1)*.132;
+      const upper=new THREE.Vector3(x,3.544,-3.677);
+      const lower=new THREE.Vector3(x,drum[1]+.177,drum[2]+.157);
+      return {side,upper,lower,rest:upper.clone().lerp(lower,.74),
+        finger:undefined as THREE.Object3D|undefined,thumb:undefined as THREE.Object3D|undefined};
+    });
+    function segment(mesh:THREE.InstancedMesh,index:number,a:THREE.Vector3,b:THREE.Vector3){
+      length.subVectors(b,a);
+      rope.position.lerpVectors(a,b,.5);
+      rope.scale.y=length.length();
+      rope.quaternion.setFromUnitVectors(unit,length.normalize());
+      rope.updateMatrix();
+      mesh.setMatrixAt(index,rope.matrix);
+    }
+    let atRest=false;
+    return (mesh:THREE.InstancedMesh,actor:THREE.Group,grip:number)=>{
+      if(atRest&&!grip)return;
+      atRest=!grip;
+      if(grip>0){
+        mesh.updateWorldMatrix(true,false);
+        local.copy(mesh.matrixWorld).invert();
+      }
+      for(let i=0;i<strands.length;i++){
+        const line=strands[i];
+        line.finger??=actor.getObjectByName(line.side+"HandMiddle2");
+        line.thumb??=actor.getObjectByName(line.side+"HandThumb3");
+        point.copy(line.rest);
+        if(grip>0&&line.finger&&line.thumb){
+          line.finger.getWorldPosition(point);
+          point.lerp(line.thumb.getWorldPosition(thumb),.5).applyMatrix4(local);
+          point.lerp(line.rest,1-grip);
+        }
+        segment(mesh,2*i,line.upper,point);
+        segment(mesh,2*i+1,point,line.lower);
+      }
+      mesh.instanceMatrix.needsUpdate=true;
+    };
+  },[]);
+  useFrame(()=>{
+    if(cables.current&&sailor.current)fit(cables.current,sailor.current,boat.weatherHold?0:boat.ops.handling);
+  },-.28);
+  return <instancedMesh ref={cables} args={[undefined,undefined,4]} frustumCulled={false}>
+    <cylinderGeometry args={[.014,.014,1,6]}/><meshStandardMaterial color="#efb863"/>
+  </instancedMesh>;
 }
 
 function Trawl(){
@@ -124,11 +216,10 @@ function Trawl(){
   },[]);
   useFrame(({clock})=>{
     if(!mesh.current||!bundle.current||!lines.current||!fenders.current)return;
-    const {down,haul}=boat.ops;
+    const {down,haul,deploy}=boat.ops;
     const t=clock.elapsedTime;
     const sway=.129*Math.sin(t*1.87+boat.boat.roll*7.12);
     const bag=smoothstep(boat.elapsed,46,64)*(1-smoothstep(boat.elapsed,76,78));
-    const deploy=smoothstep(boat.elapsed,37,40)*(1-smoothstep(boat.elapsed,76,78));
     const show=deploy>.002;
     mesh.current.visible=lines.current.visible=fenders.current.visible=show;
     bundle.current.visible=bag>.01;
@@ -233,7 +324,8 @@ function Gangway(){
 }
 
 export const FishingBoat=memo(function FishingBoat(){
-  const {hulls,rig,glass,lamps}=useMemo(trawler,[]);
+  const {hulls,rig,glass,lamps,helm,winch}=useMemo(trawler,[]);
+  const wheelMesh=useRef<THREE.Mesh>(null),drumMesh=useRef<THREE.Mesh>(null);
   const {lights}=useAtmosphere();
   const node=useRef<THREE.Group>(null),catchRack=useRef<THREE.Group>(null);
   useEffect(()=>()=>boat.reset(),[]);
@@ -242,6 +334,8 @@ export const FishingBoat=memo(function FishingBoat(){
     const moving=s.gamePhase==="playing"&&s.simSpeed>0;
     boat.update(moving?Math.min(.083,delta):0,clock.elapsedTime,s.snapshot?.cityState.activeWeather??"clear");
     if(node.current)applyHull(node.current,boat.boat);
+    if(wheelMesh.current)wheelMesh.current.rotation.z=boat.helm;
+    if(drumMesh.current)drumMesh.current.rotation.x=boat.ops.down*TAU*5;
     if(catchRack.current){
       const t=boat.elapsed;
       const amount=smoothstep(t,74,sailingTimes.home)*(1-smoothstep(t,121,130));
@@ -259,9 +353,11 @@ export const FishingBoat=memo(function FishingBoat(){
       <mesh geometry={glass}><meshStandardMaterial vertexColors transparent opacity={.37} depthWrite={false} roughness={.092} metalness={.69}/></mesh>
       <mesh geometry={lamps}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(1.54+lights*3.2)}/></mesh>
       <BoatName/>
-      <mesh position={[0,2.014,1.499]} rotation-x={-.41} castShadow>
-        <torusGeometry args={[.211,.018,6,24]}/><meshStandardMaterial color={rubber}/></mesh>
-      {[-1,1].map(side=><mesh key={side} position={[side*.864,2.171,.643]} rotation-y={Math.PI/2} castShadow>
+      <mesh ref={wheelMesh} position={spindle} rotation-x={wheel.tilt} geometry={helm} castShadow>
+        <Surface kind="steel"/>
+      </mesh>
+      <mesh ref={drumMesh} position={drum} geometry={winch} castShadow><Surface kind="steel"/></mesh>
+      {[-1,1].map(side=><mesh key={side} position={[side*.882,2.171,2.054]} rotation-y={Math.PI/2} castShadow>
         <torusGeometry args={[.233,.064,8,28]}/><meshStandardMaterial color={red}/>
       </mesh>)}
       <group ref={catchRack} position={[.721,top,-2.135]}>

@@ -53,7 +53,17 @@ export function contactGeometry(){
     }
     const sitting=body.sitting??0;
     ellipse(0,.018+sitting*.19,0,.547,.462,.419-.217*sitting);
-    if(near&&(body.lounge??0)<.04){
+    const lounge=body.lounge??0;
+    if(near&&lounge>.04){
+      const support=body.seatHeight??.418;
+      ellipse(0,.064,0,.34,.22,.48,support+.002);
+      const weight=THREE.MathUtils.smoothstep(lounge,.91,1);
+      if(weight)for(let i=0;i<4;i+=2){
+        const heel=pads[i];
+        ellipse(heel.x,.694,0,.097,.248,.284*weight,support+.004);
+        ellipse(heel.x,heel.z,0,.085,.082,.56*weight,support+.004);
+      }
+    }else if(near){
       const rest=sitting>.43?footrestHeight(body.seatId):0;
       for(const pad of pads){
         const width=.106+Math.min(.07,pad.gap*.57);

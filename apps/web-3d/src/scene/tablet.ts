@@ -1,3 +1,4 @@
+import {bookTray} from "./suncare";
 import {Euler,MathUtils,Quaternion,Vector3} from "three";
 
 // Measurements in the device frame. The glass faces -Z. Both wrists,
@@ -33,6 +34,19 @@ export function readingPose(){
     }
   };
 }
+
+// Blend from the stand into the reading frame, keeping the
+// bottom edge clear of the wooden rail as the tablet leaves the tray.
+export function placeOnTray(book:TabletPose,height:number,carry:number){
+  const {center,rotation,line}=book;
+  center.x=MathUtils.lerp(bookTray.x,center.x,carry);
+  center.y=MathUtils.lerp(height+bookTray.y,center.y,carry)+.082*Math.sin(Math.PI*carry);
+  center.z=MathUtils.lerp(bookTray.z,center.z,carry);
+  rotation.slerp(docked,1-carry);
+  line.copy(center);
+  book.nod=.506;
+}
+const docked=new Quaternion().setFromEuler(new Euler(bookTray.angle,0,0));
 
 export function tabletGrip(side:number,length:number){
   const point=new Vector3(),pointer=new Vector3(),face=new Vector3(),first=new Vector3(),second=new Vector3();

@@ -49,8 +49,8 @@ export function Scoreboard({club}:{club?:ClubSession}){
     }
     texture.needsUpdate=true;
   });
-  return <>{[-1,1].map(side=><mesh key={side} position={[0,1.864,side*(court.baseline-.17)]}
+  return <>{[-1,1].map(side=><mesh key={side} position={[0,1.56,side*(court.baseline-.17)]}
     rotation-y={side>0?Math.PI:0}>
-    <planeGeometry args={[8,2.5]}/><meshBasicMaterial map={texture} toneMapped={false}/>
+    <planeGeometry args={[5.76,1.8]}/><meshBasicMaterial map={texture} toneMapped={false}/>
   </mesh>)}</>;
 }

@@ -294,6 +294,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
       const t=clock.elapsedTime,sky=snapshot?.cityState?.activeWeather??"clear";
       const aspect=size.width/size.height;
       const entering=journey.key!==cameraFlyNonce||!lastTour.current;
+      const previousPlayer=lens.current.selected;
       if(entering){
         journey.key=cameraFlyNonce;
         journey.hand=journey.prepared=false;
@@ -319,7 +320,9 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
       if(camera.zoom!==zoom){camera.zoom=zoom;camera.updateProjectionMatrix()}
       const cut=directed&&(scenicView==="tennis"||cityView||birdView||bayView||railView)?scenicView+shot:scenicView;
       if(entering){
-        journey.arrival.begin(camera.position,controls.target,desiredCam);
+        const exchange=lastTour.current==="tennis"&&scenicView==="tennis"&&!directed&&
+          ((previousPlayer==="mei"&&tennisCamera==="shawn")||(previousPlayer==="shawn"&&tennisCamera==="mei"));
+        journey.arrival.begin(camera.position,controls.target,desiredCam,exchange);
         journey.arriving=true;
       }
       if(journey.arriving){

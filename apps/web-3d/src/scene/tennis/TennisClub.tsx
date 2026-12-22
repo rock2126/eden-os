@@ -23,6 +23,7 @@ import {contactMap} from "./surfaces";
 
 const {clamp,smoothstep}=THREE.MathUtils;
 const {PI}=Math;
+const up=new THREE.Vector3(0,1,0);
 const actors=["mei","shawn"] as const;
 export type ClubSession={players:[AgentProfile,AgentProfile];time:number;active:boolean};
 function worldPoint(p:THREE.Vector3,local:boolean){
@@ -71,7 +72,7 @@ function Athlete({id,map,club}:{id:Player;map:THREE.Texture;club?:ClubSession}){
     const dt=last.current<0?.3:Math.min(.36,Math.max(delta,time-last.current));
     if(dt<(d2>3400?.117:d2>1764?.053:0))return;
     last.current=time;
-    const speed=blend?actor.speed:p.cross*6*p.weight*(1-p.weight)/(p.since+p.until-.393);
+    const speed=blend?actor.speed:p.cross*6*p.travel*(1-p.travel)/p.duration;
     rig.root.position.set(x,local?local.body.y-court.y:0,z);
     rig.root.rotation.y=yaw;
     rig.animate(d2,time,dt,speed);
@@ -118,12 +119,16 @@ function Athlete({id,map,club}:{id:Player;map:THREE.Texture;club?:ClubSession}){
 export function Practice({club}:{club?:ClubSession}){
   const ball=useRef<THREE.Group>(null),shade=useRef<THREE.Group>(null);
   const spare=useRef<THREE.Group>(null);
+  const blur=useRef<THREE.Mesh>(null);
+  const path=useMemo(()=>new THREE.Vector3(),[]);
   const map=useMemo(contactMap,[]);
   const right=useMemo(()=>new THREE.Vector3(),[]);
   const last=useRef(-1);
   useEffect(()=>()=>map.dispose(),[map]);
   useFrame(({camera,clock})=>{
-    if(!ball.current||!shade.current||!spare.current)return;
+    const trace=blur.current;
+    if(!ball.current||!shade.current||!spare.current||!trace)return;
+    trace.visible=false;
     const time=clock.elapsedTime;
     const session=playClock(time,club);
     const active=club?club.active:bayLife.playing||!!bayLife.handoff;
@@ -134,7 +139,11 @@ export function Practice({club}:{club?:ClubSession}){
       return;
     }
     if(!club&&bayLife.playing)soundFrame(last.current,bayLife.time,camera.position,right.set(1,0,0).applyQuaternion(camera.quaternion));
-    last.current=bayLife.time;
+    const now=club?club.time:bayLife.time;
+    const dt=now-last.current;
+    last.current=now;
+    const visible=ball.current.visible;
+    path.copy(ball.current.position);
     ball.current.visible=shade.current.visible=true;
     const p=drillBall(ball.current.position,session);
     if(session.match){
@@ -147,6 +156,19 @@ export function Practice({club}:{club?:ClubSession}){
       spare.current.position.copy(tableBall);
       spare.current.visible=true;
     }
+    // One short exposure of the moving felt. Read actual travel so a
+    // paused clock, camera cut, serve reset or missed frame leaves no line.
+    if(session.match&&visible&&ball.current.visible&&dt>0&&dt<.055){
+      const speed=path.sub(p).length()/dt;
+      if(speed>8&&speed<40){
+        const length=Math.min(.54,speed*.02);
+        path.normalize();
+        trace.position.copy(p).addScaledVector(path,.5*length);
+        trace.quaternion.setFromUnitVectors(up,path);
+        trace.scale.y=length;
+        trace.visible=true;
+      }
+    }
     ball.current.rotation.x=rest>basketTime&&rest<release?rest*.93:time*57.2;
     ball.current.rotation.z=rest>basketTime&&rest<release?.6:12.5*time;
     shade.current.position.set(p.x,.004,p.z);
@@ -157,6 +179,10 @@ export function Practice({club}:{club?:ClubSession}){
   });
   return <>
     <Athlete id={0} map={map} club={club}/><Athlete id={1} map={map} club={club}/>
+    <mesh ref={blur} visible={false}>
+      <coneGeometry args={[ballRadius*.83,1,10]}/>
+      <meshBasicMaterial color="#eeff89" transparent opacity={.31} depthWrite={false} toneMapped={false}/>
+    </mesh>
     <group ref={spare}><TennisBall/></group>
     <group ref={ball}><TennisBall/></group><group ref={shade}><Shade map={map}/></group>
   </>;

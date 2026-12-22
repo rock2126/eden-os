@@ -107,10 +107,16 @@ export function tourFrame(id:ScenicView,t:number,weather:MacroWeather,portrait:b
     if(guest){
       guestFocus(guest,aim);
       const near=guest.sitting??0;
-      const r=(portrait?3.568:2.984)-.747*near;
+      const lounge=guest.lounge??0;
+      const r=(portrait?3.568:2.984)-.656*near-.12*lounge;
       const facing=guest.partnerId?1.167*smoothstep(Math.abs(cos(guest.yaw)),.428,.984):0;
-      const arc=lerp(lerp(.641*sin(t*.18),1.089,Math.min(1,facing)),.39,near);
-      position.set(aim.x+r*sin(arc),aim.y+.231,aim.z+r*cos(arc));
+      // Stay on the open side of the parasol. A raised three-quarter
+      // angle shows both hands, the headrest and the sliding foot panel.
+      const side=lens.beach==="lagoon"?-1:1;
+      const walk=guest.partnerId?lerp(.641*sin(t*.18),1.089,Math.min(1,facing)):
+        side*(.38+.22*sin(t*.16));
+      const arc=lerp(walk,side*(.498+.294*lounge),near);
+      position.set(aim.x+r*sin(arc),aim.y+.231+.25*near+.62*lounge,aim.z+r*cos(arc));
     }else if(a&&b){
       const chat=a.partnerId?smoothstep(Math.abs(cos(a.yaw)),.352,.972):0;
       const pan=lerp(.754+.187*cos(t*.173),1.314,chat);

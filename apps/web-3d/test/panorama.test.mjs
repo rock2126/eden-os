@@ -164,6 +164,24 @@ describe("the twelve chart and in-world subjects",()=>{
       }
     }
   });
+  it("opens the view to both baselines on a cross-court handover",()=>{
+    const cam=new PerspectiveCamera(46,16/9,.095,2200);
+    const aim=new Vector3(-11,.95,0),target=new Vector3(11,.95,0);
+    const begin=new Vector3(-10,1.67,3),end=new Vector3(10,1.67,3);
+    const arrival=new Arrival();
+    arrival.begin(begin,aim,end,true);
+    expect(arrival.advance(.835,cam.position,aim,end,target)).toBe(true);
+    cam.lookAt(aim);
+    cam.updateMatrixWorld();
+    for(const baseline of [-12,12]){
+      const ndc=new Vector3(baseline,1,0).project(cam);
+      expect(Math.abs(ndc.x)).toBeLessThan(.96);
+      expect(Math.abs(ndc.y)).toBeLessThan(1);
+    }
+    expect(arrival.advance(.85,cam.position,aim,end,target)).toBe(false);
+    arrival.begin(begin,aim,end);
+    expect(arrival.advance(.6,cam.position,aim,end,target)).toBe(false);
+  });
   it("keeps every route finite through a full cycle and does not jump on handover",()=>{
     const eye=new Vector3(),aim=new Vector3(),arrival=new Arrival();
     for(const id of scenicKeys){

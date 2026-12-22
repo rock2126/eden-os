@@ -1,4 +1,4 @@
-import {readingPose} from "./tablet";
+import {readingPose,placeOnTray} from "./tablet";
 import {attachment,shotTime} from "./reporting";
 import {pinDepth} from "./station";
 import {lowerLip} from "./drink";
@@ -62,6 +62,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const embrace=pose.embrace=(root?.embrace??0)*sleep;
     const lounge=pose.lounge=(root?.lounge??0)*sit;
     pose.lotion=(root?.lotion??0)*lounge;
+    const tray=pose.tray=root?.tray;
     pose.care=root?.care;pose.seatLevel=root?.seatHeight;
     const steering=pose.steering=root?.steering??0;
     const smooth=1-Math.exp(-dt*8);
@@ -91,12 +92,12 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const voice=root?.speaking??smoothstep(Math.sin(t*1.19+Math.sin(t*.48)),-.36,.55);
     const gesturing=chatting?voice:0;
     const sipTime=t%(7.92+ease);
-    pose.sip=smoothstep(sipTime,1.4,2.61)*(1-smoothstep(sipTime,3.51,4.69));
+    pose.sip=tray?.sip??smoothstep(sipTime,1.4,2.61)*(1-smoothstep(sipTime,3.51,4.69));
     pose.talk=lerp(pose.talk,gesturing*idle*(1-pose.sip*pose.meal),smooth);
-    pose.read=lerp(pose.read,checking&&!engaged?idle:0,smooth);
+    pose.read=tray?(checking?tray.carry:0):lerp(pose.read,checking&&!engaged?idle:0,smooth);
     pose.lab=root?.seatId?.startsWith("desk")??false;
     pose.computer=lerp(pose.computer,activity==="computer"?sit:0,smooth);
-    pose.meal=lerp(pose.meal,activity==="meal"?idle:0,smooth);
+    pose.meal=tray?(activity==="meal"?tray.reach:0):lerp(pose.meal,activity==="meal"?idle:0,smooth);
     pose.task=root?.task;
     pose.craft=lerp(pose.craft,activity==="craft"?idle:0,smooth);
     pose.carry=lerp(pose.carry,activity==="carry"?free:0,smooth);
@@ -138,7 +139,8 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     // A rounded reach limit keeps knee velocity continuous instead of
     // snapping to full extension or dragging the head down at contact.
     seat.set((root?.seatHeight??.469)/scale.y,smoothstep(sit,.81,.987)*(1-drive));
-    const sitting=seat.x+.137*length+(.028-.04*drive);
+    const sitting=seat.x+.137*length+(.028-.04*drive)+
+      (root?.seatId?.startsWith("sand/")?.023+.007*lounge:0);
     hips.position.y=softMinimum(reach,lerp(standing,sitting,sit),.037);
     left.pose();right.pose();
 
@@ -158,16 +160,17 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     bones.Spine1.rotation.set(lean*.32,twist*.23,(roll-pelvisRoll)*.2);
     bones.Spine2.rotation.set(lean*.16,twist*.25,(roll-pelvisRoll)*.05);
     chest.copy(hips.quaternion).multiply(bones.Spine.quaternion).multiply(bones.Spine1.quaternion).multiply(bones.Spine2.quaternion);
-    if(read>.001&&!kit){
+    if((read>.001||tray&&checking)&&!kit){
       tablet??=readingPose();
       tablet.update(t,hips.position.y*scale.y,arm/.534*scale.y,read);
+      if(tray)placeOnTray(tablet,seat.x*scale.y,tray.carry);
       pose.tablet=tablet;
     }else pose.tablet=undefined;
     const turn=watching*.134*Math.sin(.81*t)+gaze-.78*chestYaw+sample[C.HeadYaw]*walkPower*.41+
       (pose.tablet?.turn??0)*read+(1-(kit?0:read)*.91)*sway*(.117*idle*free*Math.sin(.79*t)+.052*Math.sin(1.32*t)*(1-sleep))+
       sleep*pillowSide*(.95+.05*Math.sin(.123*t))*(1-Math.abs(embrace))+.26*embrace;
     const nod=root?.nod??0;
-    const headPitch=.21*(pose.care?.reach??0)+.205*lounge+.223*Math.abs(pose.lotion)+.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
+    const headPitch=.21*(pose.care?.reach??0)+.30*lounge+.223*Math.abs(pose.lotion)+.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
       (pose.tablet?.nod??.44)*read-.47*watching+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
       .36*tired+(pose.task?.578:.29)*craft+.081*transition+.054*walk-.72*lean+.102*sleep+.22*haul+.098*crate-.282*pose.signal;
     bones.Neck.rotation.set(headPitch*.39,turn*.36,-roll*.36);

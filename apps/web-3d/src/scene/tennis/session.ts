@@ -1,4 +1,4 @@
-import {matchFrame,matchPlayer,matchBall} from "./match";
+import {matchFrame,matchPlayer,matchBall,waitingReceiver} from "./match";
 import {CatmullRomCurve3,MathUtils,Vector3} from "three";
 import {ballRadius,court,contacts,playerFrame,rallyDuration,type Player} from "./rally";
 
@@ -24,7 +24,7 @@ export const feedBounce=release+dropTime;
 export const basketTime=1.795;
 
 function trail(id:Player,phase:number){
-  const p=playerFrame(id,phase);
+  const p=id?waitingReceiver:playerFrame(id,phase);
   const line=[v(p.x,0,p.z)];
   if(id){
     // Pass between the outside of the west post and the equipment carts.
@@ -77,7 +77,7 @@ export function practicePosition(id:Player,clock:Session){
   const {rest:t,stroke}=clock;
   const base=id?PI:0;
   const placed=clock.match?matchPlayer(id,clock.match):undefined;
-  const p=placed?.p??playerFrame(id,stroke);
+  const p=placed?.p??(id?waitingReceiver:playerFrame(id,stroke));
   if(!clock.inBreak)return {p,x:placed?.x??p.x,z:placed?.z??p.z,yaw:base,sit:0,speed:0,blend:0,attention:0,voice:0};
   const back=t>interval*.5;
   const {curve,length}=trails[id][back?1:0];

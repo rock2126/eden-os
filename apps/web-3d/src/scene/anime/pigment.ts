@@ -301,7 +301,12 @@ const fragment=/* glsl */`
     if(immersed>.5){
       float haze=1.-exp(-.077*d);
       rgb=mix(rgb*vec3(.87,1.,1.),vec3(.025,.321,.564),haze);
-    }else rgb=distanceTint(rgb,d);
+    }else{
+      rgb=distanceTint(rgb,d);
+      // Beyond the shallows, fade the finite sand and reef beds into the
+      // same backdrop seen through open water. Keep dive views intact.
+      if(k<2.||k==61.)rgb=mix(rgb,skyTint,smoothstep(1.28,4.84,-point.y));
+    }
     #ifdef ALPHA_TO_COVERAGE
       if(coverage<=0.)discard;
       gl_FragColor=vec4(rgb,coverage);
@@ -473,7 +478,7 @@ const seaFragment=/* glsl */`
     float farAway=smoothstep(.58,.98,1.-abs(view.y))*.43;
     farAway=mix(farAway,1.,smoothstep(1450.,2180.,d));
     float nearWater=(1.-smoothstep(8.,32.,d))*min(1.,abs(view.y)*2.);
-    float alpha=immersed>.5?1.:1.-.487*nearWater;
+    float alpha=immersed>.5?1.:1.-mix(.264,.487,shallow)*nearWater;
     if(immersed>.5){
       alpha=1.-smoothstep(9.,63.,d);
       water=mix(water,vec3(.041,.409,.666),smoothstep(6.,41.,d));

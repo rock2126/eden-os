@@ -7,10 +7,10 @@ import {MeshoptDecoder} from "three/examples/jsm/libs/meshopt_decoder.module.js"
 import {soundsBetween,waveform} from "../src/scene/tennis/courtAudio";
 import {tieMotion} from "../src/scene/ponytail";
 import {Bone} from "three";
-import {courtCamera} from "../src/scene/tennis/broadcast";
+import {courtCamera,playerCamera} from "../src/scene/tennis/broadcast";
 import {court,contacts,after,pointAt,ballRadius,toCity,netHeight,playerFrame,tennisBall,rallyDuration} from "../src/scene/tennis/rally";
 import {sweetSpot,plant} from "../src/scene/tennis/footwork";
-import {practicePosition,practiceTime,sessionLength,pauseAt,interval,release,fromPlayer,nextBall,drillBall} from "../src/scene/tennis/session";
+import {continuousPlay,practicePosition,practiceTime,sessionLength,pauseAt,interval,release,fromPlayer,nextBall,drillBall} from "../src/scene/tennis/session";
 import {createGait} from "../src/scene/residentMotion";
 import {createAthlete} from "../src/scene/tennis/pose";
 
@@ -103,6 +103,63 @@ describe("West Bay tennis",()=>{
       expect(slide).toBeLessThan(.002);
       expect(spread).toBeGreaterThan(.066);
     }
+  });
+
+  it("plants the real match footsteps across wide serves, misses and changes of point",()=>{
+    let slip=0,gap=Infinity,air=0,headTurn=0;
+    const hz=60;
+    for(const [id,{mesh,body,racket}] of actors.entries()){
+      const last=[],history=[0,0],head=mesh.skeleton.getBoneByName("Head"),prior=new Quaternion();
+      for(let frame=0;frame<120*hz;frame++){
+        const clock=continuousPlay(frame/hz);
+        const actor=practicePosition(id,clock),{p}=actor;
+        const feet=[plant(p,-1),plant(p,1)];
+        gap=Math.min(gap,feet[1].x-feet[0].x);
+        feet.forEach((foot,j)=>{
+          const standing=foot.lift<.0001;
+          const at=new V(actor.x+foot.x*p.direction,0,actor.z+foot.z*p.direction);
+          if(standing&&last[j])slip=Math.max(slip,at.distanceTo(last[j]));
+          last[j]=standing?at:null;
+          history[j]=standing?0:history[j]+1;
+          air=Math.max(air,history[j]);
+        });
+        body.pose(p,racket,clock.match);
+        if(frame)headTurn=Math.max(headTurn,prior.angleTo(head.quaternion));
+        prior.copy(head.quaternion);
+      }
+    }
+    expect(slip).toBeLessThan(.001);
+    expect(gap).toBeGreaterThan(.07);
+    expect(air/hz).toBeLessThan(.42);
+    expect(headTurn).toBeLessThan(.22);
+  });
+
+  it("meets each scored contact, never swings through a miss, and frames the return",()=>{
+    const cameras=[new PerspectiveCamera(46,16/9,.14,2200),new PerspectiveCamera(58,390/844,.14,2200)];
+    const aim=new V();
+    let error=0,edge=0;
+    for(let a=matchFrame(0).a;a.start<240;a=matchFrame(a.end).next){
+      for(const hit of a.hits){
+        const id=hit.stroke.player,clock=continuousPlay(hit.at);
+        const {body,racket}=actors[id],actor=practicePosition(id,clock);
+        body.pose(actor.p,racket,clock.match);
+        const center=new V(0,sweetSpot,hit.stroke.hand*ballRadius).applyQuaternion(racket.quaternion).add(racket.position);
+        error=Math.max(error,fromPlayer(center,actor).distanceTo(hit.impact));
+        for(const cam of cameras){
+          playerCamera(clock,id,cam.aspect,cam.position,aim);
+          cam.lookAt(aim);cam.updateMatrixWorld(true);
+          for(const point of [hit.impact.clone(),new V(actor.x,.01,actor.z),new V(actor.x,1.8,actor.z)]){
+            toCity(point).project(cam);
+            edge=Math.max(edge,Math.abs(point.x),Math.abs(point.y));
+          }
+        }
+      }
+      const missed=1-a.hits.at(-1).stroke.player;
+      const pose=practicePosition(missed,continuousPlay(a.finish));
+      expect(Math.abs(pose.p.phase)).toBeGreaterThan(.75);
+    }
+    expect(error).toBeLessThan(.001);
+    expect(edge).toBeLessThan(.96);
   });
 
   it("keeps clear of the post and carts and shares one handoff point before the next feed",()=>{

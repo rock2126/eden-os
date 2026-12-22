@@ -79,7 +79,7 @@ function Drizzle(){
 
 function tabletFrame(){
   const frame=new MeshBuilder();
-  frame.cushion([0,0,0],[slate.width,slate.height,slate.thickness],.006,"#48515a");
+  frame.cushion([0,0,0],[slate.width,slate.height,slate.thickness],.006,"#4a7882");
   frame.cushion([0,0,-.005],[.248,.161,.003],.0013,"#1e2428");
   frame.cushion([-.111,.066,.007],[.017,.02,.003],.0012,"#2a343e");
   frame.beam([-.111,.066,.008],[-.111,.066,.009],.006,"#1b253b");
@@ -87,10 +87,10 @@ function tabletFrame(){
   return frame.build();
 }
 
-export function Tablet({app,pose}:{app:Desktop;pose:ArmPose}){
+export function Tablet({app,pose}:{app:Desktop;pose?:ArmPose}){
   const geometry=useMemo(tabletFrame,[]);
   return <>
-    <mesh castShadow geometry={geometry}><meshStandardMaterial vertexColors metalness={.58} roughness={.38}/></mesh>
+    <mesh castShadow geometry={geometry}><meshStandardMaterial vertexColors metalness={.17} roughness={.58}/></mesh>
     <ReadingScreen app={app} pose={pose}/>
   </>;
 }

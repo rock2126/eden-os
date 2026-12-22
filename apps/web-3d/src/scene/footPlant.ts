@@ -9,6 +9,8 @@ export interface Movement {
   yaw:number;
   /** Normalized sitting depth and cushion height relative to the floor. */
   sitting?:number;
+  /** Half-turn at the end of a beach approach, from facing the chair to sitting. */
+  chairTurn?:number;
   seatId?:string;
   equipment?:import("./reporting").Equipment;
   task?:import("./station").Task;
@@ -19,6 +21,7 @@ export interface Movement {
   lying?:number;
   embrace?:number;
   lounge?:number;
+  tray?:import("./suncare").ChairBreak;
   lotion?:number;
   care?:import("./suncare").SunCare;
   coated?:number;
@@ -129,6 +132,16 @@ interface StepState {
   root?:Movement;
 }
 
+// Five alternating steps. The second foot begins its swing only when
+// the first has taken the load. Angles are fractions of a half-turn.
+export function pivotFoot(progress:number,left:boolean){
+  const t=5*progress;
+  const step=left?2*clamp(Math.floor(t/2),0,2):1+2*clamp(Math.floor((t-1)/2),0,1);
+  const from=clamp((step-1)/4,0,1),to=clamp((step+1)/4,0,1);
+  const fraction=smoothstep(t,step,step+1);
+  return lerp(from,to,fraction);
+}
+
 export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:number,scale:BodyScale) {
   const thigh=bones[side+"UpLeg"],shin=bones[side+"Leg"],foot=bones[side+"Foot"];
   const hip=bones.Hips;
@@ -139,7 +152,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
   const step=footfall();
   const stanceWidth=clamp(Math.abs(thigh.position.x)*1.13,.09,.136);
   const patches:SupportPatch[]=[{x:0,z:0,yaw:0,gap:0},{x:0,z:0,yaw:0,gap:0}];
-  let pitch=0,yaw=0,bank=0;
+  let pitch=0,yaw=0,bank=0,recline=0;
   let anchored=false,lockX=0,lockZ=0,lockYaw=0,previousPhase=0,previousFoot=0;
   let releaseX=0,releaseZ=0,releaseYaw=0;
   return {
@@ -175,7 +188,7 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       height+=Math.max(0,targetHeight-sole.height[sole.flat+66])*chair;
       const dz=lerp(sole.roll[index],sole.roll[index+1],blend)-sole.roll[sole.flat];
       const moving=walk>.06;
-      const lift=step.lift*walk+turn*walk*.026*(1-step.support);
+      let lift=step.lift*walk+turn*walk*.026*(1-step.support);
       const gap=lerp(stanceWidth,.069,travel);
       const x=sign*(gap+step.lateral*travel+.017*sit);
       const z=step.z*travel+.012*sign*(1-walk)*(1-sit)+sit*lerp(length*.496,(root?.footwell?.ankleZ??.551)/scale.z,drive);
@@ -248,15 +261,34 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       }
       if(root?.lying)pitch+=root.lying*.788;
       previousPhase=phase;
-      const roll=lerp(dz*step.support,Math.min(.036,dz),chair);
+      let roll=lerp(dz*step.support,Math.min(.036,dz),chair);
+      if(root?.chairTurn!=null){
+        const u=root.chairTurn;
+        // Work from the absolute bearing so the stance foot stays fixed
+        // on the sand while the pelvis rotates independently above it.
+        const bearing=Math.PI*(1-pivotFoot(u,sign>0))-root.yaw;
+        const weight=smoothstep(u,0,.08);
+        const swing=sign>0?0:1;
+        const wave=Math.sin(Math.PI*clamp((5*u-swing)%2,0,1));
+        const span=sign*stanceWidth;
+        footX=lerp(footX,span*Math.cos(bearing),weight);
+        footZ=lerp(footZ,-span*Math.sin(bearing),weight);
+        yaw=lerp(yaw,bearing+.13*sign,weight);
+        roll*=1-weight;
+        pitch=lerp(pitch,(sole.flat-zero)/resolution,weight);
+        height=lerp(height,sole.height[sole.flat],weight);
+        lift=lerp(lift,.064*wave*wave,weight);
+        anchored=false;
+      }
       ankle.set(footX+Math.sin(yaw)*roll,height+lift+previousFoot+(rest+drive*(root?.footwell?.height??0))/scale.y,
         footZ+Math.cos(yaw)*roll);
-      const lounge=root?.lounge??0;
+      const lounge=recline=root?.lounge??0;
       if(lounge){
         // Lift heels first, then slide the calf support out underneath.
-        ankle.z=lerp(ankle.z,length*.965,lounge);
-        ankle.y=lerp(ankle.y,((root?.seatHeight??.418)+.061)/scale.y,lounge)+.087*Math.sin(Math.PI*lounge);
-        pitch=lerp(pitch,-1.16,lounge);
+        const raise=smoothstep(lounge,0,.72);
+        ankle.z=lerp(ankle.z,length*1.011,lounge);
+        ankle.y=lerp(ankle.y,((root?.seatHeight??.418)+.061)/scale.y,raise)+.045*Math.sin(Math.PI*lounge);
+        pitch=lerp(pitch,-1.16,raise);
       }
       // Split the pressure footprint. At toe-off the heel may be
       // several centimetres above the ground even with a planted toe.
@@ -283,6 +315,9 @@ export function makeLeg(mesh:THREE.SkinnedMesh,bones:Bones,side:string,sign:numb
       // Aim the kneecap between the pelvis and the planted toes on turns.
       const hipYaw=hip.rotation.y;
       normal.copy(forward).applyAxisAngle(up,yaw*.68+hipYaw*.32);
+      // The forward axis becomes nearly parallel to the extended leg.
+      // Keep the bend plane vertical as the footrest comes up.
+      if(recline)normal.lerp(up,recline);
       normal.addScaledVector(local,-normal.dot(local)).normalize();
       hinge.copy(local).multiplyScalar(along).addScaledVector(normal,Math.sqrt(Math.max(0,first*first-along*along)));
       upperRotation.setFromUnitVectors(a,bend.copy(hinge).normalize());

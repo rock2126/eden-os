@@ -11,7 +11,9 @@ export type AnimalFrame={
   kind:Species;x:number;y:number;z:number;yaw:number;scale:number;
   time:number;phase:number;speed:number;forage:number;rest:number;attention:number;
   curvature?:number;
-  flutter:number;fly:number;roll:number;leap:number;
+  pathPosition?:number;
+  pawArc?:(s:AnimalFrame,distance:number,result:Vector3)=>number;
+  flutter:number;fly:number;roll:number;leap:number;flightPitch?:number;
 };
 
 function hinge(m:Matrix4,base:Matrix4|undefined,x:number,y:number,z:number,pitch:number,turn=0,bank=0){
@@ -73,7 +75,7 @@ export function pawStep(phase:number,stance:number,stride:number){
 // quarters of a cycle after the same-side forepaw, near its last print.
 export function strideFor(kind:Species){
   const m=markings(kind);
-  return m.rabbit?.92:m.long?1.013:m.tiger?1.068:m.tabby?.828:.948;
+  return m.rabbit?.92:m.long?1.013:m.tiger?1.068:m.fox?1.114:m.tabby?.828:.948;
 }
 export function buildAnimalPose(kind:Species,seed:number){
   const pose=poseOf(),m=markings(kind),{chest:y,height,snout:z}=m;
@@ -97,10 +99,16 @@ export function buildAnimalPose(kind:Species,seed:number){
     const bend=forage*(m.long?.127:.147)+rest*(m.long?.29:.316);
     hinge(pose[0],undefined,0,y,0,pitch,.031*sin(phase*TAU)*gait,.033*cos(phase*TAU)*gait);
     pose[0].elements[13]+=bob-bend;
-    const neck=forage*(m.long?1.786:1.358)+(m.cat?.021:.058)*gait*wave-.419*attention+.19*rest;
+    const stalking=m.tiger||m.fox;
+    // A predator tracks the horizon on a hill. Let the shoulders climb
+    // while the muzzle still aims slightly down the trail.
+    const track=stalking?(m.fox?.258:.069)*gait-.52*pitch*(1-forage):0;
+    const neck=forage*(m.long?1.786:1.358)+(m.cat?.021:.058)*gait*wave
+      -(stalking?.212:.419)*attention+.19*rest+track;
     hinge(pose[1],pose[0],0,y,m.tiger?.425:.295,neck,.162*sin(time*1.29)*forage);
     const look=.131*sin(time*.672)+.056*sin(time*2.78)+.356*attention;
-    hinge(pose[2],pose[1],0,height,z,-neck*.358+(m.tiger?.19:0)+.092*cos(time*1.28)+.131*forage,
+    hinge(pose[2],pose[1],0,height,z,-neck*.358+(m.tiger?.154:0)+.092*cos(time*1.28)+.131*forage
+      -(stalking?.43:0)*pitch*(1-forage),
       look,gait*.033*sin(phase*TAU)+attention*.219);
     for(const sign of [-1,1]){
       const twitch=Math.max(0,sin(4.22*time+sign))**7;
@@ -111,25 +119,39 @@ export function buildAnimalPose(kind:Species,seed:number){
     for(let i=0;i<4;i++){
       const {a,b,c,d,start,knee,heel,end,reach}=legs[i];
       const front=i<2,sign=i%2===0?-1:1;
-      const trot=smoothstep(s.speed/s.scale,m.cat?2.25:1.24,m.cat?3.31:2.1);
+      const trot=m.fox&&s.pawArc?1:smoothstep(s.speed/s.scale,m.cat?2.25:1.24,m.cat?3.31:2.1);
       const lag=lerp(m.cat?.253:.217,.5,trot);
       const cycle=(phase+(m.rabbit?(front?.29:0)+i%2*.041:i%2*.5+(front?0:lag)))%1;
       const stance=m.rabbit?.44:lerp(m.cat?.644:.619,.526,trot);
       const swing=Math.max(0,(cycle-stance)/(1-stance));
       const rise=sin(swing*PI)**2;
-      const dz=pawStep(cycle,stance,stride)*gait;
+      const dz=pawStep(cycle,stance,stride)*(s.pawArc?1:gait);
       // Transport a planted pad along the local arc. A straight backwards
       // slide would drag the outside paw through the turn.
-      const curve=s.curvature??0,angle=curve*dz;
-      const lateral=curve?(1-cos(angle))/curve:0;
-      const advance=curve?sin(angle)/curve:dz;
+      const curve=s.curvature??0,angle=s.pawArc?s.pawArc(s,dz,offset):curve*dz;
+      const lateral=s.pawArc?offset.x:curve?(1-cos(angle))/curve:0;
+      const advance=s.pawArc?offset.z:curve?sin(angle)/curve:dz;
       const stepZ=advance+d.z*cos(angle)-d.x*sin(angle)+rest*(front?.228:.061);
-      const stepX=lateral+d.x*cos(angle)+d.z*sin(angle)+sign*(rest*(front?.032:.121)+.013*rise);
-      const floor=slope(s,ground,stepX,stepZ+.028);
-      end.set(stepX,d.y+floor+gait*rise*(m.long?.096:m.cat?.077+.024*trot:.127)+s.leap+spring*.76,stepZ);
+      const stepX=lateral+d.x*cos(angle)+d.z*sin(angle)+sign*(rest*(front?.032:.121)+.013*rise*gait);
+      // Rotate each pad about its planted point, including across a
+      // hillside. Rotating at the ankle moves the toes through the floor.
+      const toe=m.rabbit?.052:.031,cs=cos(angle),sn=sin(angle);
+      const x=stepX+toe*sn,z=stepZ+toe*cs;
+      const floor=slope(s,ground,x,z);
+      const forward=(slope(s,ground,x+.064*sn,z+.064*cs)-floor)/.064;
+      const across=(slope(s,ground,x+.055*cs,z-.055*sn)-floor)/.055;
+      const turn=-Math.atan(forward)+rise*(m.cat?.19+.327*cos(PI*swing):.354);
+      const roll=Math.atan(across*cos(turn));
+      const lift=gait*rise*(m.long?.096:m.cat?.077+.024*trot:.127)+s.leap+spring*.76;
+      const j=5+i*4,pad=pose[j+3];
+      hinge(pad,identity,d.x,0,d.z+toe,turn,angle,roll);
+      pad.elements[12]+=x-d.x;
+      pad.elements[13]+=floor+lift;
+      pad.elements[14]+=z-d.z-toe;
+      end.copy(d).applyMatrix4(pad);
       start.copy(a).applyMatrix4(pose[0]);
-      if(m.cat&&front){
-        start.z+=.24*dz;
+      if((m.cat||m.fox)&&front){
+        start.z+=(m.fox?.154:.24)*dz;
         start.y+=.019*gait*Math.cos(cycle*TAU);
       }
       const span=direction.subVectors(end,start).length();
@@ -144,20 +166,9 @@ export function buildAnimalPose(kind:Species,seed:number){
       heel.lerpVectors(knee,end,.643);
       if(!front)heel.addScaledVector(pole,-.039-.097*fold);
       else heel.addScaledVector(pole,-.023);
-      // Register the pad centre and the toe, not just the ankle,
-      // against the same local triangle as the visible grass.
-      const gradeFoot=clamp((slope(s,ground,stepX,stepZ+.106)-floor)/.078,-.62,.62);
-      const turn=-Math.atan(gradeFoot)+rise*(m.cat?.19+.327*cos(PI*swing):.354);
-      const bottom=d.y*(1-cos(turn))-.031*sin(turn);
-      end.y-=bottom;
-      const j=5+i*4;
       segment(pose[j],a,b,start,knee);
       segment(pose[j+1],b,c,knee,heel);
       segment(pose[j+2],c,d,heel,end);
-      hinge(pose[j+3],identity,d.x,d.y,d.z,turn);
-      pose[j+3].elements[12]+=end.x-d.x;
-      pose[j+3].elements[13]+=end.y-d.y;
-      pose[j+3].elements[14]+=end.z-d.z;
     }
     a.copy(chain[0]).applyMatrix4(pose[0]);
     // Transport the cross section along the curl. Independent shortest-arc
@@ -187,24 +198,42 @@ export function buildAnimalPose(kind:Species,seed:number){
   function fly(s:AnimalFrame){
     const {fly,flutter,forage,time}=s;
     const beat=TAU*s.phase,hop=Math.max(0,sin(time*7.2))**4*(1-fly)*.041*smoothstep(s.speed,0,.382);
-    hinge(pose[0],undefined,0,.24,0,.069*fly+.532*forage-.057*flutter*cos(beat),0,s.roll);
+    const incline=fly*(s.flightPitch??0);
+    hinge(pose[0],undefined,0,.24,0,incline+.532*forage-.057*flutter*cos(beat),0,s.roll);
     pose[0].elements[13]+=hop;
-    hinge(pose[2],pose[0],0,.316,.123,.932*forage+.051*sin(time*3.8),.431*sin(time*2.41)*(1-fly));
+    hinge(pose[2],pose[0],0,.316,.123,.932*forage+.051*sin(time*3.8)-.49*incline,.431*sin(time*2.41)*(1-fly));
     eyelids(pose[27],pose[2],.351,blink(s.time,seed));
     for(let i=0;i<2;i++){
       const sign=i?1:-1;
+      const fold=1-smoothstep(fly,.04,.756);
       let last=pose[0];
       for(let j=0;j<3;j++){
         const pivot=[.076,.228,.448][j];
         const f=pose[5+3*i+j];
-        const fold=(1-fly)*(j===0?1.353:j===1?.271:-.172);
-        const bank=lerp(j===0?-.126:.057,(j===0?.123:.032)+flutter*(j===0?.826:.392)*sin(beat-j*.825),fly);
-        hinge(f,last,sign*pivot,.263-.054*pivot*pivot,.007,0,sign*fold,sign*bank);
+        const beatAt=beat-j*.725;
+        const bank=((j===0?.116:.026)+flutter*(j===0?.864:.403)*sin(beatAt))*(1-fold);
+        const sweep=(j===0?.039:.137)*flutter*(1-cos(beatAt))*(1-fold);
+        // A resting wing lies along the flank, with primaries tucked
+        // under the tail. During upstroke the wrist trails the elbow.
+        if(j===0&&fold>0){
+          f.makeRotationFromEuler(euler.set(-1.389*fold,sign*(1.614*fold+sweep),sign*bank,"YXZ"));
+          f.scale(v.set(1-.343*fold,1,1-.284*fold));
+          offset.set(sign*pivot,.263,.008).applyMatrix4(f).negate();
+          f.setPosition(offset.x+sign*(pivot+.056*fold),offset.y+.263+.035*fold,offset.z+.008+.068*fold);
+          f.premultiply(last);
+        }else hinge(f,last,sign*pivot,.263-.054*pivot*pivot,.007,0,sign*sweep,sign*bank);
         last=f;
       }
-      hinge(pose[11+i],pose[0],sign*.042,.194,.006,1.157*fly+.37*hop*sign);
+      const leg=pose[11+i];
+      hinge(leg,pose[0],sign*.042,.194,.006,1.39*fly+.37*hop*sign-.532*forage);
+      // The body pitches during a peck, but planted toes stay put.
+      if(fly<1){
+        offset.set(sign*.05,.006,.108).applyMatrix4(leg);
+        leg.elements[13]+=(.006+hop-offset.y)*(1-fly);
+        leg.elements[14]+=(.108-offset.z)*(1-fly);
+      }
     }
-    hinge(pose[21],pose[0],0,.23,-.18,.153*cos(beat)*flutter+.255*forage);
+    hinge(pose[21],pose[0],0,.23,-.18,.113*cos(beat)*flutter+.255*forage+.157*fly);
   }
   return {pose,stride,blinkAmount:(t:number)=>1-blink(t,seed),update:(s:AnimalFrame,ground:Ground)=>m.bird?fly(s):step(s,ground)};
 }

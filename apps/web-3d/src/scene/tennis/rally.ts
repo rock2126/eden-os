@@ -117,16 +117,38 @@ export function playerFrame(id:Player,time:number){
   const next=after(prior,2);
   const since=euclideanModulo(time-prior.time,rallyDuration);
   const until=euclideanModulo(next.time-prior.time,rallyDuration)-since;
+  return playerStride(prior,next,since,until);
+}
+
+// The named practice drill and an actual point share the same stance,
+// but a match uses the positions and timestamps of its own contacts.
+export function playerStride(prior:Stroke,next:Stroke,since:number,until:number){
+  const id=prior.player;
   const swing=since<until?prior:next;
   const phase=since<until?since:-until;
   const direction=prior.direction;
-  const start=.17,stop=since+until-.223;
   const cross=prior.position.distanceTo(next.position);
-  const weight=smoothstep(since,start,stop);
-  const free=Math.sin(Math.PI*weight);
-  const x=lerp(prior.position.x,next.position.x,weight)-
-    .51*free*free*clamp((prior.position.x+next.position.x)*.5,-1.72,1.72);
-  const z=lerp(prior.position.z,next.position.z,weight)+direction*free*.146;
-  return {id,x,z,swing,phase,direction,since,until,prior,next,weight,cross};
+  const lateral=Math.abs(prior.position.x-next.position.x);
+  const recovery=Math.abs(recoveryStep(prior,next));
+  const steps=2*Math.max(2,Math.ceil((lateral+2*recovery+.26)/.91));
+  // Long gaps are spent waiting with both feet down, never halfway
+  // through a shuffle with a foot in the air for several seconds.
+  const duration=Math.min(steps*.386,since+until-.393);
+  const travel=clamp((since-.17)/duration,0,1);
+  const weight=smoothstep(travel,0,1);
+  const {x,z}=stridePath(prior,next,weight);
+  return {id,x,z,swing,phase,direction,since,until,prior,next,weight,cross,duration,steps,travel};
 }
 export type PlayerFrame=ReturnType<typeof playerFrame>;
+
+export function recoveryStep(prior:Stroke,next:Stroke){
+  const lateral=Math.abs(next.position.x-prior.position.x);
+  return .51*clamp((prior.position.x+next.position.x)*.5,-1.72,1.72)*(1-smoothstep(lateral,1.04,2.23));
+}
+export function stridePath(prior:Stroke,next:Stroke,weight:number){
+  const free=Math.sin(Math.PI*weight);
+  const x=lerp(prior.position.x,next.position.x,weight)-
+    free*free*recoveryStep(prior,next);
+  const z=lerp(prior.position.z,next.position.z,weight)+prior.direction*free*.146;
+  return {x,z};
+}

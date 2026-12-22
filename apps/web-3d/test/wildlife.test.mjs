@@ -259,3 +259,71 @@ it("walks cats in four beats and keeps supporting paws still on a circular path"
     for(let i=1;i<4;i++)expect(landings[i]-landings[i-1]).toBeGreaterThan(54);
   }
 });
+
+it.each(["tiger","fox"])("holds the %s pads against the actual hillside through turns and a full stop",kind=>{
+  const route=wildlife.find(({den})=>den.kind===kind&&den.watch);
+  const actor=buildAnimalPose(kind,route.seed);
+  const feet=[8,12,16,20].map((joint,i)=>{
+    const [x,,z]=legAnchor(kind,i);
+    return {joint,pad:new Vector3(x,0,z+.031),last:null};
+  });
+  const p=new Vector3();
+  let peak=0,slide=0,contacts=0;
+  // Begin mid-lap and continue beyond the seam where the animal sets
+  // off again. A test that only samples steady locomotion misses this.
+  for(let i=0;i<=route.cycle*60;i++){
+    const s=route.sample(i/60);
+    actor.update(s,route.bed);
+    let low=Infinity;
+    for(const f of feet){
+      p.copy(f.pad).applyMatrix4(actor.pose[f.joint]).multiplyScalar(s.scale);
+      const cs=Math.cos(s.yaw),sn=Math.sin(s.yaw);
+      const x=s.x+cs*p.x+sn*p.z,z=s.z+cs*p.z-sn*p.x;
+      const gap=s.y+p.y-route.bed(x,z);
+      low=Math.min(low,gap);
+      if(Math.abs(gap)<1e-7){
+        if(f.last){
+          slide=Math.max(slide,Math.hypot(x-f.last.x,z-f.last.z));
+          contacts++;
+        }
+        f.last={x,z};
+      }else f.last=null;
+    }
+    peak=Math.max(peak,Math.abs(low));
+  }
+  expect(contacts).toBeGreaterThan(1200);
+  expect(peak).toBeLessThan(.0001);
+  expect(slide).toBeLessThan(.004);
+});
+
+it("skins across both wing hinges and folds the tips back while the bird pecks",()=>{
+  const route=wildlife.find(({den})=>den.watch==="birds");
+  const rig=buildAnimalPose("bluebird",route.seed);
+  for(const far of [false,true]){
+    const geo=animalMesh("bluebird",far);
+    const weights=geo.attributes.joint.array;
+    for(const joint of [5,6,8,9])
+      expect(weights.some(w=>w>joint&&w<joint+1)).toBe(true);
+    geo.dispose();
+  }
+  const point=new Vector3();
+  let pecks=0,spread=0,folded=0,drift=0;
+  for(let i=0;i<=route.cycle*60;i++){
+    const s=route.sample(i/60);
+    rig.update(s,route.bed);
+    for(const side of [-1,1]){
+      point.set(.67*side,.21,-.11).applyMatrix4(rig.pose[side<0?7:10]);
+      if(s.fly===1)spread=Math.max(spread,Math.abs(point.x));
+      if(s.fly===0&&s.forage>.3){
+        pecks++;
+        folded=Math.max(folded,Math.abs(point.x));
+        point.set(.05*side,.006,.108).applyMatrix4(rig.pose[side<0?11:12]);
+        drift=Math.max(drift,Math.abs(point.y-.006),Math.abs(point.z-.108));
+      }
+    }
+  }
+  expect(pecks).toBeGreaterThan(100);
+  expect(spread).toBeGreaterThan(.6);
+  expect(folded).toBeLessThan(.18);
+  expect(drift).toBeLessThan(.001);
+});

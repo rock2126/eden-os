@@ -344,7 +344,11 @@ const bodyFragment=/* glsl */`
         #elif COAST == 3
           color=mix(dye,swatch(wardrobe,7.,swim),.839);
         #else
-          color=mix(dye,trim,smoothstep(.411,.56,cloth(8.,swim*.377).r)*.975);
+          // Keep the main panels navy. Pale piping and a narrow
+          // woven wave repeat replace the large, patchy dye islands.
+          float wave=.5+.5*sin(94.*rest.y+2.38*sin(31.*rest.x+7.*rest.z));
+          float yarn=cloth(8.,swim).r;
+          color=mix(dye,trim,.08+.148*yarn+.23*smoothstep(.865,.99,wave));
         #endif
         color*=.756+film.g*.304;
       #endif
@@ -370,6 +374,15 @@ const bodyFragment=/* glsl */`
     if(throatArea>0.)color=mix(color,throat(skin),throatArea);
     color*=1.-effort.z*.146;
     float skinLight=zone<.5?.46:.154;
+    #ifdef COAST
+      // Separate the overlapping limbs with a cooler cel shadow on
+      // downward-facing surfaces, preserving the face / neck transition.
+      if(zone<.5){
+        float occlusion=1.-smoothstep(-.49,.27,normalize(n).y);
+        color*=mix(vec3(1.),vec3(.963,.884,.891),occlusion*(1.-throatArea));
+        skinLight=.267;
+      }
+    #endif
     if(zone<.5){
       float sideLight=1.-abs(dot(normalize(n),normalize(cameraPosition-point)));
       color+=vec3(.036,.012,.006)*sideLight*(1.-throatArea);
@@ -492,6 +505,7 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
   const bones=body.skeleton;
   const head=bones.getBoneByName("Head")!,hips=bones.getBoneByName("Hips")!;
   const right=bones.getBoneByName("RightHand")!,left=bones.getBoneByName("LeftHand")!;
+  const knuckle=bones.getBoneByName("RightHandMiddle1")!;
   const motion=visitor?fabricMotion(body,visitor):undefined;
   hips.updateWorldMatrix(true,false);
   const rest=hips.matrixWorld.clone().multiply(bones.boneInverses[bones.bones.indexOf(hips)]).multiply(body.bindMatrix);
@@ -595,6 +609,6 @@ export function figure(source:T.Group,art:Palette,look:ResidentAppearance,face:n
     bones.dispose();
     if(low.skeleton!==bones)low.skeleton.dispose();
   }
-  return {root,coated,body,head,hips,left,right,gait,speech,vision,emotions,animate,headY,dispose,pillow,response,shadow};
+  return {root,coated,body,head,hips,left,right,knuckle,gait,speech,vision,emotions,animate,headY,dispose,pillow,response,shadow};
 }
 export type Figure=ReturnType<typeof figure>;

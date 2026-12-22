@@ -1,6 +1,6 @@
-import {palmDepth} from "./suncare";
+import {cupTray,palmDepth,type ChairBreak} from "./suncare";
 import {tabletGrip,type TabletPose} from "./tablet";
-import {steeringGrip} from "./steering";
+import {steeringGrip,trawlerWheel} from "./steering";
 import {contactPoint,type EquipmentPose} from "./reporting";
 import {clayGrip,handleGrip,lapOffset} from "./grasp";
 import {bench,clayRadius,clayY,pinDepth,polishZ,pourAngle,pourX,pourY,rollingHeight,type Task} from "./station";
@@ -52,6 +52,7 @@ export interface ArmPose {
   sleep:number;
   embrace:number;
   lounge:number;
+  tray?:ChairBreak;
   lotion:number;
   care?:import("./suncare").SunCare;
   seatLevel?:number;
@@ -100,7 +101,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
 
   // Aim the metacarpal at an actual prop or tabletop. The elbow stays below
   // the shoulder and opens to the outside as the hand approaches the face.
-  function reach(amount:number,x:number,y:number,z:number,px:number,py:number,pz:number,raising=0,overShoulder=false,pourLift=0){
+  function reach(amount:number,x:number,y:number,z:number,px:number,py:number,pz:number,raising=0,overShoulder=0,pourLift=0){
     if(amount<.001)return;
     aim.set(s*px,py,pz).normalize();
     wristTarget.set(x,y,z).addScaledVector(aim,-middle.position.length());
@@ -108,8 +109,8 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     const d=clamp(delta.length(),Math.abs(lengthA-lengthB)+.01,lengthA+lengthB-.003);
     delta.normalize();
     pole.set(s*(.62+.26*raising),-1,-.86+.95*raising);
-    if(overShoulder)pole.set(s*.37,.673,1);
-    if(pourLift)pole.lerp(target.set(s,2,-.75),pourLift);
+    if(overShoulder)pole.lerp(target.set(s*.63,-.38,1),overShoulder);
+    if(pourLift)pole.lerp(target.set(s*1.54,1.48,-.54),pourLift);
     pole.addScaledVector(delta,-pole.dot(delta)).normalize();
     const along=(d*d+lengthA*lengthA-lengthB*lengthB)/(2*d);
     pole.multiplyScalar(Math.sqrt(Math.max(0,lengthA*lengthA-along*along))).addScaledVector(delta,along);
@@ -122,7 +123,8 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
   return (pose:ArmPose,frame:Float32Array,chest:THREE.Quaternion)=>{
     const {t,walk,run,talk,tend,craft,carry,sit,drive,steering,computer,meal,sip,sleep,crate,haul,helm,signal}=pose;
     // Close the grip at lap height, then lift the rigid device.
-    const read=pose.tablet?smoothstep(pose.read,.05,.63):pose.read;
+    const read=pose.tablet&&pose.tray?(s>0?pose.tray.reach:pose.tray.assist):
+      pose.tablet?smoothstep(pose.read,.05,.63):pose.read;
     const loaded=s>0?carry:0,can=s<0?tend:0;
     const wave=s<0?pose.wave:0;
     const beat=.5+.5*Math.sin(t*3.4+s+.42*Math.sin(t*1.1));
@@ -187,18 +189,23 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
           // the fingers close. Rotate the palm around the bottle axis.
           reach(care.reach,(x-.0503*c-.033*open)/size.x,(seat+height-.0503*h)/size.y,
             (z+.0045-.04*open-.33*(1-care.reach))/size.z,
-            .243*c+.15*h,-.243*h+.15*c,1,.744,false,care.lift);
+            .243*c+.15*h,-.243*h+.15*c,1,.744,0,care.lift);
         }else{
           reach(care.ready,.025/size.x,(seat+.333)/size.y,palmDepth/size.z,-.804,.06,.334,.412);
         }
       }
       if(rub){
         const opposite=bodyPoint(bones[s>0?"RightArm":"LeftArm"],target);
-        const phase=5.72*t;
-        const sweep=.5+.5*Math.sin(phase*.704);
-        reach(rub,opposite.x+s*(.027-.071*sweep)*u,
-          opposite.y+(.071-.099*sweep+.012*Math.cos(phase))*u,
-          opposite.z+(.063+.056*sweep)*u,-.891,-.237,-.294,0,true);
+        const phase=3.67*t;
+        const sweep=.5+.5*Math.sin(phase);
+        // Move the knuckles in an arc above the torso. Blending the
+        // two solved arm directions makes the fingers pass through it.
+        const lift=Math.sin(Math.PI*rub);
+        const along=lerp(.012,.079,sweep);
+        reach(1,lerp(s*.344/size.x,opposite.x-s*along*u,rub),
+          lerp((seat+.27)/size.y,opposite.y+(.065-.063*sweep)*u,rub)+.165*lift,
+          lerp(.031/size.z,opposite.z+(.08+.042*sweep+.008*Math.cos(phase))*u,rub)+.082*lift,
+          lerp(-.12,-.947,rub),lerp(-.087,-.315,rub),lerp(1,-.162,rub),.54,rub);
       }
     }
     reach(sleep,s*.21*u,y-.023*u,.074*u,-.14,-1,.04);
@@ -263,19 +270,29 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       // The cup rises on an arc in front of the chin, then settles back
       // against the lower lip. Straight-line interpolation clips the nose.
       const arc=Math.sin(Math.PI*sip);
-      reach(meal,lerp(-.206*u,drink.x,sip),lerp(y+.237*u,drink.y,sip)+.025*arc,
-        lerp(.374*u,drink.z,sip)+.043*arc,-.054,-Math.sin(sipAngle*sip),Math.cos(sipAngle*sip));
+      let x=-.206*u,h=y+.237*u,z=.374*u;
+      if(pose.tray){
+        // The cup and the solver use the same knuckle as the handle anchor.
+        const f=pose.tray.carry;
+        x=lerp((cupTray.x-.102)/k.x,x,f);
+        h=lerp(((pose.seatLevel??.418)+cupTray.y-.006)/k.y,h,f)+.06*Math.sin(Math.PI*f);
+        z=lerp((cupTray.z+.017)/k.z,z,f);
+      }
+      const raisingCup=pose.tray?sip:0;
+      reach(meal,lerp(x,drink.x,sip),lerp(h,drink.y,sip)+.025*arc,
+        lerp(z,drink.z,sip)+.043*arc,-.054*(pose.tray?.carry??1)-.323*raisingCup,
+        -Math.sin(sipAngle*sip)+.35*raisingCup,Math.cos(sipAngle*sip),.6*raisingCup);
     }
     reach(crate,s*.264*u,y+.126*u,.357*u,-.126,-.157,.971);
     const pull=t*3.7+(s<0?Math.PI:0);
     reach(haul,s*.077*u,y+u*(.219-.112*Math.sin(pull)),(.405+.14*Math.cos(pull))*u,-.271,-.57,.71);
-    reach(helm,s*.197*u,y+.269*u,(.432+.056*s*Math.sin(t*.82))*u,-.093,.627,.712);
     if(s<0)reach(signal,-.344*u,y+(.659+.074*Math.sin(4.8*t))*u,.281*u,-.32,.93,.27);
-    if(drive>.001){
+    const steeringWeight=Math.max(drive,helm);
+    if(steeringWeight>.001){
       rim??=steeringGrip(s);
-      rim.update(steering,k);
+      rim.update(steering,k,helm>drive?trawlerWheel:undefined);
       const {point,pointer:direction}=rim;
-      reach(drive,point.x,point.y,point.z,s*direction.x,direction.y,direction.z);
+      reach(steeringWeight,point.x,point.y,point.z,s*direction.x,direction.y,direction.z);
     }
 
     upperQ.setFromUnitVectors(upper,a);
@@ -288,7 +305,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     hand.quaternion.setFromUnitVectors(index,pointer);
     across.copy(axis).applyQuaternion(hand.quaternion);
     palm.set(-s*(1-wave)*(1-computer),-.12+.95*gesture-.82*computer-.91*sit*(1-drive)*(1-(s<0?meal:0))-.61*craft,.09+wave-.48*read-.47*drive);
-    if(rim&&drive>.001)palm.lerp(rim.face,drive);
+    if(rim&&steeringWeight>.001)palm.lerp(rim.face,steeringWeight);
     if(pose.tablet&&device)palm.lerp(device.face,read);
     const lap=rest*(1-pose.lounge)*(1-wave)*(1-computer)*(1-read)*(1-sleep)*(s<0?1-meal:1);
     if(lap>.001){
@@ -301,9 +318,9 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         const c=Math.cos(care.angle),h=Math.sin(care.angle);
         palm.lerp(aim.set(c+.36*h,h-.36*c,.015),care.reach);
       }
-      else palm.lerp(aim.set(-.104,1,.11),care.ready);
+      else palm.lerp(aim.set(-.104,1,.11),care.ready).x-=.72*Math.sin(Math.PI*care.ready);
     }
-    if(rub)palm.lerp(aim.set(0,-.56,-.829),rub);
+    if(rub)palm.lerp(aim.set(0,-.578,-.816),rub);
     if(task&&craft>.001){
       if(task==="roll"||task==="polish")palm.lerp(aim.set(s*.084,-1,0),craft);
       else if(s<0&&task==="pour"){
@@ -352,7 +369,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         relaxed=lerp(relaxed,squeeze,read);
       }
       if(pose.tablet&&device)relaxed=lerp(relaxed,device.curl[i],read);
-      if(drive>.001)relaxed=lerp(relaxed,i===3?.264:i===2?.584:i===0?.625:.677,drive);
+      if(steeringWeight>.001)relaxed=lerp(relaxed,i===3?.264:i===2?.584:i===0?.625:.677,steeringWeight);
       if(pose.lounge)relaxed=lerp(relaxed,.133+.021*i,pose.lounge);
       if(care&&s<0)relaxed=lerp(relaxed,.53+.026*i+.011*care.squeeze,wrap);
       const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
@@ -386,7 +403,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       }
     }
     const clasp=pose.tablet?device:rim;
-    const pressure=pose.tablet?read:drive;
+    const pressure=pose.tablet?read:steeringWeight;
     if(clasp&&pressure>.001){
       localGrip.copy(hand.quaternion).invert().multiply(foreQ);
       aim.copy(clasp.first).applyQuaternion(localGrip);

@@ -69,7 +69,7 @@ export function useScreen(){
   return useContext(materialContext);
 }
 
-export function ReadingScreen({app,pose}:{app:Desktop;pose:ArmPose}){
+export function ReadingScreen({app,pose}:{app:Desktop;pose?:ArmPose}){
   const display=useScreen();
   const plane=useMemo(()=>{
     const face=new THREE.PlaneGeometry(.233,.143);
@@ -80,7 +80,7 @@ export function ReadingScreen({app,pose}:{app:Desktop;pose:ArmPose}){
   // Match the right thumb's two taps to the picture inside the article.
   // Move only these four UVs. Other tablets retain their own page and zoom.
   useFrame(()=>{
-    const a=app==="brief"||app==="notes"?pose.tablet?.zoom??0:0;
+    const a=app==="brief"||app==="notes"?pose?.tablet?.zoom??0:0;
     const uv=plane.attributes.uv;
     const left=a*.486;
     if(Math.abs(uv.getX(0)-left)<.00001)return;

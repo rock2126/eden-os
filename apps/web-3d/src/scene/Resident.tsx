@@ -136,13 +136,13 @@ function Character({appearance,person,visitor,west,seatmate,uniform,citizen,task
     const mug=cup.current;
     if(mug?.parent){
       const {meal,sip}=rig.gait.pose;
-      mug.visible=actual==="meal"&&meal>.18&&d2<756;
-      if(mug.visible)positionCup(mug,rig.right,sip);
+      mug.visible=actual==="meal"&&(body?.tray?body.tray.carry>0:meal>.18)&&d2<756;
+      if(mug.visible)positionCup(mug,rig.knuckle,sip);
     }
     const tablet=device.current;
     if(tablet?.parent){
       const frame=kit?rig.gait.pose.equipment:rig.gait.pose.tablet;
-      tablet.visible=d2<784&&actual==="read"&&reading>(kit?.78:.64)&&!!frame;
+      tablet.visible=d2<784&&actual==="read"&&(body?.tray?body.tray.carry>0:reading>(kit?.78:.64))&&!!frame;
       if(tablet.visible&&frame){
         tablet.position.copy(frame.center);
         tablet.quaternion.copy(frame.rotation);
