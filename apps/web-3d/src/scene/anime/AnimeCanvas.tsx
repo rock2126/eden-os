@@ -1,3 +1,4 @@
+import {Loungers} from "../Loungers";
 import {useEffect} from "react";
 import {makeGroves} from "./groves";
 import {renderScale} from "../../renderQuality";
@@ -130,7 +131,7 @@ function World({onReady,cleanView}:Props){
         onSelect={id=>{const st=useEdenStore.getState();if(st.gamePhase==="playing")st.selectAgent(id,true)}}/>)}
     </Screens>
     <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
-    <Groves/><Wildlife/>
+    <Groves/><Wildlife/><Loungers/>
     <RouteGuide clean={cleanView}/><FirstPersonController/>
     <FirstFrame onReady={onReady}/>
   </>;

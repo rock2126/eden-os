@@ -52,6 +52,8 @@ export interface ArmPose {
   embrace:number;
   lounge:number;
   lotion:number;
+  care?:import("./suncare").SunCare;
+  seatLevel?:number;
   crate:number;
   haul:number;
   helm:number;
@@ -167,17 +169,31 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
         lerp(p.z,z,liftHand),-.031+liftHand*(.138+.42*pose.address*s),
         lerp(angle,.393+.231*accent,liftHand),1);
     }
-    const rub=Math.max(0,pose.lotion*s);
+    const rub=Math.max(0,pose.lotion*s),care=pose.care;
     if(pose.lounge){
       // Rest one forearm alongside the thigh. The other hand follows
       // the opposite deltoid, with a small circular spreading motion.
-      reach(pose.lounge,s*.254*u,y+.122*u,.158*u,-.16,-.19,1,.45);
+      const size=hip.parent!.scale,seat=pose.seatLevel??.431;
+      reach(pose.lounge,s*.344/size.x,(seat+.27)/size.y,.031/size.z,-.12,-.087,1,.54);
+      if(care){
+        if(s<0){
+          const {angle,x,y:height,z}=care;
+          // Put the fingers round the dispenser, with the wrist clear of
+          // the cap as the bottle tilts and the left palm turns upward.
+          reach(care.reach,(x-.026*Math.cos(angle))/size.x,
+            (seat+height-.026*Math.sin(angle))/size.y,(z+.013)/size.z,
+            -.223*Math.cos(angle),.223*Math.sin(angle),1,.744);
+        }else{
+          reach(care.ready,.025/size.x,(seat+.333)/size.y,-.085/size.z,-.804,.06,.334,.412);
+        }
+      }
       if(rub){
         const opposite=bodyPoint(bones[s>0?"RightArm":"LeftArm"],target);
         const phase=5.72*t;
-        reach(rub,opposite.x-s*(.024+.018*Math.sin(phase))*u,
-          opposite.y+(.057+.044*Math.cos(phase))*u,opposite.z+(.137-.039*Math.cos(phase))*u,
-          -.93,-.18,-.42,0,true);
+        const sweep=.5+.5*Math.sin(phase*.704);
+        reach(rub,opposite.x+s*(.027-.071*sweep)*u,
+          opposite.y+(.071-.099*sweep+.012*Math.cos(phase))*u,
+          opposite.z+(.063+.056*sweep)*u,-.891,-.237,-.294,0,true);
       }
     }
     reach(sleep,s*.21*u,y-.023*u,.074*u,-.14,-1,.04);
@@ -274,7 +290,12 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       const roll=liftHand*(2.049+.612*beat);
       palm.lerp(aim.set(-s*(.076+Math.sin(roll)),-Math.cos(roll),.052-.283*liftHand),lap);
     }
-    if(rub)palm.lerp(aim.set(0,-.771,-.637),rub);
+    if(pose.lounge)palm.lerp(aim.set(-s*.176,-1,.042),pose.lounge);
+    if(care){
+      if(s<0)palm.lerp(aim.set(Math.cos(care.angle),Math.sin(care.angle),.015),care.reach);
+      else palm.lerp(aim.set(-.104,1,.11),care.ready);
+    }
+    if(rub)palm.lerp(aim.set(0,-.56,-.829),rub);
     if(task&&craft>.001){
       if(task==="roll"||task==="polish")palm.lerp(aim.set(s*.084,-1,0),craft);
       else if(s<0&&task==="pour"){
@@ -294,7 +315,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     const twist=Math.atan2(pointer.dot(delta.crossVectors(across,aim)),across.dot(aim));
     hand.quaternion.premultiply(wristQ.setFromAxisAngle(pointer,twist)).premultiply(foreQ.invert());
 
-    const held=clamp(loaded+can+drive+haul+.7*crate+helm+(s<0?meal:0),0,1);
+    const held=clamp(loaded+can+drive+haul+.7*crate+helm+(s<0?meal+(care?.grip??0):0),0,1);
     const grip=clamp(.34+.072*loose*Math.sin(.86*t+s)+.048*walk+.31*run+.77*held+.17*read+.23*craft-.18*gesture-.32*wave-.25*computer,.025,1);
     for(let i=0;i<fingers.length;i++){
       const {base,middle,end,amount}=fingers[i];
@@ -323,6 +344,8 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       }
       if(pose.tablet&&device)relaxed=lerp(relaxed,device.curl[i],read);
       if(drive>.001)relaxed=lerp(relaxed,i===3?.264:i===2?.584:i===0?.625:.677,drive);
+      if(pose.lounge)relaxed=lerp(relaxed,.133+.021*i,pose.lounge);
+      if(care&&s<0)relaxed=lerp(relaxed,.942+.043*i+.077*care.squeeze,care.grip);
       const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
       base.quaternion.setFromAxisAngle(axis,.79*curl-.082*wave);
       middle.quaternion.setFromAxisAngle(axis,1.14*curl);

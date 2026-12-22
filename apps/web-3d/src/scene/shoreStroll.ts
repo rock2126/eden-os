@@ -1,3 +1,4 @@
+import {sunCare} from "./suncare";
 import {MathUtils,Vector3} from "three";
 import {residentSeed} from "@eden/shared";
 import {sandSeats} from "./coastLayout";
@@ -9,6 +10,9 @@ import type {Visitor} from "./coastMotion";
 const {clamp,smoothstep,lerp,euclideanModulo}=MathUtils;
 const {PI,sin,cos,atan2}=Math;
 export const visitorNames={maris:"Maris",dune:"Dune",lagoon:"Lagoon",coral:"Coral"} as const;
+// This order is the registration order in the 2×2 beach face sheet.
+export const beachGuests=["maris","dune","coral","lagoon"] as const;
+export const parseGuest=(value:string|null)=>beachGuests.find(id=>id===value);
 const sand=(x:number,z:number)=>grounds.beach(x,z);
 
 // Walk clear of the loungers and the pier. The offset is measured along
@@ -65,7 +69,7 @@ export function beachLife(visitor:Visitor){
   function decide(){
     const seed=residentSeed((friends?"sandwalk":visitor)+"/"+round);
     chair=!!seat&&(round===0||s.energy!<71||seed%3!==0);
-    pause=friends?5.14+seed%46*.081:chair?18.56+seed%9:4.75+seed%4;
+    pause=friends?5.14+seed%46*.081:chair?23.56+seed%9:4.75+seed%4;
   }
   function chairStop(x:number,z:number){
     const end=seat!;
@@ -95,10 +99,11 @@ export function beachLife(visitor:Visitor){
       s.activity="idle";
       s.lounge=smoothstep(age,4.1,5.87)*smoothstep(remaining,.18,1.96);
       const stroke=(start:number)=>smoothstep(age,start,start+.86)*(1-smoothstep(age,start+2.66,start+3.56));
-      s.lotion=stroke(6)-stroke(9.82);
-      s.coated=Math.max(s.coated??0,smoothstep(age,6.72,13));
-      s.looking=-.34*s.lotion;
-      s.activityLabel=s.lotion?"在躺椅上涂防晒油":remaining<2?"收起脚托":"靠在躺椅上晒太阳";
+      if(age>5.12&&age<9.91)s.care=sunCare(age);
+      s.lotion=stroke(9.84)-stroke(13.68);
+      s.coated=Math.max(s.coated??0,smoothstep(age,10.31,16.74));
+      s.looking=-.34*s.lotion+.21*(s.care?.reach??0);
+      s.activityLabel=s.care?"取用防晒油":s.lotion?"在躺椅上涂防晒油":remaining<2?"收起脚托":"靠在躺椅上晒太阳";
     }
     const wait=duration-.001;
     if(dwell>duration+pause&&t<wait&&t>wait-.182&&!clearToCross(x,landing,speed)&&waiting<3.6){
@@ -112,7 +117,7 @@ export function beachLife(visitor:Visitor){
     if(!step)return;
     const beforeX=s.x,beforeZ=s.z;
     const t=s.clock+=step;
-    s.speaking=s.nod=0;s.partnerId=undefined;s.sitting=0;s.seatId=undefined;s.lounge=s.lotion=0;
+    s.speaking=s.nod=0;s.care=undefined;s.partnerId=undefined;s.sitting=0;s.seatId=undefined;s.lounge=s.lotion=0;
     s.activity="idle";s.activityLabel="沿潮线散步";
     s.looking=friends?sign*(-.215-.186*sin(.82*t)):sin(.78*t)*.243;
     s.interest=friends?.63+.19*sin(1.44*t):.41;

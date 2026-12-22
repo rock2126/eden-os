@@ -1,3 +1,4 @@
+import {chair} from "../suncare";
 import {sandSeats,umbrellas} from "../coastLayout";
 import {cream,rail} from "./architecture";
 import {grounds} from "./nature";
@@ -44,8 +45,8 @@ function deckChair(g:Forms,shade:Forms,index:number,side:number,tint:number){
   const {x:post,y,z:root}=umbrellas[index];
   const seat=sandSeats.find(a=>a.index===index&&a.side===side);
   const x=post+side*.923,z=root+.607;
-  const top=seat?.y??y+.353,depth=seat?.606:1.391;
-  const rear=z-(seat?.112:.306),front=rear+depth;
+  const top=seat?.y??y+.353,depth=seat?chair.front-chair.rear:1.391;
+  const rear=z+(seat?chair.rear:-.306),front=rear+depth;
   const to=rear-(seat?.698:.749),end=top+(seat?.523:.453);
   const w=.357;
   const profile=(d:number):Point=>[d,top,rear];
@@ -54,24 +55,21 @@ function deckChair(g:Forms,shade:Forms,index:number,side:number,tint:number){
     const foot=(a:number):Point=>[u,grounds.beach(u,a)-.025,a];
     g.tube(foot(rear+.04),[u,top-.04,front-.067],.027,wood,.027,5);
     g.tube(foot(front-.038),[u,top-.04,rear+.019],.027,wood,.027,5);
-    g.tube(profile(u),[u,end,to],.029,wood,.027,7);
+    if(!seat)g.tube(profile(u),[u,end,to],.029,wood,.027,7);
     g.tube(profile(u),[u,top-.021,front],.031,wood,.031,7);
     g.tube([u,top-.178,z],[u,top+.213,z-.072],.024,wood,.024,6);
-    g.tube([u,top+.219,z+.233],[u,top+.219,rear+(to-rear)*.43],.029,wood,.029,7);
+    g.tube([u,top+.219,z+.233],[u,top+.219,seat?rear-.137:rear+(to-rear)*.43],.029,wood,.029,7);
     g.tube([u,top+.219,z+.19],[u,top-.016,z+.19],.022,wood,.022,5);
   }
-  g.tube([x-w,end,to],[x+w,end,to],.027,wood,.027,7);
+  if(!seat)g.tube([x-w,end,to],[x+w,end,to],.027,wood,.027,7);
   g.block(x,top-.077,(front+rear)*.5,.69,.077,depth,tint,S.Fabric);
   g.block(x,top-.066,front,.691,.043,.028,cream);
-  g.quad(profile(x-w),profile(x+w),[x+w,end,to],[x-w,end,to],S.Fabric,tint);
+  if(!seat)g.quad(profile(x-w),profile(x+w),[x+w,end,to],[x-w,end,to],S.Fabric,tint);
   for(let j=-3;j<=3;j++){
     const u=x+j*.087;
     const a=(n:number,t:number):Point=>[u+n*.022,top+(end-top)*t+.009,rear+(to-rear)*t+.008];
-    g.quad(a(-1,0),a(1,0),a(1,.99),a(-1,.99),S.Fabric,cream);
+    if(!seat)g.quad(a(-1,0),a(1,0),a(1,.99),a(-1,.99),S.Fabric,cream);
     g.plane(u,top+.003,(front+rear)*.5,.044,depth,S.Fabric,cream);
-  }
-  if(seat){
-    g.tube([x-.247,end-.024,to+.169],[x+.247,end-.024,to+.169],.071,cream,.071,12,S.Fabric);
   }
   if(!seat){
     const hue=(index+side)%2===0?0x4978a1:0xf9db98;

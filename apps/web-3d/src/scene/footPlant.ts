@@ -20,6 +20,7 @@ export interface Movement {
   embrace?:number;
   lounge?:number;
   lotion?:number;
+  care?:import("./suncare").SunCare;
   coated?:number;
   typed?:number;
   speaking?:number;

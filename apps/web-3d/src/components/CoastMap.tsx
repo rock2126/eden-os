@@ -1,5 +1,6 @@
 import {scoreLines} from "../scene/tennis/Scoreboard";
-import {visitorNames} from "../scene/shoreStroll";
+import {getAtmosphere} from "../scene/Atmosphere";
+import {beachGuests,visitorNames} from "../scene/shoreStroll";
 import {bayLife} from "../scene/tennis/westLife";
 import {animalPlaces,isAnimal} from "../scene/anime/wildPlaces";
 import {useEffect,useRef,useState,useSyncExternalStore,type PointerEvent} from "react";
@@ -77,6 +78,23 @@ function ClubFriends(){
         <span>{bayLife.playing?<b className="live-score">{state[i]}</b>:<>{p.name}<small>{state[i]}</small></>}</span>
       </button>;
     })}
+  </div>;
+}
+
+function BeachFriends(){
+  const visitor=useEdenStore(s=>s.beachCamera);
+  const follow=useEdenStore(s=>s.setBeachCamera);
+  const closed=useEdenStore(s=>{
+    const light=getAtmosphere(s.dayNightMode,s.snapshot?.stats.worldTimeHour??12,s.snapshot?.cityState.activeWeather??"clear");
+    return light.storm?"风雨中，游客已离开海滩":light.night?"夜深了，游客已离开海滩":"";
+  });
+  if(closed)return <small className="coast-closed">{closed}</small>;
+  return <div className="beach-friends" aria-label="海滩游客">
+    {beachGuests.map((id,i)=><button key={id} type="button" aria-label={"跟随 "+visitorNames[id]}
+      aria-pressed={id===visitor} onClick={()=>follow(id===visitor?undefined:id)}>
+      <i style={{backgroundPosition:(i%2)*100+"% "+Math.floor(i/2)*100+"%"}}/>
+      {visitorNames[id]}
+    </button>)}
   </div>;
 }
 
@@ -240,6 +258,7 @@ export function CoastMap(){
         <button type="button" className="chart-needle" title="朝向北方" aria-label="朝向北方" onClick={()=>adjust("north")} ref={marker}><Navigation2 fill="currentColor"/></button>
       </div>
       {current==="tennis"&&<ClubFriends/>}
+      {current==="shore"&&<BeachFriends/>}
       <div className="chart-tools">
         <button type="button" title="拉远" aria-label="拉远" onClick={()=>adjust("out")}><Minus/></button>
         <button type="button" title="靠近" aria-label="靠近" onClick={()=>adjust("in")}><Plus/></button>

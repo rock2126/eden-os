@@ -1,5 +1,6 @@
 import {expect,it} from "vitest";
-import {beachLife} from "../src/scene/shoreStroll";
+import {chair,chairPose,nozzle,sunCare} from "../src/scene/suncare";
+import {beachLife,parseGuest} from "../src/scene/shoreStroll";
 import {sandSeats} from "../src/scene/coastLayout";
 import {coast} from "../src/scene/anime/shore";
 import {Forms} from "../src/scene/anime/forms";
@@ -69,4 +70,31 @@ it("reclines, spreads sunscreen with each hand, then retracts the footrest befor
     expect(pose.lounge).toBe(0);
     expect(pose.coated).toBe(1);
   }
+});
+
+it("keeps the dose above the receiving palm and replaces the bottle before spreading the oil",()=>{
+  const initial=sunCare(0);
+  let dispensed=0;
+  for(let i=0;i<15*60;i++){
+    const a=sunCare(i/60);
+    if(a.lift>0)expect(a.grip).toBeGreaterThan(.99);
+    if(a.squeeze>.9){
+      dispensed++;
+      expect(a.ready).toBe(1);
+      expect(Math.abs(a.x-nozzle*Math.sin(a.angle)-.025)).toBeLessThan(.012);
+      expect(Math.abs(a.y+nozzle*Math.cos(a.angle)-.333-.049)).toBeLessThan(.012);
+    }
+  }
+  expect(dispensed).toBeGreaterThan(6);
+  expect(sunCare(10)).toEqual(initial);
+});
+
+it("clears the lower leg while sitting and supports the full foot when extended",()=>{
+  expect(chair.front).toBeLessThan(.29);
+  expect(chairPose(.2).extension).toBe(0);
+  expect(chairPose(1).extension).toBe(1);
+  expect(chairPose(1).lift).toBeCloseTo(0,2);
+  expect(chair.reach).toBeGreaterThan(.92);
+  for(const seat of sandSeats)expect(parseGuest(seat.name)).toBe(seat.name);
+  expect(parseGuest("__proto__")).toBeUndefined();
 });

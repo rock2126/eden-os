@@ -171,4 +171,6 @@ export function clearHabitat(id:AnimalPlace,eye:Vector3){
   const surface=guides[id].floor;
   eye.y=Math.max(eye.y,surface(eye.x,eye.z)+.24);
   if(id==="cats")eye.z=Math.max(16.799,eye.z);
+  // Clear the side tables when the dog turns toward the beach chairs.
+  if(id==="dogs")eye.y=Math.max(eye.y,1.384*(1-smoothstep(eye.z,40.61,41.947)));
 }

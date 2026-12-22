@@ -1,3 +1,4 @@
+import {parseGuest} from "./scene/shoreStroll";
 import {CoastMap} from "./components/CoastMap";
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import type { WorldSnapshot } from "@eden/shared";
@@ -162,13 +163,16 @@ export function App() {
   }, [simSpeed, gamePhase, setSnapshot]);
 
   const view=useEdenStore(s=>s.scenicView);
+  const guest=useEdenStore(s=>s.beachCamera);
   const initialTour=useRef(true);
   useEffect(()=>{
     if(gamePhase!=="playing"||!initialTour.current)return;
     initialTour.current=false;
-    const query=new URLSearchParams(window.location.search).get("view");
+    const params=new URLSearchParams(window.location.search);
+    const query=params.get("view");
     const view=scenicKeys.find(id=>id===query);
     if(view)useEdenStore.getState().takeTour(view);
+    if(view==="shore")useEdenStore.getState().setBeachCamera(parseGuest(params.get("guest")));
   },[gamePhase]);
 
   useEffect(()=>{
@@ -176,8 +180,10 @@ export function App() {
     const url=new URL(window.location.href);
     if(cameraMode==="tour")url.searchParams.set("view",view);
     else if(scenicKeys.some(key=>key===url.searchParams.get("view")))url.searchParams.delete("view");
+    if(cameraMode==="tour"&&view==="shore"&&guest)url.searchParams.set("guest",guest);
+    else if(parseGuest(url.searchParams.get("guest")))url.searchParams.delete("guest");
     if(url.href!==window.location.href)window.history.replaceState(window.history.state,"",url);
-  },[gamePhase,cameraMode,view]);
+  },[gamePhase,cameraMode,view,guest]);
 
   // Global Industrial Keyboard Shortcuts (⌘K / Esc / 1-5 Camera Presets / L Labels)
   useEffect(() => {

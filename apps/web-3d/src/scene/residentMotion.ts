@@ -62,6 +62,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
     const embrace=pose.embrace=(root?.embrace??0)*sleep;
     const lounge=pose.lounge=(root?.lounge??0)*sit;
     pose.lotion=(root?.lotion??0)*lounge;
+    pose.care=root?.care;pose.seatLevel=root?.seatHeight;
     const steering=pose.steering=root?.steering??0;
     const smooth=1-Math.exp(-dt*8);
     const yaw=root?.yaw??0;
@@ -166,7 +167,7 @@ export function createGait(mesh:THREE.SkinnedMesh,seed:number,speech={value:0},c
       (pose.tablet?.turn??0)*read+(1-(kit?0:read)*.91)*sway*(.117*idle*free*Math.sin(.79*t)+.052*Math.sin(1.32*t)*(1-sleep))+
       sleep*pillowSide*(.95+.05*Math.sin(.123*t))*(1-Math.abs(embrace))+.26*embrace;
     const nod=root?.nod??0;
-    const headPitch=.205*lounge+.223*Math.abs(pose.lotion)+.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
+    const headPitch=.21*(pose.care?.reach??0)+.205*lounge+.223*Math.abs(pose.lotion)+.026*sway*Math.cos(t*1.38)*(1-.91*sleep)+sample[C.HeadPitch]*walkPower*.47+
       (pose.tablet?.nod??.44)*read-.47*watching+.179*computer+.102*meal-.26*meal*sip+.073*nod+.025*talk*Math.sin(t*3.7)+.62*tend+
       .36*tired+(pose.task?.578:.29)*craft+.081*transition+.054*walk-.72*lean+.102*sleep+.22*haul+.098*crate-.282*pose.signal;
     bones.Neck.rotation.set(headPitch*.39,turn*.36,-roll*.36);

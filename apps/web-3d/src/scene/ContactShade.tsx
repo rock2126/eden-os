@@ -53,7 +53,7 @@ export function contactGeometry(){
     }
     const sitting=body.sitting??0;
     ellipse(0,.018+sitting*.19,0,.547,.462,.419-.217*sitting);
-    if(near){
+    if(near&&(body.lounge??0)<.04){
       const rest=sitting>.43?footrestHeight(body.seatId):0;
       for(const pad of pads){
         const width=.106+Math.min(.07,pad.gap*.57);

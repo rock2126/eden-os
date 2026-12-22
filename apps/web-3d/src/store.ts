@@ -99,6 +99,7 @@ interface EdenUIStore {
   setCanalCamera:(shot:RidingShot)=>void;
   tennisCamera:TennisCamera;
   beachCamera?:Visitor;
+  setBeachCamera:(person?:Visitor)=>void;
   setTennisCamera:(camera:TennisCamera)=>void;
   cameraPreset: CameraPresetId;
   cameraFlyTarget: CameraFlyTarget | null;
@@ -169,6 +170,7 @@ export const useEdenStore = create<EdenUIStore>((set,get) => ({
   westCamera:"auto",canalCamera:"auto",
   setWestCamera:westCamera=>set({westCamera}),setCanalCamera:canalCamera=>set({canalCamera}),
   tennisCamera:"director",
+  setBeachCamera:beachCamera=>set(s=>({beachCamera,directed:false,cameraFlyNonce:s.cameraFlyNonce+1})),
   setTennisCamera:tennisCamera=>set(s=>({tennisCamera,directed:false,cameraFlyNonce:s.cameraFlyNonce+1})),
   cameraPreset: "overview",
   cameraFlyTarget: null,

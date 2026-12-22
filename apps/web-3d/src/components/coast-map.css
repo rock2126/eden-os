@@ -193,3 +193,20 @@
 .chart-wide .bay-friends small {font-size:11px}
 @media(max-height:670px){.bay-friends small {display:none}}
 .bay-friends .live-score {font:650 11px/1.55 system-ui;font-variant-numeric:tabular-nums;color:#e3ffac;white-space:normal}
+
+.beach-friends {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 2px;gap:3px}
+.beach-friends button {
+  display:grid;justify-items:center;padding:3px 0;gap:2px;
+  border:1px solid transparent;border-radius:9px;color:#f1f8ff;
+  cursor:pointer;background:transparent;font:600 10px/1.28 system-ui;
+}
+.beach-friends button:hover,.beach-friends button[aria-pressed=true] {
+  border-color:#81e9d3bc;background:#18837663;
+}
+.beach-friends i {
+  width:28px;height:28px;border-radius:50%;border:1px solid #e1fcffe0;
+  background:#f4ddcb url(/anime/coast-faces.webp) center/200% 200%;
+}
+.chart-wide .beach-friends i {width:36px;height:36px}
+.chart-wide .beach-friends button {font-size:11.5px}
+.coast-closed {display:block;padding:7px 0 3px}

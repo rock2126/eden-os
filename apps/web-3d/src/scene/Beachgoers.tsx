@@ -14,7 +14,6 @@ import {useEdenStore} from "../store";
 function Guest({visitor,tracks}:{visitor:Visitor;tracks:Tracks}){
   const params=coastWardrobe[visitor],id="visitor/"+visitor;
   const group=useRef<THREE.Group>(null);
-  const support=useRef<THREE.Mesh>(null);
   const speed=useRef(0),attention=useRef<number>();
   const look=useMemo(()=>{
     const {suit,trim,hair,skin}=params;
@@ -36,12 +35,6 @@ function Guest({visitor,tracks}:{visitor:Visitor;tracks:Tracks}){
     const ui=useEdenStore.getState();
     if(ui.simSpeed&&ui.gamePhase==="playing")attention.current=state.tick(delta);
     const b=state.current;
-    if(support.current){
-      const extension=THREE.MathUtils.smoothstep(b.lounge??0,.28,.94);
-      support.current.visible=extension>.002;
-      support.current.scale.z=extension;
-      support.current.position.set(0,(b.seatHeight??0)-.048,.479+extension*.233);
-    }
     speed.current=b.speed;
     node.position.set(b.x,b.y+.001,b.z);
     node.rotation.y=b.yaw;
@@ -50,13 +43,10 @@ function Guest({visitor,tracks}:{visitor:Visitor;tracks:Tracks}){
     const ui=useEdenStore.getState();
     if(ui.cameraMode==="first_person")return;
     e.stopPropagation();
-    if(ui.cameraMode!=="tour"||ui.scenicView!=="shore")ui.takeTour("shore");
-    useEdenStore.setState(s=>({directed:false,beachCamera:ui.beachCamera===visitor?undefined:visitor,
-      cameraFlyNonce:s.cameraFlyNonce+1}));
+    const watching=ui.cameraMode==="tour"&&ui.scenicView==="shore";
+    if(!watching)ui.takeTour("shore");
+    ui.setBeachCamera(watching&&ui.beachCamera===visitor?undefined:visitor);
   }}>
-    {(visitor==="lagoon"||visitor==="coral")&&<mesh ref={support} visible={false} castShadow receiveShadow>
-      <boxGeometry args={[.654,.066,.466]}/><meshStandardMaterial color={params.trim} roughness={.91}/>
-    </mesh>}
     <Resident visitor={visitor} appearance={look} speed={speed}
       activity={visitor==="lagoon"?"read":visitor==="coral"?"meal":"idle"} walker={state} attention={attention}/>
   </group>;
