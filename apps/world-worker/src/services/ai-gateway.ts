@@ -1,3 +1,4 @@
+import { checkpoint, currentSpan, runAgent } from "./agent-runtime";
 import type { ModelTier } from "@eden/shared";
 import type { Env } from "../env";
 
@@ -6,6 +7,7 @@ export interface ReasoningResult {
   provider: "ai-gateway-openrouter" | "ai-gateway-gemini" | "ai-gateway-workers-ai" | "local-simulator";
   model: string;
   estimatedTokens: number;
+  reportedTokens?: boolean;
   computeTaxCredits: number;
   gatewayLogId?: string | null;
 }
@@ -40,6 +42,15 @@ export class AIGatewayRouter {
     userPrompt: string;
     fallbackText: string;
   }): Promise<ReasoningResult> {
+    const span = currentSpan();
+    const call = () => this.infer(params);
+    if (!span) return call();
+    return runAgent(this.env,span.agent,"llm.generate",call,{usage:out=>({
+      model:out.model,provider:out.provider,tokens:out.estimatedTokens,source:out.reportedTokens?"reported":"estimated"
+    })});
+  }
+
+  private async infer(params: Parameters<AIGatewayRouter["generate"]>[0]): Promise<ReasoningResult> {
     const gatewayId = this.env.AI_GATEWAY_ID ?? "eden-os-gateway";
     const workersAiModel = WORKERS_AI_TIER_MODELS[params.tier];
 
@@ -93,6 +104,7 @@ export class AIGatewayRouter {
                 provider: "ai-gateway-openrouter",
                 model: data.model ?? orModel,
                 estimatedTokens: tokens,
+                reportedTokens: data.usage?.total_tokens != null,
                 computeTaxCredits: tax,
                 gatewayLogId: resp.headers.get("cf-aig-log-id"),
               };
@@ -105,6 +117,7 @@ export class AIGatewayRouter {
 
       // B. Workers AI (primary for economy tier, automatic fallback for premium/standard)
       for (const useGateway of [true, false]) {
+        await checkpoint(this.env);
         try {
           const out = (await this.env.AI.run(
             workersAiModel as keyof AiModels,
@@ -116,15 +129,16 @@ export class AIGatewayRouter {
               max_tokens: params.tier === "economy" ? 80 : params.tier === "standard" ? 160 : 240,
             } as never,
             useGateway ? { gateway: { id: gatewayId, skipCache: false, cacheTtl: 300 } } : undefined
-          )) as { response?: string };
+          )) as { response?: string; usage?: { total_tokens?: number } };
 
           if (out?.response) {
             const clean = out.response.trim();
-            const tokens = Math.max(45, Math.round(clean.length * 1.35));
+            const tokens = out.usage?.total_tokens ?? Math.max(45, Math.round(clean.length * 1.35));
             return {
               text: clean,
               provider: "ai-gateway-workers-ai",
               model: workersAiModel,
+              reportedTokens: out.usage?.total_tokens != null,
               estimatedTokens: tokens,
               computeTaxCredits: params.tier === "premium" ? 12 : params.tier === "standard" ? 6 : 3,
               gatewayLogId: useGateway ? (this.env.AI.aiGatewayLogId ?? null) : null,

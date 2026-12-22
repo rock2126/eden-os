@@ -1,3 +1,4 @@
+import { currentSpan, runAgent, checkpoint } from "./agent-runtime";
 import type { AgentProfile, DistrictId, ModelTier, ProposalRecord } from "@eden/shared";
 import type { Env } from "../env";
 import { AIGatewayRouter } from "./ai-gateway";
@@ -231,6 +232,15 @@ export class SystemOnePipeline {
     latencyMs: number;
     inputTokens: number;
   }> {
+    const span = currentSpan();
+    const call = () => this.extractRaw(params);
+    if (!span) return call();
+    return runAgent(this.env,span.agent,"system-one.extract",call,{usage: out=>({
+      model:out.model,provider:out.provider,tokens:out.inputTokens,source:"input"
+    })});
+  }
+
+  private async extractRaw(params: Parameters<SystemOnePipeline["extractWithClairic"]>[0]): ReturnType<SystemOnePipeline["extractWithClairic"]> {
     const start = Date.now();
     const modelProfile: ClairicModelProfile = params.model ?? "clairic-flash";
     const workersModelId = modelProfile === "clairic" ? "@cf/cloudflare/clairic" : "@cf/cloudflare/clairic-flash";
@@ -301,6 +311,15 @@ export class SystemOnePipeline {
     latencyMs: number;
     inputTokens: number;
   }> {
+    const span = currentSpan();
+    const call = () => this.decideRaw(params);
+    if (!span) return call();
+    return runAgent(this.env,span.agent,"system-one.decide",call,{usage: out=>({
+      model:out.model,provider:out.provider,tokens:out.inputTokens,source:"input"
+    })});
+  }
+
+  private async decideRaw(params: Parameters<SystemOnePipeline["decide"]>[0]): ReturnType<SystemOnePipeline["decide"]> {
     const start = Date.now();
     const profile: DecisionModelProfile = params.profile ?? "clef-flash";
     sysOneTelemetry.clefCalls += 1;
@@ -355,6 +374,7 @@ export class SystemOnePipeline {
       }
     }
 
+    await checkpoint(this.env);
     // B. Native Cloudflare Workers AI Clef (edge-local, sub-second, zero output tokens!)
     if (this.env.AI) {
       const clefModel =

@@ -124,14 +124,32 @@ const server = net.createServer((socket) => {
           });
           socket.write(`${JSON.stringify(out)}\r\n`);
         } else if (cmd === "possess" && args.length >= 3) {
-          const out = await apiJson("/api/internal/possess", {
+          // Never accept a secret on the plaintext terminal or forward admin credentials.
+          const token = process.env.EDEN_MCP_TOKEN;
+          if (!token || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(socket.remoteAddress ?? "")) {
+            throw new Error("Possession requires a local SSH forward and a scoped EDEN_MCP_TOKEN");
+          }
+          const endpoint = new URL(WORLD_API);
+          if (endpoint.protocol !== "https:" && !["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname)) {
+            throw new Error("Remote MCP requires HTTPS");
+          }
+          const out = await apiJson("/api/mcp", {
             method: "POST",
+            redirect: "error",
+            headers: { Authorization: "Bearer " + token },
             body: JSON.stringify({
-              controllerId: "spectrum-ssh-agent",
-              agentId: args[0],
-              districtId: args[1],
-              thought: args.slice(2).join(" "),
-              actionLabel: "Spectrum SSH 夺舍行动",
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: {
+                name: "eden_possess_agent",
+                arguments: {
+                  agentId: args[0],
+                  districtId: args[1],
+                  thought: args.slice(2).join(" "),
+                  actionLabel: "Spectrum SSH 夺舍行动",
+                },
+              },
             }),
           });
           socket.write(`${JSON.stringify(out)}\r\n`);

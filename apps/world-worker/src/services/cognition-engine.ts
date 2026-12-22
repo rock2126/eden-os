@@ -1,3 +1,4 @@
+import { runAgent } from "./agent-runtime";
 import {
   getProfessionMeta,
   EXPLORING,
@@ -102,6 +103,10 @@ export async function getAgentCognition(env: Env, agentId: string): Promise<Agen
  * Synthesizes recent memories + previous reflections into a higher-order cognitive insight.
  */
 export async function triggerAgentReflection(env: Env, agentId: string): Promise<ReflectionEntry> {
+  return runAgent(env,agentId,"reflect",()=>reflect(env,agentId));
+}
+
+async function reflect(env: Env,agentId: string) {
   await ensureCognitionReady(env);
 
   const [agentRow, careerRow, prevRefRes] = await Promise.all([

@@ -4,6 +4,7 @@
 
 ## Documentation
 
+- [Agent identity, tracing, cancellation and alerts](docs/agent-operations.md)
 - Architecture & Implementation Plan: [docs/eden-architecture.md](docs/eden-architecture.md)
 
 ## Quick Start

@@ -34,7 +34,7 @@
 | **原生邮件收发** | **Cloudflare Email Service**（Sending + Routing） | `EMAIL`（`eden@noreply.vtstrade.com`）+ 入站路由 `eden@vtstrade.com` | 外发 AI《伊甸晨报》；收件至 `eden@vtstrade.com` 自动经 `PostalMime` 解析路由给 AI 居民并回信（完全保留 `rock@vtstrade.com` 原规则） |
 | **实时音视频** | **Cloudflare Realtime SFU** | App `3476fc22fe7103b399987953249bb68e` + Secret `REALTIME_SFU_SECRET` | 服务端安全签发 WebRTC Session / Tracks / Renegotiate，Secret 永不暴露前端 |
 | **多模态语音决策** | **`@cf/cloudflare/clef-omni`** | Workers AI 单次前向传播 | <100ms 判定音频/图片/文本情绪、社交意图与安全性，实时联动居民心情与好感度 |
-| **MCP 治理与计费** | MCP JSON-RPC 2.0 + Flagship 配额 + 信用点计量 | `POST /api/mcp`（13 个工具） | System One 工具粗筛 + Flagship 动态 RPM 限流 + 单次工具信用点计费 (`402`/`429`) |
+| **MCP 治理与计费** | MCP JSON-RPC 2.0 + Flagship 配额 + 信用点计量 | `POST /api/mcp`（13 个基础工具及授权遥测查询） | System One 工具粗筛 + Flagship 动态 RPM 限流 + 单次工具信用点计费 (`402`/`429`) |
 
 ---
 
@@ -51,7 +51,7 @@
 | `/api/realtime/sessions/:id/renegotiate` | `PUT` | Realtime SFU SDP 重协商 |
 | `/api/ai/clef-omni/analyze` | `POST` | 调用 `@cf/cloudflare/clef-omni` 判定多模态语音/图文情绪与社交意图 |
 | `/api/agents/:id/schedule-heartbeat` | `POST` | 触发 Agents SDK `this.schedule()` 为指定 AI 居民安排自主反思日程 |
-| `/api/mcp` | `POST` | 外部 AI Agent 接入（支持 `X-Eden-MCP-Client` 与 `X-Eden-MCP-Max-Credits` 计量配额） |
+| `/api/mcp` | `POST` | 外部 AI Agent 接入（[独立 Bearer 凭证和工具授权](agent-operations.md)，支持 `X-Eden-MCP-Max-Credits` 计量配额） |
 
 ---
 

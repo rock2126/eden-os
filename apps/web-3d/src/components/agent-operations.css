@@ -1,0 +1,96 @@
+.ops {
+  margin-top: 14px;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ops summary,
+.ops-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.ops summary {
+  cursor: pointer;
+  color: #70e6d5;
+  font-weight: 650;
+}
+.ops summary::after {
+  content: "＋";
+  margin-left: auto;
+}
+.ops[open] > summary::after,
+.ops details[open] > summary::after {
+  content: "−";
+}
+.ops fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.ops-line,
+.ops details,
+.ops article {
+  margin-top: 10px;
+}
+.ops-line strong {
+  margin-right: auto;
+}
+.ops article,
+.ops details {
+  padding: 10px;
+  background: #071624;
+  border-radius: 10px;
+}
+.ops article b {
+  color: #f6c572;
+}
+.ops button {
+  padding: 6px 10px;
+  background: #18394b;
+  color: #bee9fd;
+  border-radius: 7px;
+}
+.ops .ops-stop,
+.ops [role="alert"] {
+  background: #472432;
+  color: #ffbdc1;
+}
+.ops-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+.ops-tools label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.ops textarea,
+.ops-table {
+  width: 100%;
+  font-family: var(--font-mono);
+  user-select: text;
+}
+.ops-table {
+  overflow: auto;
+  max-height: 290px;
+  margin-top: 10px;
+  white-space: nowrap;
+}
+.ops-table th,
+.ops-table td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid #ffffff15;
+}
+.ops-table th {
+  position: sticky;
+  top: 0;
+  background: #112537;
+  color: #70e6d5;
+}

@@ -1,3 +1,4 @@
+import { checkpoint } from "./agent-runtime";
 import { getSandbox } from "@cloudflare/sandbox";
 import type { ExecutionMode } from "@eden/shared";
 import type { Env } from "../env";
@@ -54,6 +55,7 @@ export class BountyRunnerService {
         sourceCode: "export default (input) => ({ ok: true, title: input.title });",
         input: { title: params.title, spec: params.specMarkdown.slice(0, 200) },
       });
+      await checkpoint(this.env);
       const svg = buildPreviewSvg(
         `Code Mode: ${params.title}`,
         `Agent ${params.agentName} · globalOutbound: null`,
@@ -105,6 +107,7 @@ export class BountyRunnerService {
       logs.push(`[Sandbox @next] exec(["/bin/bash", "-lc", "opencode run --task ${params.bountyId}"]) 校验通过 (exitCode=0)`);
     }
 
+    await checkpoint(this.env);
     const artifacts = new SoulArtifactsService(this.env);
     const artifactCommit = await artifacts.commitDeliverable({
       agentId: params.agentId,
@@ -114,6 +117,7 @@ export class BountyRunnerService {
     });
     logs.push(`[Artifacts] 代码产物已提交版本库 -> ${artifactCommit.ref}`);
 
+    await checkpoint(this.env);
     // Use Browser Run style preview rendering for visual sign-off in 3D Tech Hub
     const svg = buildPreviewSvg(
       `Sandbox Deliverable: ${params.title}`,

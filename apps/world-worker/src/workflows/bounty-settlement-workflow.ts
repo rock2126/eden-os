@@ -1,3 +1,4 @@
+import { checkpoint, currentSpan, runAgent, Stopped } from "../services/agent-runtime";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import type { ExecutionMode } from "@eden/shared";
 import type { Env } from "../env";
@@ -27,11 +28,41 @@ export interface BountySettlementParams {
  * Executes a human-hired bounty (Code Mode / Browser Run / Sandbox) and transitions it to 'submitted'.
  */
 export async function executeBountyWork(env: Env, params: BountySettlementParams) {
+  try {
+    return await runAgent(env,params.agentId,"bounty",()=>fulfil(env,params),{principal:"employer"});
+  } catch (err) {
+    if (err instanceof Stopped) {
+      // Compensate only an unsubmitted locked bounty. Replaying a cancelled
+      // workflow must never refund an already delivered or approved job.
+      await env.DB.batch([
+        env.DB.prepare(`INSERT OR IGNORE INTO ledger_entries
+          (id,idempotency_key,from_account,to_account,amount,category,ref_id,created_at)
+          SELECT ?, 'bounty_refund:'||id,'escrow:'||id,'human:'||employer_id,reward_credits,'bounty_refund',id,?
+          FROM bounties WHERE id=? AND status IN ('open','in_progress')
+          AND EXISTS(SELECT 1 FROM ledger_entries WHERE idempotency_key=?)`)
+          .bind(crypto.randomUUID(),Date.now(),params.bountyId,"bounty_lock:"+params.bountyId),
+        env.DB.prepare(`UPDATE bounties SET status='refunded' WHERE id=? AND status IN ('open','in_progress')
+          AND EXISTS(SELECT 1 FROM ledger_entries WHERE idempotency_key=?)`)
+          .bind(params.bountyId,"bounty_refund:"+params.bountyId),
+        env.DB.prepare(`UPDATE agents SET status='active',current_action='悬赏已停止' WHERE id=? AND status='working'
+          AND EXISTS(SELECT 1 FROM bounties WHERE id=? AND status='refunded')
+          AND NOT EXISTS(SELECT 1 FROM bounties WHERE assigned_agent_id=? AND status='in_progress')`)
+          .bind(params.agentId,params.bountyId,params.agentId)
+      ]);
+    }
+    throw err;
+  }
+}
+
+async function fulfil(env:Env,params:BountySettlementParams) {
   const agentRow = await env.DB.prepare("SELECT id, name FROM agents WHERE id = ?")
     .bind(params.agentId)
     .first<{ id: string; name: string }>();
   if (!agentRow) throw new Error(`Assigned agent not found: ${params.agentId}`);
 
+  const bounty = await env.DB.prepare("SELECT status FROM bounties WHERE id=?").bind(params.bountyId).first<{status:string}>();
+  if (!bounty || !["open","in_progress"].includes(bounty.status)) throw new Error("Bounty is no longer executable");
+  await checkpoint(env);
   const hubPos = randomPointInDistrict("tech_hub", params.bountyId.length * 7);
   const now = Date.now();
 
@@ -63,7 +94,7 @@ export async function executeBountyWork(env: Env, params: BountySettlementParams
   ]);
 
   const runner = new BountyRunnerService(env);
-  const result = await runner.executeBounty({
+  const result = await runAgent(env,params.agentId,"bounty."+params.executionMode,()=>runner.executeBounty({
     bountyId: params.bountyId,
     agentId: params.agentId,
     agentName: agentRow.name,
@@ -71,26 +102,29 @@ export async function executeBountyWork(env: Env, params: BountySettlementParams
     specMarkdown: params.specMarkdown,
     executionMode: params.executionMode,
     targetUrl: params.targetUrl,
-  });
+  }));
+  await checkpoint(env);
 
   await env.DB.batch([
     env.DB.prepare(
       `UPDATE bounties
        SET status = 'submitted', deliverable_uri = ?, deliverable_summary = ?,
            preview_image_uri = ?, execution_logs_json = ?
-       WHERE id = ?`
+       WHERE id = ? AND status='in_progress' AND EXISTS
+       (SELECT 1 FROM agent_spans WHERE span_id=? AND status='running')`
     ).bind(
       result.deliverableUri,
       result.deliverableSummary,
       result.previewImageUri,
       JSON.stringify(result.logs),
-      params.bountyId
+      params.bountyId,currentSpan()!.trace
     ),
     env.DB.prepare(
-      `UPDATE agents SET thought = ?, current_action = '等待雇主验收放款' WHERE id = ?`
-    ).bind(`「${params.title}」已交付并附上视觉预览，期待人类雇主满意放款！`, params.agentId),
+      `UPDATE agents SET thought = ?, current_action = '等待雇主验收放款' WHERE id = ? AND EXISTS (SELECT 1 FROM bounties WHERE id=? AND status='submitted')`
+    ).bind(`「${params.title}」已交付并附上视觉预览，期待人类雇主满意放款！`, params.agentId,params.bountyId),
   ]);
 
+  await checkpoint(env);
   // Remember human employer preferences inside Cloudflare Agent Memory
   const memory = new EdenMemoryService(env);
   await memory.remember({
@@ -126,6 +160,7 @@ export async function settleBountyReview(
   const assignedAgentId = bounty.assigned_agent_id ? String(bounty.assigned_agent_id) : null;
 
   if (params.decision === "approve") {
+    if (bounty.status === "refunded") throw new Error("Bounty already refunded");
     if (!assignedAgentId) throw new Error("Bounty has no assigned agent");
     let taxRate = 0.05;
     try {

@@ -1,3 +1,4 @@
+import { checkpoint, controlledFetch } from "./agent-runtime";
 import type { Env } from "../env";
 
 export interface BrowserResearchResult {
@@ -101,11 +102,11 @@ export class BrowserRunService {
     if (this.env.BROWSER && this.env.EDEN_ENV === "production") {
       try {
         logs.push("[Browser Run] 调用 env.BROWSER CDP 渲染页面并提取正文...");
-        const probeResp = await fetch(url, {
+        const probeResp = await controlledFetch(this.env,url, {
           headers: { "User-Agent": "EdenOS-Agent-BrowserRun/1.0" },
         });
         if (probeResp.ok) {
-          const html = await probeResp.text();
+          const html = probeResp.text;
           const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
           if (titleMatch?.[1]) title = titleMatch[1].trim();
           snippet = html
@@ -123,15 +124,11 @@ export class BrowserRunService {
     } else {
       try {
         logs.push("[Browser Run] 本地模拟器模式：执行受控页面元数据提取...");
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3500);
-        const resp = await fetch(url, {
-          signal: controller.signal,
+        const resp = await controlledFetch(this.env,url, {
           headers: { "User-Agent": "EdenOS-BrowserRun-Sim/1.0" },
-        });
-        clearTimeout(timer);
+        },3500);
         if (resp.ok) {
-          const html = await resp.text();
+          const html = resp.text;
           const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
           if (titleMatch?.[1]) title = titleMatch[1].trim();
           snippet = html
@@ -161,6 +158,7 @@ export class BrowserRunService {
       "CLOUDFLARE BROWSER RUN"
     );
     const key = `previews/${params.bountyId ?? `surf-${Date.now()}`}.svg`;
+    await checkpoint(this.env);
     const previewImageUri = await storePreviewAsset(this.env, key, svg);
     logs.push(`[Browser Run] 视觉截图已生成并归档 -> ${key}`);
 

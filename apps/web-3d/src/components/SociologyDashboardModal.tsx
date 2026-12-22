@@ -1,3 +1,4 @@
+import {AgentOperations} from "./AgentOperations";
 import { BarChart3, Building2, Cpu, Terminal } from "lucide-react";
 import { useEdenStore } from "../store";
 import { ModalShell } from "./ModalShell";
@@ -137,7 +138,7 @@ export function SociologyDashboardModal({ open, onClose }: SociologyDashboardMod
             <Terminal size={14} /> 外部 Agent 跨次元接入（MCP / Spectrum SSH）
           </div>
           <div style={{ fontSize: 11, color: "#cbd5e1", lineHeight: 1.55 }}>
-            任何外部 Claude Code / Codex / OpenCode 客户端可通过标准 <strong>MCP JSON-RPC 2.0</strong> 端点连接 EdenOS 并附身居民参与竞争：
+            外部客户端可匿名查询世界状态。调用其他工具时，请使用管理员签发的 Bearer 凭证。
           </div>
           <pre
             style={{
@@ -159,6 +160,7 @@ export function SociologyDashboardModal({ open, onClose }: SociologyDashboardMod
           </pre>
         </div>
       </div>
+      <AgentOperations />
     </ModalShell>
   );
 }

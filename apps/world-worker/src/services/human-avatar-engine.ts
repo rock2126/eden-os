@@ -1,3 +1,4 @@
+import { runAgent } from "./agent-runtime";
 import {requireAdultPair} from "./family";
 import {
   ADULT_AGE_YEARS,
@@ -239,6 +240,10 @@ export async function interactAsHumanAvatar(
     giftAmount?: number;
   }
 ) {
+  return runAgent(env,params.targetAgentId,"avatar.interact",()=>interact(env,params),{principal:"web"});
+}
+
+async function interact(env:Env,params: Parameters<typeof interactAsHumanAvatar>[1]) {
   if (params.avatarId === params.targetAgentId) {
     throw new Error("不能对自己发起互动，请选择另一位居民");
   }

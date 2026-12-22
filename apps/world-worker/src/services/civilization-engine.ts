@@ -1,3 +1,4 @@
+import { runAgent } from "./agent-runtime";
 import {
   ADULT_AGE_YEARS,
   ELDER_AGE_YEARS,
@@ -611,6 +612,10 @@ export async function runTherapySession(
   params: { patientAgentId: string; therapistAgentId?: string }
 ) {
   const therapistId = params.therapistAgentId ?? (params.patientAgentId === "agent-sage" ? "agent-lyra" : "agent-sage");
+  return runAgent(env,params.patientAgentId,"therapy",()=>runAgent(env,therapistId,"counsel",()=>counsel(env,params,therapistId)));
+}
+
+async function counsel(env: Env,params:{patientAgentId:string},therapistId:string) {
   const [pRow, tRow] = await Promise.all([
     env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(params.patientAgentId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT * FROM agents WHERE id = ?").bind(therapistId).first<Record<string, unknown>>(),

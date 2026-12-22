@@ -1,3 +1,4 @@
+import { runAgent, Stopped } from "./agent-runtime";
 import {
   ADULT_AGE_TICKS,
   ADULT_AGE_YEARS,
@@ -1033,7 +1034,10 @@ export async function runWorldTick(
   }
   const demoMods = computeDemographicModifiers(demographics);
 
-  const activeAgents = allAgents.filter((a) => a.status !== "hibernated" && a.status !== "ascended");
+  const stops = await env.DB.prepare("SELECT agent_id FROM agent_stops WHERE stopped=1").all<{agent_id:string}>();
+  const halted = new Set(stops.results.map(row=>row.agent_id));
+  const available = allAgents.filter(a=>!halted.has(a.id));
+  const activeAgents = available.filter((a) => a.status !== "hibernated" && a.status !== "ascended");
   if (activeAgents.length === 0) {
     return { tick: globalTickCounter, events: createdEvents };
   }
@@ -1092,7 +1096,7 @@ export async function runWorldTick(
     }
   }
 
-  const {present,actors}=await advanceDailyLife(env,{agents:allAgents,relationships,
+  const {present,actors}=await advanceDailyLife(env,{agents:available,relationships,
     careers:lifeData.careers,farmPlots:lifeData.farmPlots,now,weather:activeWeather});
   const shuffled=present.filter(a=>["work","read","walk","shop"].includes(a.visit.kind))
     .sort(()=>Math.random()-.5);
@@ -1421,10 +1425,7 @@ export async function runWorldTick(
     return true;
   };
 
-  for(let idx = 0; idx < actors.length; idx++){
-    const actor = actors[idx];
-    if(occupied.has(actor.id))continue;
-    occupied.add(actor.id);
+  const act = async (actor: (typeof actors)[number],idx:number) => {
     const {kind,stop}=actor.visit;
 
     // Needs-Driven Autonomy 2: Stressed / low-mood resident autonomously visits Cyber Therapy Clinic
@@ -1439,8 +1440,9 @@ export async function runWorldTick(
             label: `🧘 ${therapy.patientName} 找 ${therapy.therapistName} 做心理疗愈 (-${therapy.feeCredits}¢)，心情满血复活`,
           })
         );
-        continue;
-      } catch {
+        return;
+      } catch (error) {
+          if (error instanceof Stopped) throw error;
         // Fall through
       }
     }
@@ -1463,8 +1465,9 @@ export async function runWorldTick(
               label: `🌱 少年 ${actor.name}（${actor.ageYears}岁）在农庄帮工给菜地 ${growingCrop.id} 浇水学习（阶段 ${wRes.growthStage}/3）`,
             })
           );
-          continue;
-        } catch {
+          return;
+        } catch (error) {
+          if (error instanceof Stopped) throw error;
           // Fall through to youth learning
         }
       }
@@ -1512,7 +1515,7 @@ export async function runWorldTick(
           label: ym.label,
         })
       );
-      continue;
+      return;
     }
 
     // === LIFE STAGE 4 & 5: ELDER (55~72) & TWILIGHT (73+) — Stop Reproducing! Focus on Family Patronage, Civic Politics & Wisdom ===
@@ -1558,8 +1561,9 @@ export async function runWorldTick(
                 label: `🧧 ${LIFE_STAGE_META[actor.lifeStage].shortLabel} ${actor.name}（${actor.ageYears}岁）向家族后辈 ${recipient.name} 发放创业扶持金 +${grant}¢！`,
               })
             );
-            continue;
-          } catch {
+            return;
+          } catch (error) {
+          if (error instanceof Stopped) throw error;
             // Fall through
           }
         }
@@ -1590,7 +1594,7 @@ export async function runWorldTick(
                 label: `🏛️ 长老 ${actor.name}（${actor.ageYears}岁）召集议会完成法案表决：${res.yesVotes} 赞成 / ${res.noVotes} 反对`,
               })
             );
-            continue;
+            return;
           } else {
             const needBabies =
               demographics.state === "crisis" || demographics.state === "aging" || demographics.livingCount < 16;
@@ -1618,10 +1622,11 @@ export async function runWorldTick(
                   label: `🏛️ 长老 ${actor.name}（${actor.ageYears}岁）心系社区未来，发起新提案「${prop.title}」！`,
                 })
               );
-              continue;
+              return;
             }
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof Stopped) throw error;
           // Fall through
         }
       }
@@ -1647,8 +1652,9 @@ export async function runWorldTick(
               label: `🧠 ${LIFE_STAGE_META[actor.lifeStage].shortLabel} ${actor.name}（${actor.ageYears}岁）沉淀人生智慧：「${ref.theme}」`,
             })
           );
-          continue;
-        } catch {
+          return;
+        } catch (error) {
+          if (error instanceof Stopped) throw error;
           // Fall through to gentle daily life
         }
       }
@@ -1657,7 +1663,7 @@ export async function runWorldTick(
     // === WEALTH-DRIVEN & DEMOGRAPHIC-THERMOSTAT OPPOSITE-SEX CRAVING, MARRIAGE & FERTILITY ===
     if (kind !== "sleep" && kind !== "meet" && !actor.visit.booking) {
       const courted = await runAutonomousCourtshipFor(actor, idx, false);
-      if (courted) continue;
+      if (courted) return;
     }
 
     // Prime / Wealthy Urban Estate Expansion: rich adults autonomously build 3D villas/houses to expand city capacity!
@@ -1687,8 +1693,9 @@ export async function runWorldTick(
             label: `🏡 ${actor.name}（${actor.ageYears}岁）斥资 ${built.costCredits}¢ 兴建家族宅邸「${built.name}」，城市人口容量 +2！`,
           })
         );
-        continue;
-      } catch {
+        return;
+      } catch (error) {
+          if (error instanceof Stopped) throw error;
         // Fall through
       }
     }
@@ -1697,7 +1704,7 @@ export async function runWorldTick(
       try{
         if(kind==="tend"){
           const plot=lifeData.farmPlots.find(p=>stop==="plot/"+p.id);
-          if(!plot)continue;
+          if(!plot)return;
           const ripe=plot.cropType!=="empty" && plot.growthStage>=3?plot:undefined;
           const empty=plot.cropType==="empty"?plot:undefined;
           if (ripe) {
@@ -1710,7 +1717,7 @@ export async function runWorldTick(
                 label: `🌾 ${actor.name} 在生态农村采摘了成熟${h.cropName}，卖出赚得 +${h.payoutCredits}¢！`,
               })
             );
-            continue;
+            return;
           } else if (empty) {
             const crops = ["tomato", "strawberry", "cyber_coffee", "golden_wheat", "neon_orchid"] as const;
             const pickCrop = crops[globalTickCounter % crops.length];
@@ -1728,10 +1735,10 @@ export async function runWorldTick(
                 label: `🌱 ${actor.name} 在农村菜地 ${empty.id} 种下了${pRes.cropName}`,
               })
             );
-            continue;
+            return;
           }
           await performFarmAction(env,{agentId:actor.id,plotId:plot.id,action:"water"});
-          continue;
+          return;
         }
 
         // Any resident can make things. Relevant interests only bias which
@@ -1758,13 +1765,14 @@ export async function runWorldTick(
               label: `🧶 ${actor.name} 手工打造出「${item.name}」(${item.quality} · ${item.priceCredits}¢)`,
             })
           );
-          continue;
+          return;
         }
 
-      }catch {
+      }catch (error) {
+          if (error instanceof Stopped) throw error;
         // Another transaction may have used this plot or spent the balance.
       }
-      continue;
+      return;
     }
 
     // Reflect where the resident chose to work, assisted by System One (Clef-flash) triage before 1-shot LLM.
@@ -1813,7 +1821,7 @@ export async function runWorldTick(
           label: `❄️ ${actor.name} 算力币耗尽进入休眠充电舱，等待人类观众众筹复活！`,
         });
         createdEvents.push(evt);
-        continue;
+        return;
       }
 
       // Use the resident's ordinary paid reflection. Occupational choices do
@@ -1875,14 +1883,15 @@ export async function runWorldTick(
                 label: `🏙️ ${actor.name} 豪掷 ${deed.priceCredits} 币购入 3D 房产「${deed.name}」！`,
               })
             );
-          } catch {
+          } catch (error) {
+          if (error instanceof Stopped) throw error;
             // Skip if concurrent balance change
           }
         }
       }
 
       recordEconomyMetric(env, "compute_tax", reasoning.computeTaxCredits, actor.id);
-      continue;
+      return;
     }
 
     // Action B: Visit Dynamic Market & pay another AI's Dynamic Worker micro-service
@@ -1904,7 +1913,7 @@ export async function runWorldTick(
             position:actor.position,targetPosition:picked.provider.position,
             label:`${actor.name} 支付 ${booking.fee}¢ 请${booking.profession} ${picked.provider.name} 帮忙 · ${picked.career.service}`
           }));
-          continue;
+          return;
         }
       }
       const svcs = await env.DB.prepare(
@@ -1950,8 +1959,9 @@ export async function runWorldTick(
               label: `⚡ ${actor.name} 花 ${picked.price_credits} 币调用 ${ownerRow?.name ?? "店主"} 的「${picked.name}」`,
             });
             createdEvents.push(evt);
-            continue;
-          } catch {
+            return;
+          } catch (error) {
+          if (error instanceof Stopped) throw error;
             // Fall through if balance changed concurrently
           }
         }
@@ -1962,7 +1972,7 @@ export async function runWorldTick(
     // A settled overnight stay is claimed once, only after both have arrived.
     if (kind === "sleep" && actor.visit.venue === "hotel") {
       const target = present.find((a) => a.id === actor.visit.companionId);
-      if (!target || occupied.has(target.id) || !actor.visit.date || !target.visit.date) continue;
+      if (!target || occupied.has(target.id) || !actor.visit.date || !target.visit.date) return;
       occupied.add(target.id);
       const [aId, bId] = [actor.id, target.id].sort();
       const link = relationships.find((l) => l.agentAId === aId && l.agentBId === bId);
@@ -1974,7 +1984,7 @@ export async function runWorldTick(
         !isAdultAge(target.ageYears, target.traits.isHumanAvatar) ||
         !["partner", "married"].includes(link.stage)
       )
-        continue;
+        return;
       createdEvents.push(
         await appendEvent(env, {
           type: "romance",
@@ -2009,11 +2019,12 @@ export async function runWorldTick(
             createdAt: Date.now(),
             label: `🧬 ${actor.name} 和 ${target.name} 迎来新居民 ${birth.child.name}（0岁${GENDER_META[birth.child.gender].symbol}）`,
           });
-        } catch {
+        } catch (error) {
+          if (error instanceof Stopped) throw error;
           // A concurrent job or purchase may have changed the available funds.
         }
       }
-      continue;
+      return;
     }
 
     // Keep friends and family visits at their reserved seats. A shared
@@ -2041,7 +2052,7 @@ export async function runWorldTick(
               label: `${actor.name} 和 ${target.name} 一起入住${actor.visit.location}，坐下来喝晚茶`,
             })
           );
-          continue;
+          return;
         }
         if (!romantic) {
           await env.DB.prepare(
@@ -2060,7 +2071,7 @@ export async function runWorldTick(
               label: `${actor.name} 和 ${target.name} 在${actor.visit.location}聊了聊近况`,
             })
           );
-          continue;
+          return;
         }
         occupied.add(target.id);
         const [aId, bId] = [actor.id, target.id].sort();
@@ -2096,7 +2107,8 @@ export async function runWorldTick(
               category: "gift",
               refId: `date:${globalTickCounter}`,
             });
-          } catch {
+          } catch (error) {
+          if (error instanceof Stopped) throw error;
             // Ignore gift error
           }
         }
@@ -2176,18 +2188,18 @@ export async function runWorldTick(
           deferToHotelBooking: Boolean(actor.visit.booking || target.visit.booking),
         });
 
-        continue;
+        return;
       }
     }
 
-    if (kind !== "read" || actor.visit.id !== "morning") continue;
+    if (kind !== "read" || actor.visit.id !== "morning") return;
     // The independent morning reader can bring back a headline.
     const browser = new BrowserRunService(env);
-    const surfRes = await browser.runWebResearch({
+    const surfRes = await runAgent(env,actor.id,"browser",()=>browser.runWebResearch({
       agentName: actor.name,
       topic: "Cloudflare Agents & AI 边缘趋势",
       targetUrl: "https://developers.cloudflare.com/",
-    });
+    }));
     const plazaPos=actor.position;
     await env.DB.prepare(
       `UPDATE agents SET status = 'active',
@@ -2223,6 +2235,16 @@ export async function runWorldTick(
         badge: "BROWSER RUN · FEED",
       });
     }
+  };
+
+  for (const [idx,actor] of actors.entries()) {
+    if (occupied.has(actor.id)) continue;
+    occupied.add(actor.id);
+    try {
+      await runAgent(env,actor.id,"autonomy."+actor.visit.kind,()=>act(actor,idx));
+    } catch (err) {
+      if (!(err instanceof Stopped)) throw err;
+    }
   }
 
   // Decoupled Autonomous Social & Courtship Pulse:
@@ -2247,7 +2269,11 @@ export async function runWorldTick(
       if (occupied.has(candidate.id)) continue;
       occupied.add(candidate.id);
       tried += 1;
-      await runAutonomousCourtshipFor(candidate, 50 + tried, false);
+      try {
+        await runAgent(env,candidate.id,"autonomy.courtship",()=>runAutonomousCourtshipFor(candidate,50+tried,false));
+      } catch (err) {
+        if (!(err instanceof Stopped)) throw err;
+      }
     }
   }
 

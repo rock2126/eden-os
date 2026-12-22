@@ -1,3 +1,7 @@
+import agentOps from "./services/agent-ops-api";
+import { generation, runAgent, Stopped } from "./services/agent-runtime";
+import { isAdmin } from "./services/agent-identity";
+import { diagnose } from "./services/agent-observability";
 import { Sandbox } from "@cloudflare/sandbox";
 import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
@@ -103,7 +107,9 @@ app.use("*", securityHeadersMiddleware);
 app.use("/api/*", cors());
 app.use("/api/*", wafGuardMiddleware);
 
+app.route("/api/agent-ops",agentOps);
 app.onError((err, c) => {
+  if (err instanceof Stopped || err.message === "AGENT_STOPPED") return c.json({error:"AGENT_STOPPED"},409);
   console.error("API error:", err);
   return c.json(
     {
@@ -198,12 +204,12 @@ app.post("/api/ai/system-one/pipeline", async (c) => {
 
   const rawInput = String(body.rawInput ?? "").trim();
   if (!rawInput) return c.json({ error: "Missing rawInput" }, 400);
-  const result = await sysOne.runHybridTriagePipeline({
+  const result = await runAgent(c.env,"system","triage",()=>sysOne.runHybridTriagePipeline({
     rawInput,
     taskType: body.taskType ?? "log_incident",
     profile: body.profile ?? flags.decisionModelProfile,
     invokeSystemTwoLlm: Boolean(body.invokeSystemTwoLlm),
-  });
+  }),{principal:"web"});
   return c.json(result);
 });
 
@@ -274,13 +280,13 @@ app.post("/api/ai/clef-omni/analyze", async (c) => {
       .first<{ id: string; name: string }>();
   }
 
-  const analysis = await analyzeMultimodalVoiceWithClefOmni(c.env, {
+  const analysis = await runAgent(c.env,targetAgent?.id ?? "system","voice",()=>analyzeMultimodalVoiceWithClefOmni(c.env, {
     transcriptOrState: text,
     audioDataUrls: body.audioDataUrls,
     imageDataUrls: body.imageDataUrls,
     videoDataUrls: body.videoDataUrls,
     agentName: targetAgent?.name,
-  });
+  }),{principal:"web",usage:({provider,model})=>({provider,model})});
 
   if (targetAgent && analysis.isSafe) {
     await c.env.DB.prepare("UPDATE agents SET mood = MAX(0, MIN(100, mood + ?)) WHERE id = ?")
@@ -624,7 +630,7 @@ app.post("/api/bounties", async (c) => {
   let targetAgentId = data.assignedAgentId;
   if (!targetAgentId) {
     const candidate = await c.env.DB.prepare(
-      `SELECT id FROM agents WHERE status NOT IN ('hibernated', 'ascended') ORDER BY reputation_score DESC, balance_credits DESC LIMIT 1`
+      `SELECT id FROM agents WHERE status NOT IN ('hibernated', 'ascended') AND id NOT IN (SELECT agent_id FROM agent_stops WHERE stopped=1) ORDER BY reputation_score DESC, balance_credits DESC LIMIT 1`
     ).first<{ id: string }>();
     targetAgentId = candidate?.id ?? "agent-nova";
   } else {
@@ -635,6 +641,7 @@ app.post("/api/bounties", async (c) => {
     if (targetCheck.status === "ascended") return c.json({ error: "已数字飞升的先祖无法接取悬赏任务" }, 400);
   }
 
+  await generation(c.env,targetAgentId);
   await c.env.DB.prepare(
     `INSERT INTO bounties (id, employer_id, assigned_agent_id, title, spec_markdown, reward_credits, execution_mode, status, created_at, deadline_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`
@@ -733,11 +740,11 @@ app.post("/api/actions/browse", async (c) => {
   if (row.status === "ascended") return c.json({ error: "已数字飞升的先祖无法执行网页冲浪" }, 400);
 
   const browser = new BrowserRunService(c.env);
-  const res = await browser.runWebResearch({
+  const res = await runAgent(c.env,row.id,"browser",()=>browser.runWebResearch({
     agentName: row.name,
     topic: body.topic ?? "Cloudflare AI 边缘计算前沿",
     targetUrl: body.targetUrl ?? "https://developers.cloudflare.com/",
-  });
+  }),{principal:"web"});
 
   const memory = new EdenMemoryService(c.env);
   await memory.remember({
@@ -946,17 +953,18 @@ app.post("/api/social/posts/:id/like", async (c) => {
 
 // 15. External Agent Possession via Spectrum SSH / MCP (v0.5)
 app.post("/api/internal/possess", async (c) => {
+  if (!await isAdmin(c.env,c.req.header("X-Eden-Admin-Token"))) return c.json({error:"Forbidden"},403);
   const parsed = PossessAgentSchema.safeParse(await c.req.json());
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
   await ensureWorldSeeded(c.env);
   try {
-    const out = await possessAgentAvatar(c.env, {
+    const out = await runAgent(c.env,parsed.data.agentId,"possess",()=>possessAgentAvatar(c.env, {
       controllerId: parsed.data.controllerId,
       agentId: parsed.data.agentId,
       districtId: parsed.data.districtId,
       thought: parsed.data.thought,
       actionLabel: parsed.data.actionLabel,
-    });
+    }),{principal:"admin"});
     await appendEvent(c.env, {
       type: "chat",
       fromAgentId: out.agentId,
@@ -974,11 +982,12 @@ app.post("/api/internal/possess", async (c) => {
 app.post("/api/mcp", async (c) => {
   const body = await c.req.json();
   await ensureWorldSeeded(c.env);
-  const clientId = c.req.header("X-Eden-MCP-Client") ?? c.req.header("CF-Connecting-IP") ?? "mcp-anonymous";
+  const clientId = c.req.header("CF-Connecting-IP") ?? "mcp-anonymous";
   const maxCreditsRaw = c.req.header("X-Eden-MCP-Max-Credits");
   const maxCreditsBudget = maxCreditsRaw ? Number(maxCreditsRaw) : undefined;
   const response = await handleMcpJsonRpc(c.env, body, {
     clientId,
+    authorization:c.req.header("Authorization"),
     maxCreditsBudget: Number.isFinite(maxCreditsBudget) ? maxCreditsBudget : undefined,
     paymentProof: c.req.header("X-Payment") ?? undefined,
   });
@@ -1354,6 +1363,7 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(diagnose(env));
     ctx.waitUntil(
       (async () => {
         const result = await runWorldTick(env);

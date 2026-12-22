@@ -1,3 +1,4 @@
+import { checkpoint, runAgent } from "./agent-runtime";
 import type { Env } from "../env";
 import { LedgerService, recordEconomyMetric } from "./ledger";
 import { distributeInvestorDividends } from "./society-expansion";
@@ -110,6 +111,13 @@ export default {
     priceCredits: number;
     result: CodeModeExecutionResult;
   }> {
+    const invoke = () => this.invoke(params);
+    return params.callerId.startsWith("agent-")
+      ? runAgent(this.env,params.callerId,"service.call",invoke)
+      : invoke();
+  }
+
+  private async invoke(params: Parameters<CodeModeService["invokeAgentMicroService"]>[0]) {
     const svc = await this.env.DB.prepare(
       `SELECT id, owner_agent_id, name, price_credits, inline_code, is_active
        FROM agent_services WHERE id = ? AND is_active = 1`
@@ -128,11 +136,12 @@ export default {
       throw new Error(`Micro-service not found or inactive: ${params.serviceId}`);
     }
 
-    const result = await this.executeIsolatedService({
+    const result = await runAgent(this.env,svc.owner_agent_id,"codemode",()=>this.executeIsolatedService({
       serviceId: svc.id,
       sourceCode: svc.inline_code,
       input: params.payload,
-    });
+    }),{principal:"web"});
+    await checkpoint(this.env);
 
     const ledger = new LedgerService(this.env.DB);
     if (params.callerId.startsWith("agent-") && params.callerId !== svc.owner_agent_id) {

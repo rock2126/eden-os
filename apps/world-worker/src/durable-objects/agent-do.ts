@@ -1,3 +1,4 @@
+import { generation, runAgent, Stopped } from "../services/agent-runtime";
 import { Agent } from "agents";
 import type { Env } from "../env";
 import { AIGatewayRouter } from "../services/ai-gateway";
@@ -50,6 +51,10 @@ export class AgentDO extends Agent<Env, AgentDOState> {
   }
 
   async whisper(humanId: string, agentId: string, message: string) {
+    return runAgent(this.env,agentId,"whisper",()=>this.reply(humanId,agentId,message),{principal:"web"});
+  }
+
+  private async reply(humanId: string, agentId: string, message: string) {
     this.ensureDiaryTable();
     const row = await this.env.DB.prepare("SELECT * FROM agents WHERE id = ?")
       .bind(agentId)
@@ -160,11 +165,11 @@ export class AgentDO extends Agent<Env, AgentDOState> {
    */
   async receiveEmailMessage(sender: string, agentId: string, subject: string, bodyText: string) {
     this.ensureDiaryTable();
-    const res = await this.whisper(
+    const res = await runAgent(this.env,agentId,"email",()=>this.reply(
       `email:${sender}`,
       agentId,
       `[来自现实世界的电子邮件] 主题：${subject}；内容：${bodyText.slice(0, 260)}`
-    );
+    ),{principal:"email"});
     const now = Date.now();
     this.setState({
       agentId,
@@ -183,7 +188,8 @@ export class AgentDO extends Agent<Env, AgentDOState> {
   async scheduleAutonomousHeartbeat(agentId: string, delaySeconds = 900) {
     this.ensureDiaryTable();
     const clamped = Math.max(30, Math.min(86400, Math.round(delaySeconds)));
-    const schedule = await this.schedule(clamped, "onAutonomousHeartbeat", { agentId });
+    const epoch = await generation(this.env,agentId);
+    const schedule = await this.schedule(clamped, "onAutonomousHeartbeat", { agentId, epoch });
     this.setState({
       agentId,
       lastHeartbeatAt: Date.now(),
@@ -195,7 +201,16 @@ export class AgentDO extends Agent<Env, AgentDOState> {
     return { scheduled: true, scheduleId: schedule.id, delaySeconds: clamped };
   }
 
-  async onAutonomousHeartbeat(payload: { agentId: string }) {
+  async onAutonomousHeartbeat(payload: { agentId: string; epoch?: number }) {
+    try {
+      await runAgent(this.env,payload.agentId,"heartbeat",async ()=>this.beat(payload),{generation:payload.epoch ?? 0});
+    } catch (err) {
+      if (!(err instanceof Stopped)) throw err;
+      this.setState({...this.state,heartbeatScheduled:false});
+    }
+  }
+
+  private beat(payload: {agentId:string}) {
     this.ensureDiaryTable();
     const now = Date.now();
     const note = `自主日程脉冲完成（Agents SDK 定时反思 @ ${new Date(now).toISOString().slice(11, 19)}Z）`;
