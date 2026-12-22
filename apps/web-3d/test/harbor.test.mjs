@@ -1,7 +1,7 @@
 import {afterEach,describe,expect,it} from "vitest";
 import * as THREE from "three";
 import {computeFrontierSpiralCoords,FISH_PIER,TRAWLER,placeById,reserveVisit} from "@eden/shared";
-import {courses,navigate,hull,deckPoint,fishingTrip,sailingTimes,trawlerPosition} from "../src/scene/seamanship";
+import {courses,yachtMooring,navigate,hull,deckPoint,fishingTrip,sailingTimes,trawlerPosition} from "../src/scene/seamanship";
 import {resetLens,tourFrame} from "../src/scene/tourCamera";
 import {ResidentJourney} from "../src/scene/residentJourney";
 import {Walkways} from "../src/scene/pedestrians";
@@ -28,6 +28,26 @@ describe("shipping lanes and catches",()=>{
     expect(sectors.slice(0,24).map(s=>[s.centerX,s.centerZ])).toEqual(legacy);
     expect(new Set(sectors.map(s=>s.gridX+","+s.gridZ)).size).toBe(sectors.length);
     expect(()=>computeFrontierSpiralCoords(-1)).toThrow();
+  });
+
+  it("keeps the anchored yacht out of the launch and fishing routes",()=>{
+    const yacht=hull(yachtMooring.x,yachtMooring.z,yachtMooring.heading);
+    const boat=hull(0,0);
+    const distanceToYacht=(p)=>Math.hypot(Math.max(0,Math.abs(p.x-yacht.x)-4.63),
+      Math.max(0,Math.abs(p.z-yacht.z)-1.59));
+    let clearance=Infinity;
+    for(const x of [-1.59,1.59])for(const z of [-4.63,4.63]){
+      const p=deckPoint(yacht,x,z,0);
+      expect(isOnOpenWorldLand(p.x,p.z).land||overlapsChart(p.x,p.z)).toBe(false);
+    }
+    for(let t=0;t<sailingTimes.cycle;t+=.11){
+      trawlerPosition(boat,t,t,"clear");
+      clearance=Math.min(clearance,distanceToYacht(boat)-4.4);
+      navigate(boat,"launch",t*2.2,2.2,t,"clear");
+      for(const x of [-1.59,1.59])for(const z of [-4.63,0,4.63])
+        clearance=Math.min(clearance,distanceToYacht(deckPoint(boat,x,z,0)));
+    }
+    expect(clearance).toBeGreaterThan(1);
   });
 
   it("maintains room for both ends of every moving hull as the map grows",()=>{

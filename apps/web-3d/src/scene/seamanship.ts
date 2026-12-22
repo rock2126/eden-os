@@ -127,6 +127,10 @@ export class FishingTrip {
 }
 export const fishingTrip=new FishingTrip();
 
+// The eastern cove leaves room to watch a fishing boat turn away from
+// the jetty. The launch circulates outside the moored boat's footprint.
+export const yachtMooring={x:30,z:63.13,heading:Math.PI/2};
+
 // Routes in metres, outside the causeway, berth and reclaimed land. Vessels
 // follow arc length, independent of the distribution of the control points.
 export const courses={

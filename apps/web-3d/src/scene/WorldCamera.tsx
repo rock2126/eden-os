@@ -1,3 +1,4 @@
+import {useArt} from "./anime/Illustration";
 import {isAnimal} from "./anime/wildPlaces";
 import {journeys} from "./residentJourney";
 import {routeFrame} from "./wayfinding";
@@ -18,6 +19,7 @@ import {bindPanorama,Panorama,type CameraAction} from "./panorama";
 
 export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cleanView:boolean}) {
   const { camera, size } = useThree();
+  const {u}=useArt();
   const controls=useMemo(()=>new Panorama(camera as THREE.PerspectiveCamera),[camera]);
   const manual=useRef<number>();
   const gamePhase = useEdenStore((s) => s.gamePhase);
@@ -63,6 +65,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
 
   const lastView=useRef({id:"",angle:0,radius:0,checkAt:-1});
   const tracker=useMemo(()=>new PortraitTracker(),[]);
+  const sightTarget=useRef<THREE.Vector3>();
   const frame=useMemo(()=>portraitFrame(size.width,size.height,0,cleanView),[size.width,size.height,cleanView]);
   useEffect(()=>{
     if(!portrait||!(camera instanceof THREE.PerspectiveCamera))return;
@@ -260,6 +263,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
     // React may still be committing the previous tour or portrait after
     // the native pointer handler has switched modes. Do not let its last
     // frame reset the newly acquired radius, target or underwater layer.
+    sightTarget.current=undefined;
     if(useEdenStore.getState().cameraMode!==cameraMode)return;
     const dt = Math.min(0.05, delta);
 
@@ -366,6 +370,7 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
         const body=livePedestrians.get(selectedAgentId);
         const shot=body&&tracker.update(selectedAgentId,body,layout,frame,clock.elapsedTime,dt);
         if(shot){
+          sightTarget.current=tracker.eye;
           camera.position.copy(tracker.position);
           controls.target.copy(tracker.focus);
           controls.update();
@@ -401,6 +406,17 @@ export function OrbitAndFollowController({layout,cleanView}:{layout:Walkways;cle
       }
     } else controls.step(dt);
   },-.2);
+
+  // Run after the camera has chosen this frame's actual subject.
+  useFrame(()=>{
+    const ray=u.sightRay.value;
+    if(cameraMode!=="tour"&&cameraMode!=="follow"){ray.set(0,0,0,0);return}
+    const focus=sightTarget.current??controls.target;
+    const x=focus.x-camera.position.x,y=focus.y-camera.position.y,z=focus.z-camera.position.z;
+    const d=Math.hypot(x,y,z);
+    if(d<.01)ray.set(0,0,0,0);
+    else ray.set(x/d,y/d,z/d,d);
+  });
 
   return null;
 }

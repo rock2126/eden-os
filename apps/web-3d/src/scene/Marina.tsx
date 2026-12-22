@@ -3,7 +3,7 @@ import { memo, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useEdenStore } from "../store";
-import {applyHull,buoyancy,courses,hull as makeHull,navigate,type Course} from "./seamanship";
+import {applyHull,buoyancy,courses,yachtMooring,hull as makeHull,navigate,type Course} from "./seamanship";
 import {BoatWake} from "./BoatWake";
 import { useAtmosphere } from "./Atmosphere";
 import { MeshBuilder, ground, type XYZ } from "./geometry";
@@ -145,6 +145,6 @@ export const Marina=memo(function Marina(){
     <Yacht course="ocean" offset={.04} pace={2.829} sailing/>
     <Yacht course="ocean" offset={.547} pace={2.829} sailing/>
     <Yacht course="east" offset={.823} pace={4.3}/>
-    <Yacht x={-30} z={54.8} heading={1.49}/>
+    <Yacht {...yachtMooring}/>
   </group>);
 });

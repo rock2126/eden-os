@@ -3,7 +3,7 @@ import {useFrame} from "@react-three/fiber";
 import * as T from "three";
 import {sandSeats,umbrellas} from "./coastLayout";
 import {livePedestrians} from "./pedestrians";
-import {caddy,chair,chairPose,nozzle,sunCare} from "./suncare";
+import {bottleWidth,caddy,chair,chairPose,nozzle,sunCare} from "./suncare";
 import {Forms,Swatch as S} from "./anime/forms";
 import {useDrawing} from "./anime/drawing";
 import {useArt} from "./anime/Illustration";
@@ -94,7 +94,7 @@ export function Loungers(){
       const item=person?.care??stowed;
       bottle.position.set(item.x,item.y,item.z);
       bottle.rotation.z=item.angle;
-      bottle.scale.x=1-.079*item.squeeze;
+      bottle.scale.set(bottleWidth*(1-.079*item.squeeze),1,bottleWidth);
       drop.visible=item.squeeze>.012;
       if(drop.visible){
         drop.position.set(item.x-nozzle*Math.sin(item.angle),item.y+nozzle*Math.cos(item.angle),item.z);

@@ -1,3 +1,4 @@
+import {palmDepth} from "./suncare";
 import {tabletGrip,type TabletPose} from "./tablet";
 import {steeringGrip} from "./steering";
 import {contactPoint,type EquipmentPose} from "./reporting";
@@ -99,7 +100,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
 
   // Aim the metacarpal at an actual prop or tabletop. The elbow stays below
   // the shoulder and opens to the outside as the hand approaches the face.
-  function reach(amount:number,x:number,y:number,z:number,px:number,py:number,pz:number,raising=0,overShoulder=false){
+  function reach(amount:number,x:number,y:number,z:number,px:number,py:number,pz:number,raising=0,overShoulder=false,pourLift=0){
     if(amount<.001)return;
     aim.set(s*px,py,pz).normalize();
     wristTarget.set(x,y,z).addScaledVector(aim,-middle.position.length());
@@ -108,6 +109,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     delta.normalize();
     pole.set(s*(.62+.26*raising),-1,-.86+.95*raising);
     if(overShoulder)pole.set(s*.37,.673,1);
+    if(pourLift)pole.lerp(target.set(s,2,-.75),pourLift);
     pole.addScaledVector(delta,-pole.dot(delta)).normalize();
     const along=(d*d+lengthA*lengthA-lengthB*lengthB)/(2*d);
     pole.multiplyScalar(Math.sqrt(Math.max(0,lengthA*lengthA-along*along))).addScaledVector(delta,along);
@@ -180,11 +182,14 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
           const {angle,x,y:height,z}=care;
           // Put the fingers round the dispenser, with the wrist clear of
           // the cap as the bottle tilts and the left palm turns upward.
-          reach(care.reach,(x-.026*Math.cos(angle))/size.x,
-            (seat+height-.026*Math.sin(angle))/size.y,(z+.013)/size.z,
-            -.223*Math.cos(angle),.223*Math.sin(angle),1,.744);
+          const c=Math.cos(angle),h=Math.sin(angle),open=1-care.grip;
+          // Approach from outside the caddy, then oppose the thumb as
+          // the fingers close. Rotate the palm around the bottle axis.
+          reach(care.reach,(x-.0503*c-.033*open)/size.x,(seat+height-.0503*h)/size.y,
+            (z+.0045-.04*open-.33*(1-care.reach))/size.z,
+            .243*c+.15*h,-.243*h+.15*c,1,.744,false,care.lift);
         }else{
-          reach(care.ready,.025/size.x,(seat+.333)/size.y,-.085/size.z,-.804,.06,.334,.412);
+          reach(care.ready,.025/size.x,(seat+.333)/size.y,palmDepth/size.z,-.804,.06,.334,.412);
         }
       }
       if(rub){
@@ -292,7 +297,10 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     }
     if(pose.lounge)palm.lerp(aim.set(-s*.176,-1,.042),pose.lounge);
     if(care){
-      if(s<0)palm.lerp(aim.set(Math.cos(care.angle),Math.sin(care.angle),.015),care.reach);
+      if(s<0){
+        const c=Math.cos(care.angle),h=Math.sin(care.angle);
+        palm.lerp(aim.set(c+.36*h,h-.36*c,.015),care.reach);
+      }
       else palm.lerp(aim.set(-.104,1,.11),care.ready);
     }
     if(rub)palm.lerp(aim.set(0,-.56,-.829),rub);
@@ -315,6 +323,7 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
     const twist=Math.atan2(pointer.dot(delta.crossVectors(across,aim)),across.dot(aim));
     hand.quaternion.premultiply(wristQ.setFromAxisAngle(pointer,twist)).premultiply(foreQ.invert());
 
+    const wrap=s<0&&care?care.grip:0;
     const held=clamp(loaded+can+drive+haul+.7*crate+helm+(s<0?meal+(care?.grip??0):0),0,1);
     const grip=clamp(.34+.072*loose*Math.sin(.86*t+s)+.048*walk+.31*run+.77*held+.17*read+.23*craft-.18*gesture-.32*wave-.25*computer,.025,1);
     for(let i=0;i<fingers.length;i++){
@@ -345,10 +354,10 @@ export function armRig(bones:Bones,side:string,s:number,lip:THREE.Vector3,mesh:T
       if(pose.tablet&&device)relaxed=lerp(relaxed,device.curl[i],read);
       if(drive>.001)relaxed=lerp(relaxed,i===3?.264:i===2?.584:i===0?.625:.677,drive);
       if(pose.lounge)relaxed=lerp(relaxed,.133+.021*i,pose.lounge);
-      if(care&&s<0)relaxed=lerp(relaxed,.942+.043*i+.077*care.squeeze,care.grip);
+      if(care&&s<0)relaxed=lerp(relaxed,.53+.026*i+.011*care.squeeze,wrap);
       const curl=s<0?lerp(relaxed,i===3?.68:i===2?.98:1.164,meal):relaxed;
-      base.quaternion.setFromAxisAngle(axis,.79*curl-.082*wave);
-      middle.quaternion.setFromAxisAngle(axis,1.14*curl);
+      base.quaternion.setFromAxisAngle(axis,(.79+.117*wrap)*curl-.082*wave);
+      middle.quaternion.setFromAxisAngle(axis,(1.14-.04*wrap)*curl);
       end.quaternion.setFromAxisAngle(axis,.63*curl);
     }
     thumb.rotation.set(0,0,-s*(.23*grip-.14*wave));

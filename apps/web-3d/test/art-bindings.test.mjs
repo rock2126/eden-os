@@ -58,6 +58,11 @@ it("keeps near branches rooted in 3D during an orbit and releases distant instan
       expect(m.geometry.index.count/3).toBeLessThan(2400);
     }
     expect(view(8,-7)).toEqual(front);
+    // A camera cut may occur between two draws without an intervening render.
+    camera.lookAt(16,2,-14);
+    grove.update(camera);
+    expect(grove.group.children.every(m=>m.count===0)).toBe(true);
+    expect(view(1,10)).toEqual(front);
     view(100,90);
     expect(grove.group.children.every(m=>!m.visible&&m.count===0)).toBe(true);
   }finally{remove();grove.dispose();art.dispose()}

@@ -34,9 +34,24 @@ export const tones=/* glsl */`
   }
 `;
 
-// Art assets are authored in display space. No HDR render targets, cube
-// probes, shadow maps or full-screen filter passes are needed here.
+// Compare the entire plant with the segment between the camera and the
+// subject. The subject can be off-centre when an inspector is open.
+export const sightLine=/* glsl */`
+  uniform vec4 sightRay; // unit direction and subject distance
+  float canopyVisibility(vec3 root,float h){
+    if(sightRay.w<.01)return 1.;
+    float radius=.671*h;
+    vec3 offset=root+vec3(0.,.51*h,0.)-cameraPosition;
+    float along=dot(offset,sightRay.xyz);
+    float between=smoothstep(-radius-.23,-.47*radius,along)
+      *(1.-smoothstep(sightRay.w,sightRay.w+.19*radius,along));
+    float width=radius+clamp(.21*along,.186,1.35);
+    float gap=length(offset-along*sightRay.xyz);
+    return 1.-between*(1.-smoothstep(width,width+.177*radius+.105,gap));
+  }
+`;
 const vertex=/* glsl */`
+  ${sightLine}
   attribute vec4 paint;
   uniform vec3 sunward;
   uniform float time,rain;
@@ -59,10 +74,9 @@ const vertex=/* glsl */`
       point.x-=normal.x;
       float away=distance(cameraPosition.xz,point.xz);
       float width=clamp(.59*normal.z,paint.w>37.&&paint.w<92. ? 1.19 : .28,5.86);
-      if(paint.w>=92.&&paint.w<98.){
-        point.x+=.126*normal.z*uv.y*uv.y*sin(.83*point.x+.234*point.z+2.472*time);
-      }
       leafVisibility=smoothstep(.483*width,width,away);
+      vec3 base=point-vec3(0.,normal.z*(uv.y-.018),0.);
+      leafVisibility*=canopyVisibility(base,normal.z);
       if(paint.w<21.||paint.w==32.){
         // Match the physical crown's fade about its root, not each leaf.
         vec3 root=point-vec3(0.,normal.z*(uv.y-.438),0.);
@@ -72,6 +86,10 @@ const vertex=/* glsl */`
       if(leafVisibility<.012){
         gl_Position=vec4(2.,2.,2.,1.);
         return;
+      }
+      // Use one visibility decision per plant before moving its tips.
+      if(paint.w>=92.&&paint.w<98.){
+        point.x+=.126*normal.z*uv.y*uv.y*sin(.83*point.x+.234*point.z+2.472*time);
       }
       // Tilt about the planted base on steep views. The crown bends
       // in world space, independently of the camera's orbit.
@@ -313,6 +331,7 @@ export function palette(maps:T.Texture[],multisampled=false){
     animalFaces:{value:animalFaces},profiles:{value:profiles},treetops:{value:treetops},fronds:{value:fronds},
     wildlife:{value:wildlife},locks:{value:locks},wardrobe:{value:wardrobe},
     abyss:{value:abyss},rooms:{value:rooms},pitch:{value:pitch},
+    sightRay:{value:new T.Vector4(0,0,0,0)},
     washA:{value:new T.Vector4()},washB:{value:new T.Vector4()},
     sunward:{value:new T.Vector3(.679,.713,-.109).normalize()},skyTint:{value:new T.Vector3(.657,.838,.978)},
     dark:{value:0},dusk:{value:0},rain:{value:0},time:{value:0},immersed:{value:0},

@@ -1,6 +1,6 @@
 import * as T from "three";
 import {Forms,Swatch as S,TAU,type Point} from "./forms";
-import {tones,type Palette} from "./pigment";
+import {sightLine,tones,type Palette} from "./pigment";
 import {plantedTrunks} from "../treeCollision";
 
 const {sin,cos,PI}=Math;
@@ -131,6 +131,7 @@ export function treeShape(type:VolumeType){
 }
 
 const vertex=/* glsl */`
+  ${sightLine}
   attribute vec4 paint;
   varying vec4 ink;
   varying vec2 st;
@@ -144,7 +145,11 @@ const vertex=/* glsl */`
     vec3 p=position;
     float d=distance(cameraPosition,base+vec3(0.,.42*h,0.));
     float end=clamp(6.78*h,12.,54.);
-    weight=1.-smoothstep(.735*end,end,d);
+    weight=(1.-smoothstep(.735*end,end,d))*canopyVisibility(base,h);
+    if(weight<=.001){
+      gl_Position=vec4(2.,2.,2.,1.);
+      return;
+    }
     if(paint.w>.5){
       float tip=paint.w<3.5?uv.x:uv.y;
       float sway=sin(time*1.45+seed+2.18*p.x)+.295*sin(time*3.1+seed*5.1+3.1*p.z);
@@ -191,7 +196,8 @@ const fragment=/* glsl */`
     #ifdef ALPHA_TO_COVERAGE
       if(alpha<=0.)discard;
     #else
-      if(alpha<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838)))))discard;
+      float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))));
+      if(alpha<1.-threshold)discard;
       alpha=1.;
     #endif
     gl_FragColor=vec4(distanceTint(hour(c),length(cameraPosition-point)),alpha);
@@ -217,6 +223,7 @@ export function makeGroves(art:Palette){
     group.add(m);
   }
   return {group,update(camera:T.Camera){
+    camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(cameraMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for(const b of batches.values())b.count=0;
     for(const sites of plantedTrunks)for(const site of sites){
