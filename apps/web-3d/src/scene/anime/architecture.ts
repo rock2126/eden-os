@@ -21,7 +21,8 @@ export function tree(g:Forms,s:S,x:number,y:number,z:number,h:number,tint=0xffff
   // Only trees need depth across the crown. Keep flowers and ground
   // cover on a single quad. The normal attribute packs offset, depth, height.
   const canopy=s>=S.Palm&&s<=S.Cherry;
-  if(canopy)g.trunks.push({x,y,z,height:h,radius:Math.min(.42,h*(s===S.Palm?.026:.037))});
+  if(canopy||s===S.Citrus)g.trunks.push({x,y,z,height:h,species:s,
+    radius:canopy?Math.min(.42,h*(s===S.Palm?.026:.037)):0});
   const cols=canopy?3:1,rows=canopy?3:1;
   for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
     const u=i/cols,v=j/rows;
@@ -53,16 +54,20 @@ export function street(g:Forms,x:number,y:number,z:number,length:number,width:nu
 export function facade(g:Forms,x:number,y:number,z:number,w:number,h:number,d:number,style:number,k:number,rich=true,plants?:Forms){
   const tint=officeTints[k%officeTints.length];
   const floors=Math.max(1,Math.round(h/2.97));
-  const type=S.Veranda+style;
-  const span=(style===1?3.26:4.5);
-  // The painted elevations have six real storeys. Register row boundaries
-  // to the ledges and step in the upper floors of larger towers.
+  // Three-storey district paintings alternate with the taller six-storey
+  // facades. Keep window rows aligned with the physical floor ledges.
+  const district=style===1?[S.Azure,S.Workshop]:style===2?[S.Hotel,S.Resort]:
+    style===3?[S.Loft,S.Lilac]:[S.GardenFlat,S.Inn];
+  const alternate=district[(Math.abs(k)>>>1)&1];
   const tiers=h>29?(k%4===0?[.62,1]:[.61+.042*(k%3),.86,1]):h>15?[.71+.044*(k%4),1]:[1];
   const levels=tiers.map(t=>Math.round(t*floors)/floors);
   let foot=y;
   for(let i=0;i<levels.length;i++){
     const f=y+h*levels[i],count=Math.max(1,Math.round(floors*(f-foot)/h));
-    g.block(x,foot,z,w,f-foot,d,tint,type,span,count/6,S.Tile);
+    const local=count<=3||((k+i)%3!==0&&style!==1)||(style===1&&k%4===1);
+    const type=local?alternate:S.Veranda+style;
+    const span=local?5.32:style===1?3.26:4.5;
+    g.block(x,foot,z,w,f-foot,d,tint,type,span,count/(local?3:6),S.Tile);
     g.block(x,f-.17,z,w+.19,.224,d+.19,cream,S.Paint,0,1,S.Paint,true);
     g.block(x,f-.254,z,w+.1,.086,d+.1,rail);
     if(rich&&style===1){

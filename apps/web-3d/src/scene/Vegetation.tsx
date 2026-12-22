@@ -15,7 +15,9 @@ export const Trees=memo(function Trees({trees,type}:{trees:Tree[];type:Species})
         i%3===0?S.Hydrangea:i%3===1?S.Citrus:S.Bougainvillea;
       tree(g,leaf,x,y,z,size*(type==="bush"?.866:type==="palm"?7.63:5.82));
     });
-    return g.mesh(art.solid,"绿化");
+    const treesMesh=g.mesh(art.solid,"绿化");
+    treesMesh.userData.trunks=g.trunks;
+    return treesMesh;
   },[trees,type,art]);
   useDrawing(mesh);
   return <primitive object={mesh}/>;

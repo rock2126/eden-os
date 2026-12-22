@@ -2,7 +2,7 @@ import {lamplight} from "./lamps";
 import * as T from "three";
 import type {getAtmosphere} from "../Atmosphere";
 
-export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss","locks","wardrobe","wildlife","districts","companions","coast-faces","highlands","court-knit","players","fibers","woodland","tiger","muzzles"] as const;
+export const atlasNames=["summer","ranges","ground","facades","shops","groves","tide","harbor","portraits","costume","mobility","marine","neighbors","botany","rooms","court","abyss","locks","wardrobe","wildlife","districts","companions","coast-faces","highlands","court-knit","players","fibers","woodland","tiger","muzzles","animal-faces","highland-animals","treetops","palm-leaves"] as const;
 export type Light=ReturnType<typeof getAtmosphere>;
 
 // Top two rows are guard hair and fleece. Bottom row is denim, jersey and linen.
@@ -63,6 +63,12 @@ const vertex=/* glsl */`
         point.x+=.126*normal.z*uv.y*uv.y*sin(.83*point.x+.234*point.z+2.472*time);
       }
       leafVisibility=smoothstep(.483*width,width,away);
+      if(paint.w<21.||paint.w==32.){
+        // Match the physical crown's fade about its root, not each leaf.
+        vec3 root=point-vec3(0.,normal.z*(uv.y-.438),0.);
+        float end=clamp(6.78*normal.z,12.,54.);
+        leafVisibility*=smoothstep(.735*end,end,distance(cameraPosition,root));
+      }
       if(leafVisibility<.012){
         gl_Position=vec4(2.,2.,2.,1.);
         return;
@@ -289,13 +295,13 @@ const fragment=/* glsl */`
 `;
 
 export function palette(maps:T.Texture[],multisampled=false){
-  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss,locks,wardrobe,wildlife,districts,companions,coastFaces,highlands,courtKnit,players,fibers,woodland,tiger,muzzles]=maps;
+  const [summer,ranges,groundMap,fronts,shops,trees,tide,boats,portraits,costume,mobility,marine,neighbors,botany,rooms,pitch,abyss,locks,wardrobe,wildlife,districts,companions,coastFaces,highlands,courtKnit,players,fibers,woodland,tiger,muzzles,animalFaces,profiles,treetops,fronds]=maps;
   for(const t of maps){
     t.colorSpace=T.NoColorSpace;
     t.anisotropy=2;
   }
   // Grazing angles along roads and walls need a longer sampling footprint.
-  for(const t of [portraits,companions,highlands,tiger,muzzles,trees,botany,woodland])t.anisotropy=4;
+  for(const t of [portraits,companions,highlands,tiger,muzzles,trees,botany,woodland,animalFaces,profiles,treetops,fronds])t.anisotropy=4;
   for(const t of [groundMap,fronts,districts,shops])t.anisotropy=8;
   tide.wrapS=tide.wrapT=T.MirroredRepeatWrapping;
   summer.wrapS=ranges.wrapS=abyss.wrapS=T.MirroredRepeatWrapping;
@@ -304,6 +310,7 @@ export function palette(maps:T.Texture[],multisampled=false){
     shops:{value:shops},trees:{value:trees},tide:{value:tide},boats:{value:boats},
     portraits:{value:portraits},costume:{value:costume},mobility:{value:mobility},marine:{value:marine},neighbors:{value:neighbors},botany:{value:botany},
     districts:{value:districts},companions:{value:companions},coastFaces:{value:coastFaces},highlands:{value:highlands},courtKnit:{value:courtKnit},players:{value:players},fibers:{value:fibers},woodland:{value:woodland},tigerMap:{value:tiger},muzzles:{value:muzzles},
+    animalFaces:{value:animalFaces},profiles:{value:profiles},treetops:{value:treetops},fronds:{value:fronds},
     wildlife:{value:wildlife},locks:{value:locks},wardrobe:{value:wardrobe},
     abyss:{value:abyss},rooms:{value:rooms},pitch:{value:pitch},
     washA:{value:new T.Vector4()},washB:{value:new T.Vector4()},

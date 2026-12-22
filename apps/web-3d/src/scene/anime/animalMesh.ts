@@ -56,7 +56,46 @@ const fragment=/* glsl */`
   ${tones}
   ${fibersGLSL}
   uniform float blink;
-  uniform sampler2D companions,highlands,tigerMap,muzzles;
+  uniform sampler2D companions,highlands,tigerMap,muzzles,animalFaces,profiles;
+  // Use the nine straight-on paintings in the order in which they were
+  // drawn. Project the eyes and muzzle separately to fit the actual skull.
+  vec3 paintedFace(float id,vec2 p,vec3 base,float front){
+    bool feline=id<77.;
+    float i=id==83.?0.:id==84.?1.:id==85.?2.:id-71.;
+    float eyes=i==0.?.323:i==1.?.411:i==2.?.333:feline?.376:i==7.?.273:.303;
+    float nose=i==0.?.728:i==1.?.788:i==2.?.718:feline?.642:i==8.?.721:.669;
+    float cx=i==0.||i==3.?.516:i==2.?.514:.501;
+    float eyeY=i==2.?.181:.154;
+    float noseY=i==2.?-.526:feline?-.249:i==0.?-.32:-.373;
+    float v=eyes+(eyeY-p.y)*(nose-eyes)/(eyeY-noseY);
+    if(p.y>eyeY)v=eyes*(1.-1.12*(p.y-eyeY));
+    if(p.y<noseY)v=nose+(noseY-p.y)*(.98-nose)/(1.+noseY);
+    float u=p.x*(i==2.?.444:feline?.592:i==0.?.56:.542);
+    float line=v-eyes;
+    float corner=abs(u)-(i==2.?.29:i==1.?.222:.244);
+    float lid=blink*(1.-smoothstep(.084,.134,abs(corner)));
+    v+=lid*(1.-smoothstep(.04,.136,abs(line)))*(line<0.?-.098:.098);
+    vec2 cell=vec2(mod(i,3.),2.-floor(i/3.));
+    vec3 paint=texture2D(animalFaces,(cell+clamp(vec2(cx+u,1.-v),.017,.983))/3.).rgb;
+    paint=mix(paint,vec3(.117,.072,.061),lid*(1.-smoothstep(.003,.015,abs(line-.01+2.*corner*corner))));
+    float mask=smoothstep(.13,.53,front)*(1.-smoothstep(.396,.488,abs(u)));
+    return mix(base,paint,mask);
+  }
+  // The side illustrations are UV references, never quads. Only sample
+  // fur on the body side of the painted neck, clear of the drawn face.
+  vec3 flank(float id,vec3 rest,float phase,vec3 base){
+    bool tiger=id==83.;
+    vec2 uv=tiger?vec2(.521+.482*rest.z,.469-.49*rest.y):
+                  vec2(.552+.419*rest.z,.975-.464*rest.y);
+    float weight=smoothstep(.19,.37,rest.y)*(1.-smoothstep(.392,.573,rest.z));
+    if(phase>.006){
+      uv=tiger?vec2(.241-.214*phase,.17+.272*phase):
+        vec2(.38-.314*phase,.663+.206*phase+.374*(rest.y-.621));
+      weight=.849;
+    }
+    vec4 profile=texture2D(profiles,clamp(vec2(uv.x,1.-uv.y),.003,.997));
+    return mix(base,profile.rgb,.879*weight*smoothstep(.352,.96,profile.a));
+  }
   // Register each tile at its eye line and nose. Compress the outer
   // cheek towards the temples; the nape keeps its own coat coordinates.
   vec3 petFace(float id,vec2 p,vec3 coat,float front){
@@ -201,11 +240,16 @@ const fragment=/* glsl */`
         }
         if(head&&id!=83.){
           vec3 nape=mix(faceTone,fur,.74);
-          fur=id==85.?mix(nape,flockFace(nape,st),smoothstep(.08,.414,ink.r)):
-            petFace(id,st,nape,ink.r);
+          if(goat)fur=mix(nape,flockFace(nape,st),smoothstep(.08,.414,ink.r));
+          else if(id==80.||id==86.)fur=petFace(id,st,nape,ink.r);
+          else fur=paintedFace(id,st,nape,ink.r);
         }
       }
-      if(id==83.)fur=head?tigerFace(st,2.*ink.r-1.):tigerBody(rest,tail);
+      if(id==83.){
+        float forward=2.*ink.r-1.;
+        fur=head?paintedFace(id,st,tigerFace(st,forward),forward):tigerBody(rest,tail);
+      }
+      if(!head&&(id==83.||id==84.))fur=flank(id,rest,tail,fur);
       c*=fur;
     }
     vec3 normal=normalize(n);

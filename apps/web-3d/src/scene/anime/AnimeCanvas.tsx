@@ -1,3 +1,5 @@
+import {useEffect} from "react";
+import {makeGroves} from "./groves";
 import {renderScale} from "../../renderQuality";
 import {Wildlife} from "./Wildlife";
 import {RouteGuide} from "../RouteGuide";
@@ -88,6 +90,14 @@ function Homes(){
   </>;
 }
 
+function Groves(){
+  const art=useArt();
+  const grove=useMemo(()=>makeGroves(art),[art]);
+  useEffect(()=>()=>grove.dispose(),[grove]);
+  useFrame(({camera})=>grove.update(camera));
+  return <primitive object={grove.group}/>;
+}
+
 function World({onReady,cleanView}:Props){
   const art=useArt();
   const snapshot=useEdenStore(s=>s.snapshot);
@@ -120,7 +130,7 @@ function World({onReady,cleanView}:Props){
         onSelect={id=>{const st=useEdenStore.getState();if(st.gamePhase==="playing")st.selectAgent(id,true)}}/>)}
     </Screens>
     <OrbitAndFollowController layout={layout} cleanView={cleanView}/>
-    <Wildlife/>
+    <Groves/><Wildlife/>
     <RouteGuide clean={cleanView}/><FirstPersonController/>
     <FirstFrame onReady={onReady}/>
   </>;

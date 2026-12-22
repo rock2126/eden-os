@@ -1,4 +1,5 @@
-export type Trunk={x:number;z:number;y:number;height:number;radius:number};
+export type Trunk={x:number;z:number;y:number;height:number;radius:number;species?:number};
+export const plantedTrunks=new Set<Trunk[]>();
 type Point={x:number;z:number};
 const cells=new Map<number,Set<Trunk>>();
 const key=(x:number,z:number)=>Math.floor(x/4)*65536+Math.floor(z/4);
@@ -6,13 +7,17 @@ const key=(x:number,z:number)=>Math.floor(x/4)*65536+Math.floor(z/4);
 // Only mounted drawings participate. Bucket by ground position, independent
 // of the camera-facing crown and its wind animation.
 export function mountTrunks(trees:Trunk[]){
+  plantedTrunks.add(trees);
   for(const t of trees){
+    if(t.radius<=0)continue;
     const k=key(t.x,t.z);
     if(!cells.has(k))cells.set(k,new Set());
     cells.get(k)!.add(t);
   }
   return ()=>{
+    plantedTrunks.delete(trees);
     for(const t of trees){
+      if(t.radius<=0)continue;
       const k=key(t.x,t.z),bucket=cells.get(k);
       bucket?.delete(t);
       if(!bucket?.size)cells.delete(k);

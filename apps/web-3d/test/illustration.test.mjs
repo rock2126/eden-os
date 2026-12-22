@@ -35,14 +35,14 @@ describe("the published art inventory",()=>{
     const bytes=files.reduce((n,key)=>n+statSync(path(key)).size,0);
     // Count the extra coast and mountain sheets and each new rig, even
     // those that only load when the beach is open.
-    const extra=["fibers.webp","woodland.webp","nature-walks.webp","players.webp","court-knit.webp","coast-faces.webp","highlands.webp","maris.glb","coral.glb","lagoon.glb"];
+    const extra=["treetops.webp","palm-leaves.webp","animal-faces.webp","highland-animals.webp","fibers.webp","woodland.webp","nature-walks.webp","players.webp","court-knit.webp","coast-faces.webp","highlands.webp","maris.glb","coral.glb","lagoon.glb"];
     expect(bytes-extra.reduce((i,f)=>i+binary(f).length,0)).toBeLessThan(5.5*1024*1024);
     expect(bytes).toBeLessThan(6.25*1024*1024);
     for(const name of names){
       const meta=await sharp(binary(name+".webp")).metadata();
       expect(meta.width,name).toBeGreaterThanOrEqual(680);
       expect(meta.format,name).toBe("webp");
-      if(["woodland","botany","groves","ranges","mobility","harbor","marine"].includes(name))expect(meta.hasAlpha,name).toBe(true);
+      if(["treetops","palm-leaves","highland-animals","woodland","botany","groves","ranges","mobility","harbor","marine"].includes(name))expect(meta.hasAlpha,name).toBe(true);
     }
     expect(readdirSync(new URL("../public/",import.meta.url),{withFileTypes:true})
       .filter(p=>p.isDirectory()&&!p.name.startsWith(".")).map(p=>p.name)).toEqual(["anime"]);
